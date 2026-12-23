@@ -250,3 +250,52 @@ fn the_render_gives_the_real_flow_of_the_collector() {
     let want = f as i64 * 1200 / 1000;
     assert!((got - want).abs() <= 2, "arrivé {got}, débit annoncé {want}");
 }
+
+/// Débit du rendu (`flow`) à chacun des `n` ticks suivants ; `drain` : masse prise au compte tous les `every` ticks.
+fn flows(w: &mut World, col: usize, n: u32, every: u32) -> Vec<u32> {
+    (0..n)
+        .map(|t| {
+            if every > 0 && t % every == 0 {
+                w.players[0].purse[MASSE as usize] -= 1;
+            }
+            w.step(&[]);
+            flow(w, col)
+        })
+        .collect()
+}
+
+#[test]
+fn a_full_account_hides_the_trait_until_a_transfer_resumes() {
+    let mut w = game();
+    let k = ore_between(&w, 3, 40);
+    let col = post(&mut w, k);
+    steps(&mut w, 2);
+    assert!(flows(&mut w, col, 200, 0).iter().all(|&f| f > 0), "en transfert, le trait ne s'éteint à aucun tick");
+    // compte plein : rien ne passe, le trait s'éteint (après le dernier écart entre deux arrivées)
+    w.players[0].purse[MASSE as usize] = cap(&w, 0, MASSE);
+    steps(&mut w, 60);
+    assert!(flows(&mut w, col, 200, 0).iter().all(|&f| f == 0), "compte plein : pas de trait");
+    let id = w.unit_id(col) as i32;
+    let buf = crate::render::render(&w, 0, 0, w.map.w, w.map.h, 2, -1, false);
+    let o = (0..buf.len() - 1).find(|&i| buf[i] == id && buf[i + 1] & 0xff == U_L_COLLECTOR as i32).expect("le collecteur dans le tampon");
+    assert_eq!((buf[o + 6] >> 16) & 0xffff, 0, "débit nul dans le mot 6 : le client ne dessine pas le trait");
+    // de la place se libère : le trait revient au tick suivant
+    w.players[0].purse[MASSE as usize] -= 50;
+    w.step(&[]);
+    assert!(flow(&w, col) > 0, "le transfert reprend");
+}
+
+#[test]
+fn at_the_cap_the_collector_that_fills_the_room_keeps_a_steady_trait() {
+    let mut w = game();
+    let k = ore_between(&w, 3, 40);
+    let col = post(&mut w, k);
+    steps(&mut w, 40);
+    // compte plein, une dépense au fil d'un chantier y reprend 1 M tous les 10 ticks ; le collecteur a de l'avance
+    // (20 M prêtes) : il remplit chaque place rouverte, il transfère sans arrêt
+    w.players[0].purse[MASSE as usize] = cap(&w, 0, MASSE);
+    w.units.cold[col].work = (w.units.cold[col].work & !0xffff) | 20_000;
+    let f = flows(&mut w, col, 100, 10);
+    assert_eq!(mass(&w), cap(&w, 0, MASSE), "chaque place est remplie");
+    assert!(f.iter().all(|&f| f > 0), "le trait ne clignote pas : {f:?}");
+}

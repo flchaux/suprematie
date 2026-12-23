@@ -174,16 +174,18 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
       if (strategic) continue;
     }
     // Anciens : cœur de la Cité posée, et collecteurs qui lui transfèrent ce qu'ils tirent (trait et paquets,
-    // render/transfer.ts ; même hors de la vue : le trait peut la traverser)
+    // render/transfer.ts ; même hors de la vue : le trait peut la traverser). Un collecteur transfère tant que son
+    // débit réel (mot 6 : collecte::flow) n'est pas nul : il l'est quand rien n'arrive plus au compte (compte plein),
+    // même si le drapeau « au travail » revient un tick de temps en temps (place rouverte par une dépense).
     const collector = def.key === "l_collector";
+    const flow = collector ? (buf[o + 6] >>> 16) & 0xffff : 0;
     if (def.key === "cite") e.transfers.cite(owner, x, y + CITE_CORE_H, z);
-    else if (collector && flags & UF.WORKING && buf[o + 8] >>> 24 === ORDER_HARVEST) {
+    else if (flow > 0 && buf[o + 8] >>> 24 === ORDER_HARVEST) {
       const aux = buf[o + 8];
       const si = e.spotAt.get(((aux >> 12) & 0xfff) * e.map.w + (aux & 0xfff));
       const raw = si === undefined ? 1 : e.map.spots[si].kind;
       const land = e.anim.get(id)?.land ?? 1;
-      // (débit réel du collecteur, mot 6 : collecte::flow)
-      e.transfers.add(id, owner, x, y - smooth(land) * (def.altitude / TILE) + COLLECTOR_LENS_H, z, (buf[o + 6] >>> 16) & 0xffff, raw > 3);
+      e.transfers.add(id, owner, x, y - smooth(land) * (def.altitude / TILE) + COLLECTOR_LENS_H, z, flow, raw > 3);
     }
     if (!inView) continue;
     const km = e.unitMeshes[kind];
