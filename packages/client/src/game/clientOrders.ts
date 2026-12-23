@@ -22,6 +22,7 @@ import { stanceBuilding } from "./stances.ts";
 import { minesClick } from "./clientGuerilla.ts";
 import { hasRamp, rampButton } from "./soute.ts";
 import { recallList, recycles } from "./cite.ts";
+import { droneCarriers } from "./citeDrones.ts";
 import { hasModes } from "../render/unitMode.ts";
 
 // ---------- navette de transport ----------
@@ -139,6 +140,13 @@ export function recallSelected(c: GameClient): void {
   const { ids } = recallList(c.data!.units, c.selectedUnits(), Layer.Air);
   if (!ids.length) return;
   c.cmd(Ord.recall(ids));
+  sfx.confirm();
+}
+/** Anciens : les vaisseaux sélectionnés retiennent leurs drones (`on`) ou les tirent (sim legataires/munitions.rs). */
+export function rackHoldSelected(c: GameClient, on: boolean): void {
+  const { ids } = droneCarriers(c.data!.units, c.selectedUnits());
+  if (!ids.length) return;
+  c.cmd(Ord.rackHold(on, ids));
   sfx.confirm();
 }
 /** Anciens : les unités sélectionnées qui ont deux modes volent (`fly`) ou rasent le sol (render/unitMode.ts). */

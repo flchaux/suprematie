@@ -1,11 +1,12 @@
 //! Anciens : tourelle de garde (legataires/garde.rs) et avant-postes (legataires/avant_postes.rs) : fondation par le
-//! vaisseau de colonisation, compte à part, collecteurs qui lui versent leur récolte, drones, améliorations, lien,
+//! vaisseau de colonisation, compte commun avec la Cité, collecteurs qui passent par lui, drones, améliorations, lien,
 //! limite de trois, sauvegarde.
 
 use crate::data::*;
 use crate::fixed::{dist, TILE};
 use crate::legataires::avant_postes::*;
-use crate::legataires::collecte::Acct;
+use crate::legataires::collecte::Via;
+use crate::legataires::{cap, core_e, CAP_ENERGIE, CAP_MASSE};
 use crate::world::*;
 
 fn order(w: &mut World, p: u8, code: i32, args: &[i32]) {
@@ -115,24 +116,32 @@ fn a_collector_places_a_guard_turret_that_holds_a_bubble_paid_by_the_cite() {
     assert!(w.shields.iter().any(|s| s.4 == w.building_ref(g)), "sa bulle est levée");
 }
 
+/// Compte du joueur 0 : masse et énergie.
+fn set_purse(w: &mut World, m: i32, e: i32) {
+    w.players[0].purse[MASSE as usize] = m;
+    w.players[0].purse[ENERGIE as usize] = e;
+}
+
+fn masse(w: &World) -> i32 {
+    w.players[0].purse[MASSE as usize]
+}
+
 #[test]
-fn a_colony_ship_founds_an_outpost_with_its_own_account() {
+fn a_colony_ship_founds_an_outpost_that_shares_the_account_of_the_cite() {
     let mut w = game();
     w.players[0].set_tech(T_L_AVANT_POSTES);
     let c = cite(&w);
     let (x, y) = { let (cx, cy) = (w.units.x[c], w.units.y[c]); free_spot(&mut w, B_L_AVANT_POSTE, cx, cy, 20) };
+    let core = core_e(&w, 0);
     let b = found(&mut w, x, y, false);
     assert!(units_of(&w, 0, U_L_COLON).is_empty(), "le vaisseau devient l'avant-poste");
-    assert_eq!((post(&w, b).masse, post(&w, b).energie), (START_M, START_E));
     assert!(!w.buildings[b].complete());
+    assert_eq!((cap(&w, 0, MASSE), cap(&w, 0, ENERGIE)), (CAP_MASSE, CAP_ENERGIE), "en chantier : rien de plus");
     steps(&mut w, 20 * (FOUND_SECS + 2));
     assert!(w.buildings[b].complete(), "le chantier se monte seul");
-    // son cœur produit sur son compte, pas sur celui de la Cité
-    let (e, cite_e) = (post(&w, b).energie, w.players[0].purse[ENERGIE as usize]);
-    w.players[0].purse[ENERGIE as usize] = 0;
-    steps(&mut w, 20 * 5);
-    assert!(post(&w, b).energie >= e + 4 * CORE_E - 2 * 60, "le cœur de l'avant-poste produit ({} -> {})", e, post(&w, b).energie);
-    let _ = cite_e;
+    // en service : il relève le plafond du compte commun, et son cœur y produit
+    assert_eq!((cap(&w, 0, MASSE), cap(&w, 0, ENERGIE)), (CAP_MASSE + CAP_M, CAP_ENERGIE + CAP_E));
+    assert_eq!(core_e(&w, 0), core + CORE_E);
     // un vaisseau de colonisation sans la recherche ne fonde rien
     let mut w2 = game();
     let (x2, y2) = { let c2 = cite(&w2); let (cx, cy) = (w2.units.x[c2], w2.units.y[c2]); free_spot(&mut w2, B_L_AVANT_POSTE, cx, cy, 20) };
@@ -143,7 +152,7 @@ fn a_colony_ship_founds_an_outpost_with_its_own_account() {
 }
 
 #[test]
-fn a_collector_nearer_the_outpost_fills_its_account_and_not_the_cite() {
+fn a_collector_nearer_the_outpost_fills_the_account_of_the_player() {
     let mut w = game();
     w.players[0].set_tech(T_L_AVANT_POSTES);
     let c = cite(&w);
@@ -166,48 +175,41 @@ fn a_collector_nearer_the_outpost_fills_its_account_and_not_the_cite() {
         w.cites[k].drone_hold = true;
     }
     let col = units_of(&w, 0, U_L_COLLECTOR)[0];
-    for &s in &units_of(&w, 0, U_L_COLLECTOR) {
-        w.units.cold[s].orders.clear();
-    }
+    idle_collectors(&mut w);
     w.map.spots[k].purity = crate::map::PURITY_NORMAL;
     w.units.cold[col].orders.push(Order::Harvest { x: sp.x, y: sp.y });
     w.units.x[col] = (sp.x + 1) * TILE;
     w.units.y[col] = (sp.y + 1) * TILE;
+    set_purse(&mut w, 100, 1000);
     steps(&mut w, 60);
-    let (a, _) = crate::legataires::collecte::transfer(&w, col).expect("il transfère");
-    assert!(matches!(a, Acct::Post(..)), "vers l'avant-poste, plus proche que la Cité");
-    let m = post(&w, b).masse;
-    let pm = w.players[0].purse[MASSE as usize];
+    let (d, via) = crate::legataires::collecte::transfer_via(&w, col).expect("il transfère");
+    assert_eq!(via, Via::Post, "par l'avant-poste, plus proche que la Cité");
+    assert!(d < dist(w.units.x[col], w.units.y[col], cx, cy), "trait plus court");
+    let m = masse(&w);
     steps(&mut w, 20 * 20);
-    assert!(post(&w, b).masse > m, "la masse arrive au compte de l'avant-poste");
-    assert_eq!(w.players[0].purse[MASSE as usize], pm, "rien au compte de la Cité");
+    assert!(masse(&w) > m, "la masse arrive au compte du joueur");
     // la Cité en vol : l'avant-poste reçoit toujours
     let cid = w.unit_id(c);
-    w.players[0].purse[ENERGIE as usize] = 3000;
+    set_purse(&mut w, 100, 2000);
     order(&mut w, 0, crate::orders::O_DEPLOY, &[1, cid as i32]);
     steps(&mut w, crate::legataires::LIFT_TICKS as u32 + 5);
-    let m = post(&w, b).masse;
+    let m = masse(&w);
     steps(&mut w, 20 * 10);
-    assert!(post(&w, b).masse > m, "il reçoit même quand la Cité vole");
+    assert!(masse(&w) > m, "il reçoit même quand la Cité vole");
 }
 
 #[test]
-fn the_outpost_builds_drones_on_its_account_and_fires_them() {
+fn the_outpost_builds_drones_on_the_common_account_and_fires_them() {
     let mut w = game();
     w.players[0].set_tech(T_L_AVANT_POSTES);
     let c = cite(&w);
     let (x, y) = { let (cx, cy) = (w.units.x[c], w.units.y[c]); free_spot(&mut w, B_L_AVANT_POSTE, cx, cy, 60) };
     let b = found(&mut w, x, y, true);
-    {
-        let (k, j) = find(&w, b).unwrap();
-        w.cites[k].outposts[j].masse = 400;
-        w.cites[k].outposts[j].energie = 1400;
-    }
-    let pe = w.players[0].purse[ENERGIE as usize];
+    idle_collectors(&mut w);
+    set_purse(&mut w, 400, 1400);
     steps(&mut w, 20 * 25);
     assert!(post(&w, b).drones >= 1, "un drone toutes les 20 s");
-    assert!(post(&w, b).masse <= 400 - crate::legataires::munitions::DRONE_M, "payé par l'avant-poste");
-    assert!(w.players[0].purse[ENERGIE as usize] >= pe, "pas par la Cité");
+    assert_eq!(masse(&w), 400 - crate::legataires::munitions::DRONE_M * post(&w, b).drones as i32, "payé par le compte du joueur");
     // sans la recherche Drones de la Cité, il tire sur l'ennemi proche
     assert!(!w.players[0].has_tech(T_L_AIGUILLES));
     let (bx, by) = w.buildings[b].center();
@@ -220,7 +222,7 @@ fn the_outpost_builds_drones_on_its_account_and_fires_them() {
 }
 
 #[test]
-fn upgrades_are_paid_by_the_outpost_and_open_the_shield_and_collectors() {
+fn outpost_upgrades_are_paid_by_the_common_account_and_open_the_shield_and_collectors() {
     let mut w = game();
     w.players[0].set_tech(T_L_AVANT_POSTES);
     let c = cite(&w);
@@ -228,12 +230,7 @@ fn upgrades_are_paid_by_the_outpost_and_open_the_shield_and_collectors() {
     let b = found(&mut w, x, y, true);
     let r = w.building_ref(b) as i32;
     idle_collectors(&mut w);
-    let set = |w: &mut World, m: i32, e: i32| {
-        let (k, j) = find(w, b).unwrap();
-        w.cites[k].outposts[j].masse = m;
-        w.cites[k].outposts[j].energie = e;
-    };
-    set(&mut w, CAP_M, CAP_E);
+    set_purse(&mut w, 900, 1800);
     // sans le Hangar à collecteurs, la file refuse le collecteur
     assert!(crate::legataires::queue_locked(&w, b, U_L_COLLECTOR));
     // le Bouclier II demande le Bouclier
@@ -241,36 +238,48 @@ fn upgrades_are_paid_by_the_outpost_and_open_the_shield_and_collectors() {
     assert_eq!(post(&w, b).job, 0);
     order(&mut w, 0, crate::orders::O_L_OUTPOST, &[ACT_UPGRADE, r, UP_BULLE1 as i32]);
     assert_eq!(post(&w, b).job, UP_BULLE1);
-    let pm = w.players[0].purse[MASSE as usize];
     steps(&mut w, 20 * 32);
     assert!(has(post(&w, b), UP_BULLE1), "Bouclier fait");
-    assert_eq!(w.players[0].purse[MASSE as usize], pm, "rien sur le compte de la Cité");
+    assert!(masse(&w) <= 900 - UP_COSTS[0][0].1 as i32, "payé par le compte du joueur");
     assert_eq!(crate::legataires::building_shield(&w, b), (BULLE_R[0], BULLE_HP[0]));
     steps(&mut w, 40);
-    assert!(w.buildings[b].shield > 0, "la bulle se charge sur son compte");
+    assert!(w.buildings[b].shield > 0, "la bulle se charge sur le compte");
     // annuler rend ce qui est payé
-    set(&mut w, CAP_M, CAP_E);
+    set_purse(&mut w, 900, 1800);
     order(&mut w, 0, crate::orders::O_L_OUTPOST, &[ACT_UPGRADE, r, UP_HANGAR as i32]);
     steps(&mut w, 20 * 5);
-    let m = post(&w, b).masse;
-    assert!(m < CAP_M);
+    let m = masse(&w);
+    assert!(m < 900);
     order(&mut w, 0, crate::orders::O_L_OUTPOST, &[ACT_CANCEL, r, 0]);
-    assert!(post(&w, b).masse > m, "ce qui est payé revient");
+    assert!(masse(&w) > m, "ce qui est payé revient");
     assert_eq!(post(&w, b).job, 0);
-    // Hangar à collecteurs : il fabrique un collecteur, payé sur son compte
-    set(&mut w, CAP_M, CAP_E);
+    // Hangar à collecteurs : il fabrique un collecteur, payé sur le même compte
     order(&mut w, 0, crate::orders::O_L_OUTPOST, &[ACT_UPGRADE, r, UP_HANGAR as i32]);
     steps(&mut w, 20 * 22);
     assert!(has(post(&w, b), UP_HANGAR));
     assert!(!crate::legataires::queue_locked(&w, b, U_L_COLLECTOR));
     assert!(crate::legataires::queue_locked(&w, b, U_L_POINTE), "des collecteurs seulement");
     let n = units_of(&w, 0, U_L_COLLECTOR).len();
-    let (m, pm) = (post(&w, b).masse, w.players[0].purse[MASSE as usize]);
+    let m = masse(&w);
     order(&mut w, 0, crate::orders::O_FACTORY_QUEUE, &[r, U_L_COLLECTOR as i32, 1]);
     steps(&mut w, 20 * 15);
     assert_eq!(units_of(&w, 0, U_L_COLLECTOR).len(), n + 1, "un collecteur de plus");
-    assert!(post(&w, b).masse < m, "payé par l'avant-poste");
-    assert!(w.players[0].purse[MASSE as usize] >= pm, "pas par la Cité");
+    assert!(masse(&w) <= m - 30, "payé par le compte du joueur");
+}
+
+#[test]
+fn the_account_of_an_old_outpost_goes_to_the_player() {
+    let mut w = game();
+    w.players[0].set_tech(T_L_AVANT_POSTES);
+    let c = cite(&w);
+    let (x, y) = { let (cx, cy) = (w.units.x[c], w.units.y[c]); free_spot(&mut w, B_L_AVANT_POSTE, cx, cy, 30) };
+    found(&mut w, x, y, true);
+    set_purse(&mut w, 900, 1900);
+    w.cites[0].outposts[0].masse = 400;
+    w.cites[0].outposts[0].energie = 1200;
+    let r = crate::save::restore(&crate::save::write(&w, 59, &[])).expect("format 59 relu");
+    assert_eq!((r.cites[0].outposts[0].masse, r.cites[0].outposts[0].energie), (0, 0));
+    assert_eq!((r.players[0].purse[MASSE as usize], r.players[0].purse[ENERGIE as usize]), (1300, 3100), "rien ne se perd");
 }
 
 #[test]
@@ -311,7 +320,7 @@ fn outposts_survive_a_save() {
     let snap = crate::save::snapshot(&w);
     let mut r = crate::save::restore(&snap).expect("relue");
     assert_eq!(r.cites[0].outposts.len(), 1);
-    assert_eq!(post(&r, b).energie, post(&w, b).energie);
+    assert_eq!(post(&r, b).drone_work, post(&w, b).drone_work);
     for _ in 0..100 {
         w.step(&[]);
         r.step(&[]);

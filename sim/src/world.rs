@@ -613,8 +613,10 @@ pub struct UnitCold {
     /// Anciens : collecteur, dernier tick où son transfert est passé (une unité arrivée au compte, ou de la place pour
     /// plus d'une ; 0 : jamais). Le rendu ne montre son trait que tant qu'il passe (legataires/collecte.rs, `flow`).
     pub sent: u32,
+    /// Anciens : vaisseau qui retient ses drones (legataires/munitions.rs)
+    pub rack_hold: bool,
 }
-crate::ser_struct!(UnitCold { orders, turret, cooldown, wtarget, stun, shield, shield_down, goal, stuck, best_dist, carried_by, cargo, deployed, timer, parent, children, work, flags, salvo_left, ready_tick, noprog, xp, lvl, last_hit, reveal; since 2: warp; since 3: pack, pack_recipe, pack_fuel; since 4: hold, supply_at; since 5: calm; since 8: mods, mod_job, mod_left; since 11: want; since 12: aboard; since 19: camp; since 24: requests; since 29: stance, post, hit_by, hit_tick; since 30: mines, smoke_at; since 33: reload; since 35: parasite, parasite_by; since 39: spin; since 40: hurt_at; since 47: rack; since 51: flip; since 52: auto; since 59: sent });
+crate::ser_struct!(UnitCold { orders, turret, cooldown, wtarget, stun, shield, shield_down, goal, stuck, best_dist, carried_by, cargo, deployed, timer, parent, children, work, flags, salvo_left, ready_tick, noprog, xp, lvl, last_hit, reveal; since 2: warp; since 3: pack, pack_recipe, pack_fuel; since 4: hold, supply_at; since 5: calm; since 8: mods, mod_job, mod_left; since 11: want; since 12: aboard; since 19: camp; since 24: requests; since 29: stance, post, hit_by, hit_tick; since 30: mines, smoke_at; since 33: reload; since 35: parasite, parasite_by; since 39: spin; since 40: hurt_at; since 47: rack; since 51: flip; since 52: auto; since 59: sent; since 60: rack_hold });
 
 /// Niveau de vétérance maximal ; chaque niveau : +10 % de points de vie, +5 % de dégâts.
 pub const MAX_LVL: u8 = 5;
@@ -961,6 +963,8 @@ pub struct World {
     pub vis: Vec<Vec<u8>>,
     pub vis_w: i32,
     pub shields: Vec<(i32, i32, i32, u8, u32)>,
+    /// bulles infranchissables de ce tick, relevées avec `shields` (legataires/dome.rs)
+    pub domes: Vec<crate::legataires::dome::Dome>,
     /// missiles tactiques en vol de ce tick (indices dans `projectiles`, croissants ; voir missiles::collect_tactical)
     pub tac_missiles: Vec<u32>,
     /// dernier pas de chaque unité (x − px, y − py), relevé dans `update_units` avant la remise à zéro de px : le trajet
@@ -1162,6 +1166,7 @@ impl World {
             vis: vec![vec![0u8; (vis_w * vis_w) as usize]; n_teams as usize],
             vis_w,
             shields: Vec::new(),
+            domes: Vec::new(),
             tac_missiles: Vec::new(),
             moves: Vec::new(),
             events: Vec::new(),
@@ -1617,8 +1622,8 @@ impl World {
                     h.add(u.cold[s].want as u64);
                 }
                 // drones à bord (hash inchangé sans eux)
-                if u.cold[s].rack != 0 {
-                    h.add(u.cold[s].rack as u64 | 1 << 52);
+                if u.cold[s].rack != 0 || u.cold[s].rack_hold {
+                    h.add(u.cold[s].rack as u64 | (u.cold[s].rack_hold as u64) << 8 | 1 << 52);
                 }
                 // chariot mineur, fumigènes (hash inchangé sans eux)
                 if u.cold[s].mines != 0 || u.cold[s].smoke_at != 0 {

@@ -118,7 +118,7 @@ export const UNIT_DESCS: Record<string, string> = {
   l_arpenteur: "Éclaireur au sol, invisible à l'arrêt tant qu'il ne tire pas. Prend les EPPZ, et pose les plateformes d'anneaux une fois la recherche faite.",
   l_egide: "Plate-forme au sol qui couvre les unités proches de sa propre bulle. Tire au plasma.",
   l_lame: "Vaisseau d'attaque à deux canons, bon contre tout. Il emporte deux drones, pris à la Cité à sa sortie et repris près d'elle. Demande deux dalles de hangars.",
-  l_prisme: "Croiseur : grand vaisseau de ligne. Son rayon continu fond les bâtiments, et il emporte six drones, pris à la Cité à sa sortie et repris près d'elle. Demande quatre dalles de hangars.",
+  l_prisme: "Croiseur : grand vaisseau de ligne. Son rayon continu fond les bâtiments, et il emporte six drones, pris à la Cité à sa sortie et repris près d'elle. Un bouclier épouse sa coque et se recharge partout, plus vite dans le lien. Demande quatre dalles de hangars.",
   l_dalle: "Bâtiment posé sur une dalle de la Cité. Détruit, la dalle redevient vide. La bulle de la Cité le protège quand il est dans son rayon.",
   l_amiral: "Un seul à la fois : rayon lourd contre le sol et l'air, douze drones pris à la Cité à sa sortie et repris près d'elle. À 24 cases autour de lui, vos vaisseaux sont dans le lien. Demande le dock amiral, bâti sur une dalle de la Cité.",
   l_char: "Char lourd des Anciens, au sol seulement : deux canons à plasma et une bulle épaisse. Il se répare dans le lien.",

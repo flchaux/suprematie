@@ -209,6 +209,10 @@ fn the_stasis_field_slows_enemies_on_the_ground_under_the_bubble() {
     w.cites[i].got[0] = 100;
     w.cites[i].dem[0] = 100;
     assert_eq!(speed(&w, tank), full * crate::legataires::bulle::STASIS_PCT / 100, "ralenti sous la bulle");
+    // elle ne se traverse plus : la stase prend aussi ce qui est arrêté à son bord
+    let r = crate::ameliorations::unit_shield(&w, c).0;
+    w.units.x[tank] = w.units.x[c] + (r + 3 * TILE) * d;
+    assert_eq!(speed(&w, tank), full * crate::legataires::bulle::STASIS_PCT / 100, "ralenti au bord");
     assert_eq!(speed(&w, friend), unit_speed(U_L_EGIDE), "allié : pas ralenti");
     assert_eq!(speed(&w, plane), unit_speed(U_L_POINTE), "volant : pas ralenti");
     // poste Bouclier mal servi : pas de stase

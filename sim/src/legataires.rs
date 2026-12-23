@@ -37,6 +37,7 @@ pub mod collecte;
 pub mod croissance;
 pub mod debit;
 pub mod disrupteur;
+pub mod dome;
 pub mod energie;
 pub mod flotte;
 pub mod garde;
@@ -431,12 +432,13 @@ pub const ARTEFACT_PCT: i32 = 3;
 pub const REACTEUR_PCT: i32 = 30;
 
 /// Énergie produite par seconde par le cœur de la Cité du joueur `p` : le cœur, les laboratoires et les réacteurs bâtis
-/// sur ses dalles (plus 30 % avec le Réacteur II, 3 % par artefact trouvé), et les EPPZ capturés.
+/// sur ses dalles (plus 30 % avec le Réacteur II, 3 % par artefact trouvé), les EPPZ capturés, et les cœurs des
+/// avant-postes.
 pub fn core_e(w: &World, p: u8) -> i32 {
-    core_ce(w, p) / 100
+    core_ce(w, p) / 100 + avant_postes::income(w, p)
 }
 
-/// Revenu du cœur en centièmes d'E par seconde (les pourcentages comptent même sur un petit cœur ; `core_e` en E
+/// Revenu du cœur de la Cité, sans les avant-postes, en centièmes d'E par seconde (les pourcentages comptent même sur un petit cœur ; `core_e` en E
 /// entières pour l'affichage).
 pub fn core_ce(w: &World, p: u8) -> i32 {
     let pl = &w.players[p as usize];
@@ -452,15 +454,16 @@ pub fn collect_rate(w: &World, p: u8, r: u32) -> u32 {
     r * (100 + batiments::SILO_PCT * batiments::n_player(w, p, batiments::SILO) as u32) / 100
 }
 
-/// Plafond du compte du joueur `p` pour `it` (dalles d'extension, silos et laboratoires compris).
+/// Plafond du compte du joueur `p` pour `it` (dalles d'extension, silos, laboratoires et avant-postes compris).
 pub fn cap(w: &World, p: u8, it: u8) -> i32 {
     let n = stage(w, p);
+    let posts = avant_postes::active(w, p) as i32;
     if it == MASSE {
-        CAP_MASSE + DALLE_MASSE * n + batiments::SILO_MASSE * batiments::n_player(w, p, batiments::SILO)
+        CAP_MASSE + DALLE_MASSE * n + batiments::SILO_MASSE * batiments::n_player(w, p, batiments::SILO) + avant_postes::CAP_M * posts
     } else {
         // (Accumulateurs : +50 %)
         let e = CAP_ENERGIE + SAVOIR_CAP * batiments::of_player(w, p).2;
-        if w.players[p as usize].has_tech(T_L_ACCUS) { e * 3 / 2 } else { e }
+        (if w.players[p as usize].has_tech(T_L_ACCUS) { e * 3 / 2 } else { e }) + avant_postes::CAP_E * posts
     }
 }
 
@@ -673,8 +676,8 @@ pub fn collect(w: &mut World, s: usize, x: i32, y: i32) {
     // (ce qui reste dans sa soute : recyclage d'épave, ancienne sauvegarde)
     beam(w, s);
     // Cité en vol, qui plonge, détruite ou hors de portée, sans avant-poste à portée : rien ne part, rien n'est tiré
-    let Some((dest, len, relay)) = collecte::transfer_via(w, s) else { return };
-    let room = debit::room(w, dest, out) as u32;
+    let Some((len, via)) = collecte::transfer_via(w, s) else { return };
+    let room = debit::room(w, owner, out) as u32;
     if room == 0 || r == 0 {
         return;
     }
@@ -687,11 +690,11 @@ pub fn collect(w: &mut World, s: usize, x: i32, y: i32) {
     // quoi payer (l'énergie transférée paie d'elle-même), rien ne part et rien n'est tiré
     let cost = (work >> COST_SHIFT) + n * collecte::transfer_cost(len, out == ENERGIE);
     let pay = (cost / 1000) as i32;
-    let purse = debit::have(w, dest, ENERGIE);
+    let purse = w.players[owner as usize].purse[ENERGIE as usize];
     if pay > purse + if out == ENERGIE { n as i32 } else { 0 } {
         return;
     }
-    if let Some(b) = relay {
+    if let collecte::Via::Relay(b) = via {
         relai::used(w, b);
     }
     let tick = w.tick.max(1);
@@ -706,9 +709,9 @@ pub fn collect(w: &mut World, s: usize, x: i32, y: i32) {
     if n == 0 {
         return;
     }
-    debit::credit(w, dest, out, n as i32);
+    credit(w, owner, out, n as i32);
     if pay > 0 {
-        debit::spend(w, dest, ENERGIE, pay);
+        debit::spend(w, owner, ENERGIE, pay);
     }
     // la réserve du gisement baisse d'une unité toutes les `per_draw` unités tirées
     let pd = per_draw(sp.kind);
@@ -733,13 +736,16 @@ fn beam(w: &mut World, s: usize) {
     if crate::drones::total(&w.units.cold[s].hold) == 0 {
         return;
     }
-    let Some((dest, _)) = collecte::transfer(w, s) else { return };
+    if collecte::transfer(w, s).is_none() {
+        return;
+    }
+    let p = w.units.owner[s];
     for it in [MASSE, ENERGIE] {
         let has = w.units.cold[s].hold.get(it as usize).copied().unwrap_or(0).min(BEAM_FLOW);
         if has == 0 {
             continue;
         }
-        let n = debit::credit(w, dest, it, has as i32);
+        let n = credit(w, p, it, has as i32);
         crate::drones::take(&mut w.units.cold[s].hold, it, n as u16);
     }
 }

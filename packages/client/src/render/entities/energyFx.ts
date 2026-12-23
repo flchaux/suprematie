@@ -102,7 +102,7 @@ export function vortexMaterial(): THREE.Material {
 }
 
 /** Motif d'alvéoles hexagonales (traits blancs sur fond transparent), répété sur la bulle des boucliers. */
-function hexTexture(): THREE.CanvasTexture {
+export function hexTexture(): THREE.CanvasTexture {
   const w = 128;
   const h = Math.round(w * Math.sqrt(3));
   const c = document.createElement("canvas");

@@ -438,7 +438,7 @@ fn the_stock_can_be_kept_for_the_cite_or_left_to_the_ships() {
     steps(&mut w, 20 * 3);
     assert_eq!(w.units.cold[lame].rack, 0, "stock gardé pour la Cité");
     assert_eq!(w.cites[k(&w)].drones, 4);
-    assert!(crate::legataires::munitions::info(&w, lame).ends_with(&format!(",{SHIP_KEPT}]")));
+    assert!(crate::legataires::munitions::info(&w, lame).ends_with(&format!(",{SHIP_KEPT},0]")));
     let e = put(&mut w, U_LIGHT_TANK, 1, 40, 0);
     steps(&mut w, 15);
     assert!(drones_in_flight(&w) > 0, "la Cité tire");
@@ -473,13 +473,13 @@ fn a_ship_tells_why_it_does_not_reload() {
     let near = put(&mut w, U_L_LAME, 0, 8, 0);
     let far = put(&mut w, U_L_LAME, 0, DOCK + 10, 0);
     let st = |w: &World, s: usize| crate::legataires::munitions::info(w, s);
-    assert!(st(&w, near).ends_with(&format!(",0,{SHIP_EMPTY}]")), "{}", st(&w, near));
-    assert!(st(&w, far).ends_with(&format!(",{SHIP_FAR}]")), "{}", st(&w, far));
+    assert!(st(&w, near).ends_with(&format!(",0,{SHIP_EMPTY},0]")), "{}", st(&w, near));
+    assert!(st(&w, far).ends_with(&format!(",{SHIP_FAR},0]")), "{}", st(&w, far));
     w.cites[i].drones = 5;
-    assert!(st(&w, near).ends_with(&format!(",5,{SHIP_LOADING}]")), "{}", st(&w, near));
+    assert!(st(&w, near).ends_with(&format!(",5,{SHIP_LOADING},0]")), "{}", st(&w, near));
     steps(&mut w, 20 * 3);
     assert!(st(&w, near).starts_with("[2,2,1,16,"), "{}", st(&w, near));
-    assert!(st(&w, near).ends_with(&format!(",{SHIP_FULL}]")), "{}", st(&w, near));
+    assert!(st(&w, near).ends_with(&format!(",{SHIP_FULL},0]")), "{}", st(&w, near));
 }
 
 #[test]
@@ -497,4 +497,69 @@ fn the_drone_settings_survive_a_save_and_default_in_an_older_one() {
     let i = cite_of(&o, o.unit(o.players[0].commander).unwrap()).unwrap();
     assert!(!o.cites[i].drone_pause);
     assert_eq!(o.cites[i].drone_use, USE_SHARED);
+}
+
+#[test]
+fn a_cruiser_holds_its_own_drones() {
+    let mut w = game();
+    let i = k(&w);
+    // la Cité retient les siens : le croiseur tire quand même
+    cite_order(&mut w, CITE_DRONE_HOLD, [1, 0, 0, 0]);
+    let s = put(&mut w, U_L_PRISME, 0, 60, 0);
+    let e = put(&mut w, U_LIGHT_TANK, 1, 80, 0);
+    w.units.hp[e] = 1_000_000;
+    w.units.cold[e].stance = crate::postures::STANCE_CEASE;
+    w.fog = false;
+    w.units.cold[s].rack = 6;
+    steps(&mut w, 20);
+    assert!(w.units.cold[s].rack < 6, "la Cité seule retient les siens");
+    // l'ordre au croiseur : il ne tire plus
+    let id = w.unit_id(s) as i32;
+    order(&mut w, 0, crate::orders::O_L_RACK, &[1, 1, id]);
+    let n = w.units.cold[s].rack;
+    steps(&mut w, 40);
+    assert_eq!(w.units.cold[s].rack, n, "drones retenus");
+    let r = crate::save::restore(&crate::save::snapshot(&w)).expect("relue");
+    assert!(r.units.cold[s].rack_hold, "le réglage se sauvegarde");
+    assert_eq!(r.hash(), w.hash());
+    // relâchés
+    order(&mut w, 0, crate::orders::O_L_RACK, &[0, 1, id]);
+    steps(&mut w, 20);
+    assert!(w.units.cold[s].rack < n);
+    // un autre joueur ne le règle pas
+    order(&mut w, 1, crate::orders::O_L_RACK, &[1, 1, id]);
+    assert!(!w.units.cold[s].rack_hold);
+    // sauvegarde d'avant : la Cité retenait aussi les drones de ses vaisseaux
+    assert!(w.cites[i].drone_hold);
+    let r = crate::save::restore(&crate::save::write(&w, 59, &[])).expect("format 59 relu");
+    assert!(r.units.cold[s].rack_hold);
+}
+
+#[test]
+fn the_shield_of_the_cruiser_absorbs_and_recharges_away_from_the_cite() {
+    let mut w = game();
+    let s = put(&mut w, U_L_PRISME, 0, 70, 0);
+    let lame = put(&mut w, U_L_LAME, 0, 70, 12);
+    steps(&mut w, 1);
+    assert!(!lien::inside(&w, s) && !lien::inside(&w, lame), "loin de la Cité");
+    let max = udef(U_L_PRISME).shield_hp;
+    let hp = w.units.hp[s];
+    w.units.cold[s].shield = max;
+    w.units.cold[lame].shield = 100;
+    crate::combat::damage_unit(&mut w, s, 2000, 1);
+    let left = w.units.cold[s].shield;
+    assert!(left < max && w.units.hp[s] == hp, "le bouclier prend les coups avant la coque");
+    steps(&mut w, 20 * 10);
+    let ten = w.units.cold[s].shield - left;
+    assert!(ten > 0, "son générateur le recharge hors du lien");
+    assert!((max / 8..=max / 5).contains(&ten), "de vide à plein en une minute environ : {ten} en 10 s");
+    assert_eq!(w.units.cold[lame].shield, 100, "les autres vaisseaux attendent le lien");
+    // percé : 15 s sans bouclier, puis le quart de ses points
+    w.units.cold[s].shield = 1;
+    crate::combat::damage_unit(&mut w, s, 200, 1);
+    assert_eq!((w.units.cold[s].shield, w.units.cold[s].shield_down), (0, 300));
+    steps(&mut w, 299);
+    assert_eq!(w.units.cold[s].shield, 0);
+    steps(&mut w, 1);
+    assert!(w.units.cold[s].shield >= max / 4);
 }

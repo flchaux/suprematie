@@ -46,6 +46,7 @@ import { drawCarriers, drawItems, type Lift } from "./entities/cargo.ts";
 import { drawProjectiles, projectileMeshes, type MuzzleAim } from "./entities/projectiles.ts";
 import { drawWrecks } from "./entities/wrecks.ts";
 import { Deaths, drawDeathUnits } from "./entities/deaths.ts";
+import { HullShields } from "./entities/hullShield.ts";
 import { drawShields, membraneMaterial, shieldMaterial, vortexMaterial } from "./entities/energyFx.ts";
 import { diagAtlas, SITE_BARS_MAX, updateLogistics, updateLogos } from "./entities/markers.ts";
 import { DIAG_ICONS } from "./diagIcons.ts";
@@ -184,6 +185,8 @@ export class Entities {
   shields: THREE.InstancedMesh;
   /** bulles de la Souche (Dôme de membrane) : membrane vivante */
   membranes: THREE.InstancedMesh;
+  /** boucliers personnels qui suivent la coque (croiseur des Anciens ; entities/hullShield.ts) */
+  hulls: HullShields;
   /** porte de transit : horizon des événements (disque ondulant) et gerbe d'ouverture */
   vortex!: THREE.InstancedMesh;
   kawoosh!: THREE.InstancedMesh;
@@ -203,6 +206,7 @@ export class Entities {
   setShieldFx(on: boolean): void {
     this.shields.material = on ? this.shieldFancy : this.shieldPlain;
     this.membranes.material = on ? this.membraneFancy : this.shieldPlain;
+    this.hulls.setDetail(on);
   }
   wrecks: THREE.InstancedMesh;
   /** épaves dessinées avec le modèle détruit (noir, en partie arraché), une par modèle */
@@ -250,7 +254,7 @@ export class Entities {
    */
   steps = Array.from({ length: 24 }, () => ({ x: 0, z: 0, w: 0, metal: true }));
   nSteps = 0;
-  anim = new Map<number, { phase: number; /** poses de pied comptées (gait.ts, footfalls) */ steps?: number; /** enveloppe de marche (0 repos, 1 marche ; gait.ts) */ amp?: number; torso: number; seen: number; dep?: number; /** allure lissée d'un appareil en vol (flottement, vehicleAnim.ts hoverBob) */ fly?: number; lx?: number; lz?: number; warp?: number; dist?: number; pack?: number; packTick?: number; born?: number; hit?: number; hitTick?: number; /** dernier coup au corps-à-corps d'une unité gardée (render/meleeStrike.ts) */ melee?: number; kind?: number; /** joueur, orientation (radians) et hauteur dessinée : pour la dessiner encore quand elle monte à bord (sorties.ts) */ owner?: number; face?: number; ly?: number; /** sulfateuse : lancée (0 à 1) et angle du barillet (render/barillet.ts) */ spinV?: number; spinA?: number; /** Cité des Anciens : dernier tick où le sol a grondé, plongée (0 à 1) (render/citeAnim.ts) */ quake?: number; sink?: number; /** hauteur dessinée (0 au sol, 1 en vol) */ lift?: number; /** unité des Anciens : altitude dessinée au-dessus de la surface, selon son mode (cases ; render/unitMode.ts) */ mode?: number; /** collecteur des Anciens : posé sur son gisement (0 en vol, 1 posé ; render/transfer.ts) */ land?: number }>();
+  anim = new Map<number, { phase: number; /** poses de pied comptées (gait.ts, footfalls) */ steps?: number; /** enveloppe de marche (0 repos, 1 marche ; gait.ts) */ amp?: number; torso: number; seen: number; dep?: number; /** allure lissée d'un appareil en vol (flottement, vehicleAnim.ts hoverBob) */ fly?: number; lx?: number; lz?: number; warp?: number; dist?: number; pack?: number; packTick?: number; born?: number; hit?: number; hitTick?: number; /** dernier coup au corps-à-corps d'une unité gardée (render/meleeStrike.ts) */ melee?: number; kind?: number; /** joueur, orientation (radians) et hauteur dessinée : pour la dessiner encore quand elle monte à bord (sorties.ts) */ owner?: number; face?: number; ly?: number; /** sulfateuse : lancée (0 à 1) et angle du barillet (render/barillet.ts) */ spinV?: number; spinA?: number; /** Cité des Anciens : dernier tick où le sol a grondé, plongée (0 à 1) (render/citeAnim.ts) */ quake?: number; sink?: number; /** hauteur dessinée (0 au sol, 1 en vol) */ lift?: number; /** unité des Anciens : altitude dessinée au-dessus de la surface, selon son mode (cases ; render/unitMode.ts) */ mode?: number; /** collecteur des Anciens : posé sur son gisement (0 en vol, 1 posé ; render/transfer.ts) */ land?: number; /** bouclier personnel : dernière charge (‰) et dernier coup (entities/hullShield.ts) */ shCharge?: number; shHit?: number }>();
   /** morsures annoncées à ce tick (EV.FIRE d'une arme de morsure) : le Béhémoth frappe sur ses griffes, pas sur ses dards (render/meleeStrike.ts) */
   melee = newMeleeNotes();
   /** éclosions récentes (t0 : temps de simulation, s) : l'organisme qui apparaît là sort de son œuf */
@@ -457,6 +461,7 @@ export class Entities {
     this.shieldPlain = basic({ transparent: true, opacity: 0.08, depthWrite: false, blending: THREE.AdditiveBlending });
     this.shieldFancy = shieldMaterial();
     this.membraneFancy = membraneMaterial();
+    this.hulls = new HullShields(this.group, this.shieldPlain);
     const bubble = new THREE.SphereGeometry(1, 48, 24);
     this.shields = new THREE.InstancedMesh(bubble, this.shieldFancy, 400);
     this.membranes = new THREE.InstancedMesh(bubble, this.membraneFancy, 400);
@@ -766,6 +771,7 @@ export class Entities {
     this.nLifts = 0;
     for (const m of this.vehicleMeshes) m.begin();
     this.assemblies.begin();
+    this.hulls.begin();
     this.frameN++;
     const now = performance.now();
     // temps de la simulation à l'image affichée (s) : il rythme les œufs, leurs coques vides et les naissances
@@ -911,6 +917,7 @@ export class Entities {
       sendInstances(m);
     }
     drawShields(this, ctx);
+    this.hulls.end();
     this.updateFx(dt);
     void me;
   }
