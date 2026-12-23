@@ -10,6 +10,7 @@
 //!   côté si elle bute (eau, falaise). Aucun champ de flux n'est refait. But sous la bulle : elle s'arrête au bord.
 //! - Une unité arrêtée au bord dont les armes ne portent pas plus loin frappe la bulle elle-même (`touched`,
 //!   combat::unit_weapons) : une morsure, qui ignore les autres boucliers, s'y arrête aussi.
+//!
 //! Tout est en entiers ; `World::domes` est refait à chaque tick (combat::collect_shields), jamais sauvegardé.
 
 use super::*;
