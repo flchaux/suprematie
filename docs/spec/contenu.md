@@ -83,16 +83,18 @@ En gras : les sept variantes ajoutées pour compléter les échelles. Recherches
 
 #### Puissance des paliers
 
-Règle du 23 décembre 2026 (demande : « les unités des industriels doivent prendre plus de puissance au fil des tiers ») : une unité de combat des Industriels a plus de points de vie et de dégâts selon le tier de Supreme Commander de la recherche qui la débloque. Code : `tier_power_pct`, `tier_scaled` et `tiered` (`sim/src/data.rs`), `combat::fire` ; test : `industrial_units_gain_power_with_their_tier` (`sim/src/paliers_tests.rs`).
+Règle du 23 décembre 2026 (demande : « les unités des industriels doivent prendre plus de puissance au fil des tiers », précisée ensuite : « je parlais des paliers plutôt […] la montée en palier doit être game changer en terme de puissance ») : une unité de combat des Industriels a 10 % de points de vie et de dégâts de plus par palier de la recherche qui la débloque, au-dessus du premier. Code : `tier_power_pct`, `tier_scaled` et `tiered` (`sim/src/data.rs`), `combat::fire` ; test : `industrial_units_gain_power_with_their_tier` (`sim/src/paliers_tests.rs`).
 
-| Tier | Paliers de recherche | Puissance |
+| Palier de recherche | Points de vie et dégâts | Puissance de combat (PV × DPS) |
 | --- | --- | --- |
-| 1 | 1 et 2 | 100 % (inchangé) |
-| 2 | 3 et 4 | 110 % |
-| 3 | 5 | 120 % |
-| 4 | 6 (expérimentales) | 130 % |
+| 1 | 100 % (inchangé) | × 1 |
+| 2 | 110 % | × 1,21 |
+| 3 | 120 % | × 1,44 |
+| 4 | 130 % | × 1,69 |
+| 5 | 140 % | × 1,96 |
+| 6 (expérimentales) | 150 % | × 2,25 |
 
-- « Tier » s'entend au sens des quatre niveaux ci-dessus, et non des six paliers de recherche : les expérimentales (palier 6) sont le tier 4. Le palier compté est celui de la recherche de l'unité (`TECHS[tech].tier`) : la tourelle mobile déployable et le transport lourd, notés palier 4 dans leur fiche, viennent d'une recherche du palier 3 ; même tier dans les deux cas.
+- Le palier compté est celui de la recherche de l'unité (`TECHS[tech].tier`) : la tourelle mobile déployable et le transport lourd, notés palier 4 dans leur fiche, viennent d'une recherche du palier 3 et ont 120 %. Premier réglage du même jour, remplacé : 110 % aux paliers 3 et 4, 120 % au palier 5, 130 % au palier 6 (les « tiers » de Supreme Commander).
 - Concernées : les unités des Industriels qui ont une arme et un prix. Non concernées : les unités sans arme (ingénieurs, sonde, brouilleur, bouclier mobile, éclaireur, avion espion, transport), le robot de commandement, la faune, les autres races, les tourelles et tous les bâtiments. Aucune unité des Industriels n'est un bâtiment mobile au sens d'un bâtiment posé : la tourelle mobile déployable est une unité, elle est concernée. Le bouclier de la forteresse marchante n'est pas des points de vie : inchangé.
 - Points de vie : les valeurs écrites dans `UNITS` sont celles d'avant la règle ; la table servie au jeu, aux clients (`data_json`) et aux bots les multiplie, arrondies à l'entier le plus proche (`tier_scaled` : (v × % + 50) / 100). Les points de vie cités ailleurs dans ce fichier sont ceux d'avant la règle.
 - Dégâts : chaque arme de l'unité, à chaque tir (rayons prolongés, salves, charges du commando compris) : dégâts par coup de l'arme arrondis à l'entier le plus proche, puis la vétérance et les autres multiplicateurs comme avant (`combat::fire`, d'après l'unité qui tire ; un bâtiment qui tire la même arme garde ses dégâts). La table des armes ne change pas : une arme partagée par deux unités de tiers différents (tourelle antiaérienne du transport lourd et de la canonnière lourde) frappe selon l'unité qui tire.
@@ -103,61 +105,61 @@ Avant et après (dégâts par seconde de toutes les armes, cadence pleine pour u
 
 | Unité | Palier | Puissance | PV avant | PV après | DPS avant | DPS après |
 | --- | --- | --- | --- | --- | --- | --- |
-| Robot de ligne | 1 (tier 1) | +0 % | 200 | 200 | 14 | 14 |
-| Moto-glisseur | 1 (tier 1) | +0 % | 120 | 120 | 14 | 14 |
-| Char léger | 1 (tier 1) | +0 % | 550 | 550 | 30 | 30 |
-| Artillerie mobile | 2 (tier 1) | +0 % | 300 | 300 | 18 | 18 |
-| Défense antiaérienne mobile | 2 (tier 1) | +0 % | 350 | 350 | 44 | 44 |
-| Intercepteur | 2 (tier 1) | +0 % | 400 | 400 | 65 | 65 |
-| Planeur d'attaque | 2 (tier 1) | +0 % | 350 | 350 | 45 | 45 |
-| Robot mitrailleur | 2 (tier 1) | +0 % | 650 | 650 | 47 | 47 |
-| Marcheur d'assaut | 3 (tier 2) | +10 % | 900 | 990 | 70 | 78 |
-| Char glisseur | 3 (tier 2) | +10 % | 1 800 | 1 980 | 45 | 50 |
-| Lance-missiles mobile | 3 (tier 2) | +10 % | 400 | 440 | 26 | 29 |
-| Canonnière | 3 (tier 2) | +10 % | 1 600 | 1 760 | 91 | 100 |
-| Bombardier | 3 (tier 2) | +10 % | 1 000 | 1 100 | 84 | 92 |
-| Frégate | 3 (tier 2) | +10 % | 2 000 | 2 200 | 55 | 62 |
-| Sous-marin | 3 (tier 2) | +10 % | 1 500 | 1 650 | 55 | 61 |
-| Gardien | 3 (tier 2) | +10 % | 1 500 | 1 650 | 67 | 73 |
-| Lance-roquettes à saturation | 3 (tier 2) | +10 % | 450 | 495 | 60 | 67 |
-| Tourelle mobile déployable | 3 (tier 2) | +10 % | 2 200 | 2 420 | 96 | 106 |
-| Transport lourd | 3 (tier 2) | +10 % | 4 000 | 4 400 | 40 | 44 |
-| Droïde roulant | 3 (tier 2) | +10 % | 650 | 715 | 100 | 110 |
-| Disrupteur | 3 (tier 2) | +10 % | 450 | 495 | 90 | 99 |
-| Bombardier torpilleur | 3 (tier 2) | +10 % | 1 100 | 1 210 | 67 | 73 |
-| Locomotive blindée | 3 (tier 2) | +10 % | 6 000 | 6 600 | 60 | 65 |
-| Wagon antiaérien | 3 (tier 2) | +10 % | 2 200 | 2 420 | 170 | 185 |
-| Wagon canon | 3 (tier 2) | +10 % | 2 600 | 2 860 | 60 | 66 |
-| Char incendiaire | 3 (tier 2) | +10 % | 1 400 | 1 540 | 100 | 111 |
-| Canon à ions mobile | 4 (tier 2) | +10 % | 700 | 770 | 2 | 2 |
-| Lanceur de drones guidés | 4 (tier 2) | +10 % | 800 | 880 | 26 | 29 |
-| Marcheur de siège | 4 (tier 2) | +10 % | 6 000 | 6 600 | 104 | 114 |
-| Chasseur de supériorité | 4 (tier 2) | +10 % | 1 400 | 1 540 | 106 | 118 |
-| Destroyer | 4 (tier 2) | +10 % | 6 000 | 6 600 | 183 | 201 |
-| Commando furtif | 4 (tier 2) | +10 % | 380 | 418 | 56 | 62 |
-| Bombardier furtif | 4 (tier 2) | +10 % | 1 400 | 1 540 | 107 | 117 |
-| Avion de guerre électronique | 4 (tier 2) | +10 % | 900 | 990 | 1 | 1 |
-| Flak mobile | 4 (tier 2) | +10 % | 900 | 990 | 100 | 110 |
-| Croiseur antiaérien | 4 (tier 2) | +10 % | 4 500 | 4 950 | 210 | 233 |
-| Robot de choc | 5 (tier 3) | +20 % | 3 500 | 4 200 | 113 | 136 |
-| Artillerie lourde mobile | 5 (tier 3) | +20 % | 1 200 | 1 440 | 81 | 98 |
-| Bombardier stratégique | 5 (tier 3) | +20 % | 4 000 | 4 800 | 320 | 384 |
-| Croiseur lance-missiles | 5 (tier 3) | +20 % | 7 000 | 8 400 | 140 | 168 |
-| Porte-avions | 5 (tier 3) | +20 % | 9 000 | 10 800 | 88 | 105 |
-| Cuirassé à canons de rail | 5 (tier 3) | +20 % | 9 500 | 11 400 | 217 | 260 |
-| Char lourd | 5 (tier 3) | +20 % | 4 500 | 5 400 | 122 | 147 |
-| Canonnière lourde | 5 (tier 3) | +20 % | 5 000 | 6 000 | 273 | 328 |
-| Sous-marin chasseur | 5 (tier 3) | +20 % | 4 000 | 4 800 | 109 | 130 |
-| Araignée de siège | 6 (tier 4) | +30 % | 40 000 | 52 000 | 745 | 977 |
-| Colosse | 6 (tier 4) | +30 % | 50 000 | 65 000 | 1 035 | 1 356 |
-| Forteresse marchante | 6 (tier 4) | +30 % | 60 000 | 78 000 | 240 | 312 |
-| Vaisseau-mère | 6 (tier 4) | +30 % | 45 000 | 58 500 | 160 | 208 |
-| Croiseur hyperespace | 6 (tier 4) | +30 % | 35 000 | 45 500 | 473 | 615 |
-| Char Blatte | 6 (tier 4) | +30 % | 55 000 | 71 500 | 422 | 548 |
-| Gros Chinois | 6 (tier 4) | +30 % | 42 000 | 54 600 | 651 | 847 |
-| Cuirassé stellaire | 6 (tier 4) | +30 % | 80 000 | 104 000 | 733 | 953 |
-| Mastodonte | 6 (tier 4) | +30 % | 46 000 | 59 800 | 380 | 495 |
-| Porte-faix | 6 (tier 4) | +30 % | 30 000 | 39 000 | 210 | 273 |
+| Robot de ligne | 1 | +0 % | 200 | 200 | 14 | 14 |
+| Moto-glisseur | 1 | +0 % | 120 | 120 | 14 | 14 |
+| Char léger | 1 | +0 % | 550 | 550 | 30 | 30 |
+| Artillerie mobile | 2 | +10 % | 300 | 330 | 18 | 19 |
+| Défense antiaérienne mobile | 2 | +10 % | 350 | 385 | 44 | 48 |
+| Intercepteur | 2 | +10 % | 400 | 440 | 65 | 73 |
+| Planeur d'attaque | 2 | +10 % | 350 | 385 | 45 | 50 |
+| Robot mitrailleur | 2 | +10 % | 650 | 715 | 47 | 53 |
+| Marcheur d'assaut | 3 | +20 % | 900 | 1 080 | 70 | 85 |
+| Char glisseur | 3 | +20 % | 1 800 | 2 160 | 45 | 54 |
+| Lance-missiles mobile | 3 | +20 % | 400 | 480 | 26 | 31 |
+| Canonnière | 3 | +20 % | 1 600 | 1 920 | 91 | 109 |
+| Bombardier | 3 | +20 % | 1 000 | 1 200 | 84 | 101 |
+| Frégate | 3 | +20 % | 2 000 | 2 400 | 55 | 66 |
+| Sous-marin | 3 | +20 % | 1 500 | 1 800 | 55 | 66 |
+| Gardien | 3 | +20 % | 1 500 | 1 800 | 67 | 80 |
+| Lance-roquettes à saturation | 3 | +20 % | 450 | 540 | 60 | 72 |
+| Tourelle mobile déployable | 3 | +20 % | 2 200 | 2 640 | 96 | 115 |
+| Transport lourd | 3 | +20 % | 4 000 | 4 800 | 40 | 48 |
+| Droïde roulant | 3 | +20 % | 650 | 780 | 100 | 120 |
+| Disrupteur | 3 | +20 % | 450 | 540 | 90 | 108 |
+| Bombardier torpilleur | 3 | +20 % | 1 100 | 1 320 | 67 | 80 |
+| Locomotive blindée | 3 | +20 % | 6 000 | 7 200 | 60 | 73 |
+| Wagon antiaérien | 3 | +20 % | 2 200 | 2 640 | 170 | 205 |
+| Wagon canon | 3 | +20 % | 2 600 | 3 120 | 60 | 72 |
+| Char incendiaire | 3 | +20 % | 1 400 | 1 680 | 100 | 122 |
+| Canon à ions mobile | 4 | +30 % | 700 | 910 | 2 | 2 |
+| Lanceur de drones guidés | 4 | +30 % | 800 | 1 040 | 26 | 35 |
+| Marcheur de siège | 4 | +30 % | 6 000 | 7 800 | 104 | 135 |
+| Chasseur de supériorité | 4 | +30 % | 1 400 | 1 820 | 106 | 139 |
+| Destroyer | 4 | +30 % | 6 000 | 7 800 | 183 | 238 |
+| Commando furtif | 4 | +30 % | 380 | 494 | 56 | 72 |
+| Bombardier furtif | 4 | +30 % | 1 400 | 1 820 | 107 | 139 |
+| Avion de guerre électronique | 4 | +30 % | 900 | 1 170 | 1 | 1 |
+| Flak mobile | 4 | +30 % | 900 | 1 170 | 100 | 130 |
+| Croiseur antiaérien | 4 | +30 % | 4 500 | 5 850 | 210 | 275 |
+| Robot de choc | 5 | +40 % | 3 500 | 4 900 | 113 | 159 |
+| Artillerie lourde mobile | 5 | +40 % | 1 200 | 1 680 | 81 | 114 |
+| Bombardier stratégique | 5 | +40 % | 4 000 | 5 600 | 320 | 448 |
+| Croiseur lance-missiles | 5 | +40 % | 7 000 | 9 800 | 140 | 196 |
+| Porte-avions | 5 | +40 % | 9 000 | 12 600 | 88 | 123 |
+| Cuirassé à canons de rail | 5 | +40 % | 9 500 | 13 300 | 217 | 303 |
+| Char lourd | 5 | +40 % | 4 500 | 6 300 | 122 | 171 |
+| Canonnière lourde | 5 | +40 % | 5 000 | 7 000 | 273 | 383 |
+| Sous-marin chasseur | 5 | +40 % | 4 000 | 5 600 | 109 | 152 |
+| Araignée de siège | 6 | +50 % | 40 000 | 60 000 | 745 | 1 126 |
+| Colosse | 6 | +50 % | 50 000 | 75 000 | 1 035 | 1 557 |
+| Forteresse marchante | 6 | +50 % | 60 000 | 90 000 | 240 | 360 |
+| Vaisseau-mère | 6 | +50 % | 45 000 | 67 500 | 160 | 240 |
+| Croiseur hyperespace | 6 | +50 % | 35 000 | 52 500 | 473 | 710 |
+| Char Blatte | 6 | +50 % | 55 000 | 82 500 | 422 | 633 |
+| Gros Chinois | 6 | +50 % | 42 000 | 63 000 | 651 | 977 |
+| Cuirassé stellaire | 6 | +50 % | 80 000 | 120 000 | 733 | 1 100 |
+| Mastodonte | 6 | +50 % | 46 000 | 69 000 | 380 | 570 |
+| Porte-faix | 6 | +50 % | 30 000 | 45 000 | 210 | 315 |
 
 La Souche a ses variantes des paliers supérieurs (grand cracheur, étrangleur, broyeur, raie, matrone) : voir « Profondeur » dans [races.md](races.md) ; et ses géants de fin de partie (pilonneur au palier 5, ruche errante et ver-gouffre au palier 6, avec le Béhémoth) : voir « Géants de la Souche ».
 
