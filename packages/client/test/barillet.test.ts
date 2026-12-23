@@ -25,7 +25,8 @@ describe("sulfateuse du colosse", () => {
     const g = unitStats(data, colossus).weapons.find((w) => w.spin)!;
     expect(g.spin).toEqual({ from: 0.8, secs: 4 });
     expect(g.every).toBeCloseTo(0.1, 5);
-    expect(g.dps).toBeCloseTo(550, 5);
+    // 55 dégâts par coup, 72 au palier 6 (puissance de 130 %, arrondie : voir data::tier_power_pct)
+    expect(g.dps).toBeCloseTo(720, 5);
   });
 
   it("le client refait la lancée : 4 s pour la lancer, 2 s pour l'arrêter ; un quart de tour par tir", () => {

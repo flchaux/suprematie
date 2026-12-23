@@ -2,7 +2,7 @@
 // secondes, PV) et lecture des tables de la simulation (vitesse en dixièmes de case/s, cadence en ticks).
 import { describe, it, expect, beforeAll } from "vitest";
 import { readFileSync } from "node:fs";
-import { Sim, unitMatchup } from "@supreme/shared";
+import { Sim, unitMatchup, tierDmg } from "@supreme/shared";
 import type { GameData } from "@supreme/shared";
 import { unitStats, fmtStat, fmtSecs, fmtTiles, fmtRange, fmtShot, fmtHp, targetsOf, TICKS_PER_SEC } from "../src/game/unitStats.ts";
 
@@ -75,7 +75,8 @@ describe("statistiques lues dans les tables de la simulation", () => {
       for (const wi of u.vetWeapons?.length ? [u.vetWeapons[0], ...u.weapons.slice(1)] : u.weapons) {
         const w = d.weapons[wi];
         // (arme à lancée : à sa pleine cadence)
-        dps += (w.dmg * Math.max(1, w.salvo) * Math.max(1, w.sustain) * TICKS_PER_SEC) / Math.max(1, w.spin ? w.fast! : w.cooldown);
+        // (dégâts à la puissance du palier de l'unité)
+        dps += (tierDmg(w.dmg, u.power) * Math.max(1, w.salvo) * Math.max(1, w.sustain) * TICKS_PER_SEC) / Math.max(1, w.spin ? w.fast! : w.cooldown);
       }
       expect(st.dps).toBeCloseTo(dps);
       for (const w of st.weapons) {

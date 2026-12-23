@@ -92,20 +92,27 @@ fn initial_nests_only_in_disputed_zones() {
 #[test]
 fn horde_cap_grows_logarithmically() {
     let min = 1200;
-    assert_eq!(horde_max(0, FAUNA_NORMAL), 5);
-    assert_eq!(horde_max(4 * min, FAUNA_NORMAL), 12);
+    // 4 + 6 × log2(1 + âge / 5 min) (23 décembre 2026 ; avant : 5 à la fondation, 12 à 4 min, 26 à 28 min)
+    assert_eq!(horde_max(0, FAUNA_NORMAL), 4);
+    assert_eq!(horde_max(5 * min, FAUNA_NORMAL), 10);
+    assert_eq!(horde_max(20 * min, FAUNA_NORMAL), 17);
+    // une naissance toutes les 15 s en faune normale (avant : 10 s)
+    assert_eq!(spawn_interval(FAUNA_NORMAL), 300);
+    assert!(spawn_interval(FAUNA_AGGRESSIVE) < spawn_interval(FAUNA_NORMAL) && spawn_interval(FAUNA_NORMAL) < spawn_interval(FAUNA_PEACEFUL));
     let a = horde_max(30 * min, FAUNA_NORMAL);
     let b = horde_max(60 * min, FAUNA_NORMAL);
     let c = horde_max(120 * min, FAUNA_NORMAL);
     let d = horde_max(240 * min, FAUNA_NORMAL);
     assert!(a < b && b < c && c < d);
-    // chaque doublement de l'âge n'ajoute qu'environ 7 bêtes
-    assert!(d - c <= 8 && c - b <= 8);
+    // chaque doublement de l'âge n'ajoute qu'environ 6 bêtes
+    assert!(d - c <= 7 && c - b <= 7);
     assert!(horde_max(u32::MAX, FAUNA_AGGRESSIVE) <= 60);
     assert_eq!(attack_size(12), 8);
     assert_eq!(attack_size(5), 4);
     // évolution : de plus en plus grosses bêtes, sans dépasser 1000 ‰
     assert_eq!(evolution(0, FAUNA_NORMAL), 0);
+    // 280 ‰ à 15 min (avant : à 10 min)
+    assert_eq!(evolution(15 * min, FAUNA_NORMAL), 280);
     assert!(evolution(12000, FAUNA_NORMAL) < evolution(36000, FAUNA_NORMAL));
     assert!(evolution(u32::MAX, FAUNA_NORMAL) <= 1000);
     // un bâtiment : très peu de chances ; beaucoup : bien plus
