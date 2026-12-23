@@ -10,7 +10,7 @@ import { depositSample, groundColor, loadGroundTextures, setBiomeTextures, setDe
 import { biomeMap, groundChain, rockWeight, type BiomeMap, type BiomePair } from "./biomes.ts";
 import { habillageTexels } from "./habillage.ts";
 import { habillageTexture, setHabillageTexture } from "./habillageNode.ts";
-import { Deposits, depositMask } from "./deposits.ts";
+import { Deposits, depositMask, fillDepositMask } from "./deposits.ts";
 import { buildLava, lavaTime } from "./lava.ts";
 
 export const HSCALE = 0.08; // hauteur monde par unité de hauteur de la carte
@@ -229,6 +229,16 @@ export class Terrain {
     // gisements : amas de roches et de cristaux (deposits.ts)
     this.deposits = new Deposits(map);
     this.group.add(this.deposits.group);
+  }
+
+  /**
+   * Gisements épuisés pour le joueur (1 par gisement, voir `emptySpots`) : filon vidé et tache au sol pâlie. La
+   * carte des taches n'est réécrite que si l'état change.
+   */
+  setEmptySpots(empty: Uint8Array): void {
+    this.deposits.setEmpty(empty);
+    fillDepositMask(this.map, this.depositTex.image.data as Uint8Array, empty);
+    this.depositTex.needsUpdate = true;
   }
 
   /** Eau animée : profondeur (couleur, transparence), vaguelettes, reflet du ciel, écume sur les rives. */

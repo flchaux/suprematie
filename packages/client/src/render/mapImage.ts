@@ -1,11 +1,24 @@
 // Image de la carte vue de dessus : fond de la minicarte en partie, aperçu de la carte dans le salon.
 // Eau, lave (orange vif), rivage, sommets enneigés, sol de chaque biome (render/biomes.ts) assombri pour que les unités ressortent,
-// gisements en points de 2 × 2 pixels ; en option, un ombrage du relief (lumière du nord-ouest).
+// gisements en points de 2 × 2 pixels (sauf les gisements épuisés) ; en option, un ombrage du relief (lumière du nord-ouest).
 import { biomeMap } from "./biomes.ts";
 import { DEPOSIT_COLORS, type MapData } from "./terrain.ts";
 
-/** Image de S × S pixels de la carte `m` ; `shade` : relief ombré (aperçu du salon). */
-export function paintMap(m: MapData, S: number, shade = false): ImageData {
+/**
+ * Points des gisements sur une image de S × S pixels : pixel du coin haut gauche (2 × 2) et couleur. Un gisement épuisé
+ * pour le joueur (`empty`, 1 par gisement, voir `emptySpots` dans deposits.ts) n'a pas de point.
+ */
+export function spotDots(m: MapData, S: number, empty?: ArrayLike<number> | null): { i: number; j: number; c: number }[] {
+  const out: { i: number; j: number; c: number }[] = [];
+  m.spots.forEach((s, k) => {
+    if (empty?.[k]) return;
+    out.push({ i: Math.min(S - 2, Math.floor((s.x / m.w) * S)), j: Math.min(S - 2, Math.floor((s.y / m.h) * S)), c: DEPOSIT_COLORS[s.kind] ?? 0xffffff });
+  });
+  return out;
+}
+
+/** Image de S × S pixels de la carte `m` ; `shade` : relief ombré (aperçu du salon) ; `empty` : gisements épuisés, sans point. */
+export function paintMap(m: MapData, S: number, shade = false, empty?: ArrayLike<number> | null): ImageData {
   const img = new ImageData(S, S);
   const bm = biomeMap(m);
   const lc: [number, number, number] = [0, 0, 0];
@@ -51,10 +64,7 @@ export function paintMap(m: MapData, S: number, shade = false): ImageData {
       img.data[o + 2] = 22;
     }
   }
-  for (const s of m.spots) {
-    const c = DEPOSIT_COLORS[s.kind] ?? 0xffffff;
-    const i = Math.min(S - 2, Math.floor((s.x / m.w) * S));
-    const j = Math.min(S - 2, Math.floor((s.y / m.h) * S));
+  for (const { i, j, c } of spotDots(m, S, empty)) {
     for (let d = 0; d < 4; d++) {
       const o = ((j + (d >> 1)) * S + i + (d & 1)) * 4;
       img.data[o] = (c >> 16) & 255;

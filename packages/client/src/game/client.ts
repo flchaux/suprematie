@@ -27,6 +27,7 @@ import type { MenuRole } from "./gameMenu.ts";
 import type { LabCount } from "./labs.ts";
 import { BuildingMemory, type MapSight } from "./fogMemory.ts";
 import { newLayerCache, toggleLayer, type LayerCache } from "./clientLayers.ts";
+import { newDepletedCache, type DepletedCache } from "./clientDeposits.ts";
 import type { LayerId } from "./layers.ts";
 import { newFerryState, type FerryState } from "./ferryRoutes.ts";
 import * as Net from "./clientNet.ts";
@@ -242,6 +243,8 @@ export class GameClient {
   logiPainted = false;
   /** calques de surimpression peints au sol (clientLayers.ts) */
   layers: LayerCache = newLayerCache();
+  /** gisements épuisés pour le joueur, appliqués au terrain et à la minicarte (game/clientDeposits.ts) */
+  depleted: DepletedCache = newDepletedCache();
   lastPlannedQuery = 0;
   gifts = new Map<string, number>();
   giftTimer = 0;
