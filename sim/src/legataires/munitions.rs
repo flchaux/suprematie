@@ -15,7 +15,9 @@
 //!   hangars, un vaisseau prend d'un coup ce qu'il peut emporter dans le stock de la Cité (`arm`). Ensuite, il ne se
 //!   réapprovisionne que près de la Cité, à DOCK cases au plus de son centre : un drone par seconde (ni ailleurs dans le
 //!   lien, ni près du vaisseau amiral). Ils tirent leurs drones sur les ennemis vus à SHIP_RANGE cases d'eux.
-//! - « Drones retenus » (`Cite::drone_hold`) : ni la Cité ni ses vaisseaux ne tirent de drone.
+//! - « Drones retenus » : la Cité (`Cite::drone_hold`, avec ses avant-postes) et chaque vaisseau (`UnitCold::rack_hold`,
+//!   ordre O_L_RACK) ont chacun leur réglage (23 décembre 2026 ; avant, celui de la Cité retenait aussi ses vaisseaux).
+//!   Un vaisseau qui retient ses drones se réapprovisionne toujours.
 //! - Fabrication en pause (`Cite::drone_pause`) : le drone en cours garde son avancement, rien n'est payé.
 //! - Usage du stock (`Cite::drone_use`) : partagé (USE_SHARED), gardé pour la Cité (USE_CITE : les vaisseaux n'y
 //!   prennent rien, ni à leur sortie des hangars ni près de la Cité) ou laissé aux vaisseaux (USE_SHIPS : la Cité n'en
@@ -245,7 +247,7 @@ pub fn ship(w: &mut World, s: usize) {
         w.cites[k].drones -= 1;
         w.units.cold[s].rack += 1;
     }
-    if (w.tick + s as u32).is_multiple_of(DRONE_PERIOD) && !w.cites[k].drone_hold && w.units.cold[s].rack > 0 {
+    if (w.tick + s as u32).is_multiple_of(DRONE_PERIOD) && !w.units.cold[s].rack_hold && w.units.cold[s].rack > 0 {
         let salvo = bay(w.units.kind[s]).map_or(1, |b| b.1 as usize);
         let n = (w.units.cold[s].rack as usize).min(salvo);
         let shot = fire(w, s, SHIP_RANGE, n);
@@ -387,6 +389,28 @@ pub fn order(w: &mut World, k: usize, a: i32, args: [i32; 4]) -> bool {
     true
 }
 
+/// Ordre `O_L_RACK` : le vaisseau `s` retient ses drones (`on`) ou les tire. Sans effet sur une unité qui n'en emporte
+/// pas.
+pub fn hold(w: &mut World, s: usize, on: bool) {
+    if rack(w, w.units.owner[s], w.units.kind[s]) > 0 {
+        w.units.cold[s].rack_hold = on;
+    }
+}
+
+/// Après la lecture d'une sauvegarde d'avant le format 60 : les vaisseaux d'une Cité qui retenait ses drones retiennent
+/// les leurs, comme avant.
+pub fn upgrade_holds(w: &mut World) {
+    for k in 0..w.cites.len() {
+        let Some(c) = w.unit(w.cites[k].unit).filter(|_| w.cites[k].drone_hold) else { continue };
+        let p = w.units.owner[c];
+        for s in 0..w.units.alive.len() {
+            if w.units.alive[s] && w.units.owner[s] == p {
+                hold(w, s, true);
+            }
+        }
+    }
+}
+
 /// Réapprovisionnement d'un vaisseau (`info`) : plein, se recharge près de la Cité, trop loin de la Cité, stock de la
 /// Cité vide, stock gardé pour la Cité, pas de Cité.
 pub const SHIP_FULL: u8 = 0;
@@ -397,7 +421,7 @@ pub const SHIP_KEPT: u8 = 4;
 pub const SHIP_NO_CITE: u8 = 5;
 
 /// Fiche d'un vaisseau qui emporte des drones : [drones à bord, maximum, près de la Cité (1 ou 0), DOCK, ticks faits
-/// vers le drone suivant, RESUPPLY, stock de la Cité, état SHIP_…], ou null.
+/// vers le drone suivant, RESUPPLY, stock de la Cité, état SHIP_…, drones retenus (1 ou 0)], ou null.
 pub fn info(w: &World, s: usize) -> String {
     let p = w.units.owner[s];
     let max = rack(w, p, w.units.kind[s]);
@@ -416,5 +440,5 @@ pub fn info(w: &World, s: usize) -> String {
         Some(_) if stock == 0 => SHIP_EMPTY,
         Some(_) => SHIP_LOADING,
     };
-    format!("[{},{},{},{},{},{},{},{}]", w.units.cold[s].rack, max, near as u8, DOCK, (w.tick + s as u32) % RESUPPLY, RESUPPLY, stock, state)
+    format!("[{},{},{},{},{},{},{},{},{}]", w.units.cold[s].rack, max, near as u8, DOCK, (w.tick + s as u32) % RESUPPLY, RESUPPLY, stock, state, w.units.cold[s].rack_hold as u8)
 }

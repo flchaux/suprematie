@@ -1029,7 +1029,7 @@ pub const TECHS: [TechDef; 189] = [
     t!("l_essaims", "Production de drones doublée", 5, 12000, 0, [T_L_AIGUILLES], "La Cité fabrique ses drones deux fois plus vite, et les vaisseaux d'attaque, les croiseurs et le vaisseau amiral en emportent deux fois plus", race: RACE_LEGAT),
     t!("l_amiral", "Vaisseau amiral", 6, 25000, 0, [T_L_PRISMES, T_L_ESSAIMS], "Les hangars fabriquent le vaisseau amiral, un seul à la fois. À 24 cases autour de lui, les vaisseaux sont dans le lien comme près de la Cité", race: RACE_LEGAT),
     t!("l_absorption", "Bulle absorbante", 4, 5000, 0, [T_L_BULLE], "La bulle de la Cité rend en énergie le quart des dégâts des armes d'énergie qu'elle arrête", race: RACE_LEGAT),
-    t!("l_stase", "Champ de ralentissement", 5, 12000, 0, [T_L_BULLE], "Les unités ennemies au sol sous la bulle de la Cité avancent deux fois moins vite, tant que le poste Bouclier est servi", race: RACE_LEGAT),
+    t!("l_stase", "Champ de ralentissement", 5, 12000, 0, [T_L_BULLE], "Les unités ennemies au sol sous la bulle de la Cité ou à moins de 4 cases de son bord avancent deux fois moins vite, tant que le poste Bouclier est servi", race: RACE_LEGAT),
     t!("l_rappel", "Rappel des vaisseaux", 3, 2000, 0, [T_L_LAMES], "Les vaisseaux choisis reviennent d'un coup auprès de la Cité, d'où qu'ils soient. Chacun coûte en énergie le dixième de ses points de vie", race: RACE_LEGAT),
     t!("l_exploration", "Exploration automatique", 2, 800, 0, [T_L_COLLECTE], "La navette de recherche peut partir seule étudier les artefacts de la carte, et se replier vers la Cité quand on l'attaque", race: RACE_LEGAT),
     // plans des améliorations de la Cité : chacun débloque une évolution, construite ensuite sur la Cité depuis sa fiche
@@ -1045,7 +1045,7 @@ pub const TECHS: [TechDef; 189] = [
     t!("l_gardes", "Tourelles de garde", 2, 800, 0, [T_L_COLLECTE], "Un collecteur pose une tourelle de garde : canon à plasma et petite bulle, qui protège les gisements loin de la Cité", race: RACE_LEGAT),
     t!("l_canon_long", "Canon à longue portée", 4, 5000, 0, [T_L_PLANS2], "Bâtiment de dalle : un canon qui tire à 55 cases sur le sol, pas en deçà de 12", race: RACE_LEGAT),
     t!("l_chars", "Chars flottants", 4, 5000, 0, [T_L_LAMES, T_L_ANNEAUX], "Char flottant : unité lourde au sol, à grande bulle et deux canons à plasma ; trop lourd pour voler ou pour la soute de la Cité", race: RACE_LEGAT),
-    t!("l_avant_postes", "Avant-postes", 5, 12000, 0, [T_L_AIGUILLES, T_L_PLANS3], "Les hangars fabriquent le vaisseau de colonisation, qui fonde un avant-poste : un compte de masse et d'énergie à lui, des drones pour se défendre, un lien et un relai des collecteurs. Trois au plus", race: RACE_LEGAT),
+    t!("l_avant_postes", "Avant-postes", 5, 12000, 0, [T_L_AIGUILLES, T_L_PLANS3], "Les hangars fabriquent le vaisseau de colonisation, qui fonde un avant-poste : il partage le compte de la Cité et en relève le plafond, avec des drones pour se défendre, un lien et un relai des collecteurs. Trois au plus", race: RACE_LEGAT),
     t!("l_disrupteur", "Disrupteur", 4, 5000, 0, [T_L_EGIDES], "Le bouclier mobile émet toutes les 2 s une onde de 6 cases qui désagrège les réplicateurs (200 dégâts) et frappe leurs ruches ; elle ne touche rien d'autre", race: RACE_LEGAT),
 ];
 /// Chimères (palier 6, après Métamorphose et Mémoire du sang) : fusion d'organismes vétérans (voir chimere.rs).

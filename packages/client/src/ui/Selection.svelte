@@ -39,7 +39,7 @@
   import { STANCES, STANCE_HOLD, stanceBuilding, stanceTitle, stanceUnit } from "../game/stances.ts";
   import { cargoGroups, rampButton } from "../game/soute.ts";
   import { modeState } from "../render/unitMode.ts";
-  import { rackState } from "../game/citeDrones.ts";
+  import { droneCarriers, rackHeld, rackState } from "../game/citeDrones.ts";
   import OutpostPanel from "./OutpostPanel.svelte";
 
   const d = $derived(ui.data);
@@ -107,6 +107,8 @@
     return b ? b.cost.map(([it, n]) => `${n} ${d!.items[it].name.toLowerCase()} (${rateText(n, GARDE_SECS)}/s)`).join(", ") : "";
   });
   const guardOk = $derived(!!d && hasTechUI(d.techs.findIndex((t) => t.key === "l_gardes")));
+  /** Anciens : vaisseaux de la sélection qui emportent des drones (ils peuvent les retenir) */
+  const carriers = $derived(d && ui.race === RACE_LEGAT ? droneCarriers(d.units, ui.selUnits) : null);
   const recall = $derived(d && hasTechUI(d.techs.findIndex((t) => t.key === "l_rappel")) ? recallList(d.units, ui.selUnits, Layer.Air) : null);
   const deployable = $derived(queen || sylvanSel || arkSel || citeSel || ringsSel || has("sonde") || has("heavy_artillery") || has("towed_gun") || chenillards);
   // Souche : organismes qui ont une forme supérieure (métamorphose, voir sim/src/metamorphose.rs)
@@ -1602,7 +1604,7 @@
         {#if has("l_collector") && ui.race === RACE_LEGAT}<button class="cmd" onclick={() => client.startRelay()} title={`Poser un relai : le collecteur le plus proche va le poser, puis retourne à son gisement. Les collecteurs envoient au relai ou à la Cité, au plus près ; le relai renvoie tout à la Cité d'un coup, à toute distance. Chantier : ${relayCost}, payé au fil du chantier (${RELAI_SECS} s) ; en service : ${RELAI_E} énergie par seconde où il relaie`}><Icon name="mod_relay" size={17} /></button>
           {#if guardOk}<button class="cmd" onclick={() => client.startRelay("l_garde")} title={`Poser une tourelle de garde : le collecteur le plus proche va la poser, puis retourne à son gisement. Elle tire sur ce qui approche, sous une petite bulle rechargée par l'énergie de la Cité. Chantier : ${guardCost}, payé au fil du chantier (${GARDE_SECS} s)`}><Icon name="defense" size={17} /></button>{/if}
         {/if}
-        {#if has("l_colon") && ui.race === RACE_LEGAT}<button class="cmd" onclick={() => client.startRelay("l_avant_poste")} title="Fonder un avant-poste : le vaisseau de colonisation va au point choisi, s'y pose et devient l'avant-poste (chantier de 60 s, trois avant-postes au plus). L'avant-poste a son propre compte de masse et d'énergie, ses drones, son lien, et s'améliore"><Icon name="flag" size={17} /></button>{/if}
+        {#if has("l_colon") && ui.race === RACE_LEGAT}<button class="cmd" onclick={() => client.startRelay("l_avant_poste")} title="Fonder un avant-poste : le vaisseau de colonisation va au point choisi, s'y pose et devient l'avant-poste (chantier de 60 s, trois avant-postes au plus). L'avant-poste partage le compte de la Cité et en relève le plafond ; il a ses drones, son lien, et s'améliore"><Icon name="flag" size={17} /></button>{/if}
         {#if recall?.n}<button class="cmd" onclick={() => client.recallSelected()} title={`Rappel : ${recall.n > 1 ? `les ${recall.n} vaisseaux reviennent` : "le vaisseau revient"} d'un coup auprès de la Cité, d'où qu'ils soient, et leurs ordres sont effacés. Coût : ${recall.cost} d'énergie`}><Icon name="teleport" size={17} /></button>{/if}
       </div>
       {#if armedSel}{@render stanceRow(true, false)}{/if}
@@ -1619,6 +1621,18 @@
       <div class="rack small" title="Drones guidés à bord : 1 200 PV chacun, 400 dégâts par contact ; un drone perd ce qu'il inflige et repart vers un autre ennemi tant qu'il a des PV. Tirés deux par seconde sur les ennemis à 30 cases. Le vaisseau les prend au stock de la Cité à sa sortie des hangars ; ensuite, il en reprend un par seconde quand il est à {rk[3] ?? 16} cases au plus du centre de la Cité.">
         <span>Drones à bord : <b class="num">{rk[0]} / {rk[1]}</b> <span class="rk-{rs.tone}">· {rs.text}</span></span>
         <div class="rackbar"><span style:width={(rk[0] / Math.max(1, rk[1])) * 100 + "%"}></span>{#if rs.reload !== null}<span class="next" style:width={(rs.reload / Math.max(1, rk[1])) * 100 + "%"}></span>{/if}</div>
+        {#if carriers?.n}
+          <label title="Retenus : ce vaisseau ne tire pas ses drones, il les garde pour le moment choisi. Il se recharge toujours près de la Cité.">
+            <input type="checkbox" checked={rackHeld(rk)} onchange={(e) => client.rackHoldSelected((e.currentTarget as HTMLInputElement).checked)} /> Retenus
+          </label>
+        {/if}
+      </div>
+    {:else if total > 1 && carriers?.n}
+      <!-- plusieurs vaisseaux : le même réglage pour tous -->
+      <div class="racks small">
+        <span title="Les vaisseaux de la sélection qui emportent des drones">Drones des {carriers.n > 1 ? `${carriers.n} vaisseaux` : "vaisseau"} :</span>
+        <button class="icon-btn" title="Ces vaisseaux ne tirent plus leurs drones" onclick={() => client.rackHoldSelected(true)}>Retenir</button>
+        <button class="icon-btn" title="Ces vaisseaux tirent leurs drones sur l'ennemi à portée" onclick={() => client.rackHoldSelected(false)}>Tirer</button>
       </div>
     {/if}
     {#if ui.ferryInfo && ui.me >= 0}<span class="dim small" title="Route au sol : cercle cyan d'embarquement (8 cases), carré ambre de débarquement, flèches dans le sens du trajet">{ferryText(ui.ferryInfo)}</span>{/if}
@@ -1676,6 +1690,8 @@
     flex-direction: column;
     gap: 2px;
   }
+  .rack label { display: inline-flex; align-items: center; gap: 3px; }
+  .racks { display: flex; align-items: center; gap: 4px 6px; }
   .rackbar {
     display: flex;
     height: 5px;

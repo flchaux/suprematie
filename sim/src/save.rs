@@ -123,7 +123,10 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 /// - 59 : Anciens : dernier tick où le transfert d'un collecteur est passé (`UnitCold::sent`, à la fin ; rendu
 ///   seulement, voir legataires/collecte.rs, `flow`) ; 0 dans une sauvegarde plus ancienne : le trait réapparaît au
 ///   premier tick où le transfert passe.
-pub const VERSION: u32 = 59;
+/// - 60 : Anciens : chaque vaisseau retient ses drones (`UnitCold::rack_hold`, à la fin) ; dans une sauvegarde plus
+///   ancienne, ceux d'une Cité qui les retenait les retiennent (`munitions::upgrade_holds`). Les avant-postes n'ont plus
+///   de compte à eux : ce qu'ils avaient revient au joueur (`avant_postes::merge_accounts`).
+pub const VERSION: u32 = 60;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])
@@ -248,6 +251,10 @@ pub fn restore(bytes: &[u8]) -> Option<World> {
             }
             if r.version < 58 {
                 crate::legataires::batiments::upgrade_jobs(&mut w);
+            }
+            if r.version < 60 {
+                crate::legataires::avant_postes::merge_accounts(&mut w);
+                crate::legataires::munitions::upgrade_holds(&mut w);
             }
             Some(w)
         }

@@ -68,15 +68,32 @@ export function droneStatus(ct: DroneFields): { text: string; tone: "good" | "wa
 
 /** Ce que fait le stock : qui tire, qui s'y recharge. */
 export function droneUseText(ct: Pick<CiteInfo, "droneHold" | "droneUse">): string {
-  if (ct.droneHold) return "Retenus : ni la Cité ni ses vaisseaux ne tirent";
+  if (ct.droneHold) return "Retenus : la Cité et ses avant-postes ne tirent pas ; chaque vaisseau a son propre réglage";
   if (ct.droneUse === DRONE_USE.CITE) return "La Cité tire ; les vaisseaux ne prennent rien au stock";
   if (ct.droneUse === DRONE_USE.SHIPS) return "La Cité ne tire pas ; le stock recharge les vaisseaux";
   return "La Cité tire et ses vaisseaux s'y rechargent";
 }
 
 /** Fiche d'un vaisseau porteur (munitions::info) : [à bord, maximum, près de la Cité, DOCK, ticks faits vers le drone
- * suivant, ticks par drone, stock de la Cité, état SHIP_…]. */
+ * suivant, ticks par drone, stock de la Cité, état SHIP_…, drones retenus (1 ou 0)]. */
 export type Rack = number[];
+
+/** Le vaisseau retient-il ses drones (il ne les tire pas) ? */
+export const rackHeld = (rk: Rack): boolean => rk[8] === 1;
+
+/** Vaisseaux de la sélection qui emportent des drones : leurs identifiants (absents d'une sélection résumée) et leur
+ * nombre. */
+export function droneCarriers(units: readonly { key: string; droneBay?: readonly number[] | null }[], sel: readonly { id?: number; kind: number; count?: number }[]): { ids: number[]; n: number } {
+  const ids: number[] = [];
+  let n = 0;
+  for (const s of sel) {
+    const u = units[s.kind];
+    if (!u?.droneBay || u.key === "cite" || u.key === "cite_vol") continue;
+    if (s.id !== undefined) ids.push(s.id);
+    n += s.count ?? 1;
+  }
+  return { ids, n };
+}
 
 /** Ligne « Drones à bord » d'un vaisseau : état, ton et barre de recharge (0 à 1 ; null quand il ne se recharge pas). */
 export function rackState(rk: Rack): { text: string; tone: "good" | "warn" | "bad" | "dim"; reload: number | null } {

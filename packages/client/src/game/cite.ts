@@ -477,10 +477,9 @@ export function hangarSecs(build: number, hangars: number): number {
   return (build * 100) / (100 + 25 * hangars);
 }
 
-/** Fiche d'un avant-poste (sim legataires/avant_postes.rs, `info`) : son compte, ses drones, ses améliorations. */
+/** Fiche d'un avant-poste (sim legataires/avant_postes.rs, `info`) : ce qu'il ajoute au compte de la Cité, ses drones, ses améliorations. */
 export interface OutpostInfo {
-  masse: number;
-  energie: number;
+  /** ce qu'il ajoute aux plafonds du compte */
   capMasse: number;
   capEnergie: number;
   /** énergie produite par son cœur, par seconde */
@@ -510,9 +509,9 @@ export const UP_REACTEUR = 5;
 export const outpostHas = (o: { ups: number }, up: number): boolean => (o.ups & (1 << (up - 1))) !== 0;
 /** Améliorations d'un avant-poste (sim legataires/avant_postes.rs : UP_COSTS, UP_SECS, UP_NEEDS). */
 export const OUTPOST_UPS: readonly { up: number; name: string; icon: string; cost: [number, number][]; secs: number; desc: string; needs?: number }[] = [
-  { up: UP_BULLE1, name: "Bouclier", icon: "mod_shield", cost: [[MASSE, 150], [ENERGIE, 400]], secs: 30, desc: "Une bulle de 8 cases et 3 000 points autour de l'avant-poste, rechargée sur son énergie." },
+  { up: UP_BULLE1, name: "Bouclier", icon: "mod_shield", cost: [[MASSE, 150], [ENERGIE, 400]], secs: 30, desc: "Une bulle de 8 cases et 3 000 points autour de l'avant-poste, rechargée sur l'énergie du compte." },
   { up: UP_BULLE2, name: "Bouclier II", icon: "mod_shield", cost: [[MASSE, 300], [ENERGIE, 800]], secs: 45, desc: "La bulle passe à 12 cases et 6 000 points.", needs: UP_BULLE1 },
-  { up: UP_HANGAR, name: "Hangar à collecteurs", icon: "factory", cost: [[MASSE, 100], [ENERGIE, 200]], secs: 20, desc: "L'avant-poste fabrique des collecteurs, payés sur son compte." },
+  { up: UP_HANGAR, name: "Hangar à collecteurs", icon: "factory", cost: [[MASSE, 100], [ENERGIE, 200]], secs: 20, desc: "L'avant-poste fabrique des collecteurs." },
   { up: UP_SOUTE, name: "Soute à drones", icon: "target", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 30, desc: "8 drones de plus en réserve, fabriqués deux fois plus vite." },
   { up: UP_REACTEUR, name: "Réacteur", icon: "energy", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 30, desc: "Le cœur de l'avant-poste produit 10 énergie par seconde de plus." },
 ];

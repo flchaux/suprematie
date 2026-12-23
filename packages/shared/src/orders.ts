@@ -100,6 +100,8 @@ export const O = {
   L_FOUND: 103,
   /** Anciens : avant-poste : [action (0 améliorer, 1 annuler), avant-poste (référence), amélioration] */
   L_OUTPOST: 104,
+  /** Anciens : des vaisseaux retiennent leurs drones (sim legataires/munitions.rs, `hold`) : [1 retenus ou 0 tir libre, n, unités…] */
+  L_RACK: 105,
   /** déplacer des constructions prévues (fantômes) : [dx, dy (cases), n, puis type, x, y, direction (octet de pose) par plan] */
   MOVE_PLANS: 79,
   /** commandant, ingénieurs : demande de ravitaillement, quantité d'un objet à garder dans la soute (0 : retirer) : [objet, quantité, n, unités…] */
@@ -364,6 +366,10 @@ export function recall(ships: number[]): Cmd {
 /** Anciens : les unités `ids` volent (`fly`) ou rasent le sol. */
 export function unitMode(fly: boolean, ids: number[]): Cmd {
   return [O.L_MODE, fly ? 1 : 0, ids.length, ...ids.map((x) => x | 0)];
+}
+/** Anciens : les vaisseaux `ids` retiennent leurs drones (`on`) ou les tirent. */
+export function rackHold(on: boolean, ids: number[]): Cmd {
+  return [O.L_RACK, on ? 1 : 0, ids.length, ...ids.map((x) => x | 0)];
 }
 /** Anciens : les navettes `ids` étudient l'artefact `art` (référence du bâtiment). */
 export function study(ids: number[], art: number, queue = false): Cmd {

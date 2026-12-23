@@ -457,6 +457,10 @@ pub fn steer_paced(w: &mut World, s: usize, tx: i32, ty: i32, gx: i32, gy: i32, 
     // sur le terreau de la Souche, plus lente (ennemie) ou plus rapide (organisme chez lui)
     let speed = crate::ameliorations::speed(w, s).min(cap.max(1));
     let speed = crate::essaim::speed(w, s, crate::nature::charge_speed(w, s, speed));
+    // bulle d'une Cité ennemie sur la route : l'unité en fait le tour (legataires/dome.rs)
+    if !w.domes.is_empty() {
+        heading = crate::legataires::dome::around(w, s, heading, tx, ty);
+    }
     // chenillards et chariots : ils anticipent le trajet de leurs voisins (pas près du but, pas attelés, pas s'ils sont
     // coincés depuis 2 s ni s'ils ne se rapprochent plus du but depuis 3 s : la séparation reprend la main)
     let (heading, go) = if anticipates(kind) && d > 3 * TILE && w.units.cold[s].stuck < 40 && w.units.cold[s].noprog < 60 && crate::convoi::towed_by(w, s).is_none() {
@@ -529,6 +533,13 @@ fn try_move(w: &mut World, s: usize, vx: i32, vy: i32) {
         w.units.y[s] = ny;
         return;
     }
+    // (la bulle d'une Cité ennemie ne se traverse pas : legataires/dome.rs)
+    let (nx, ny) = if w.domes.is_empty() {
+        (nx, ny)
+    } else {
+        let (vx, vy) = crate::legataires::dome::step(w, s, nx - x, ny - y);
+        ((x + vx).clamp(0, mx), (y + vy).clamp(0, my))
+    };
     let m = unit_mask(w, s);
     // portail : seules les unités terrestres (et glisseurs) de son équipe le franchissent (buildings::gate_lets)
     let owner = w.units.owner[s];
@@ -925,11 +936,12 @@ pub fn update_units(w: &mut World) {
             continue;
         }
         // boucliers (Anciens : la bulle de la Cité se recharge par son énergie, les boucliers des autres unités dans le
-        // lien seulement ; voir legataires/lien.rs)
+        // lien seulement, sauf celui du croiseur, qui a son générateur à bord ; voir legataires/lien.rs)
         let legat = def.race == RACE_LEGAT;
-        if !legat || (!crate::legataires::is_cite(kind) && crate::legataires::lien::inside(w, s)) {
+        let legat_full = if legat { crate::legataires::lien::shield_ticks(w, s) } else { None };
+        if !legat || legat_full.is_some() {
             let shield_max = crate::ameliorations::unit_shield(w, s).1;
-            let full = if legat { crate::legataires::lien::SHIELD_TICKS } else { crate::bouclier::unit_recharge(kind, w.units.cold[s].mods).0 };
+            let full = legat_full.unwrap_or_else(|| crate::bouclier::unit_recharge(kind, w.units.cold[s].mods).0);
             let c = &mut w.units.cold[s];
             let max = if kind == U_COMMANDER { if w.players[w.units.owner[s] as usize].has_tech(T_CMD_SHIELD) { 4000 } else { 0 } } else { shield_max };
             if max > 0 {

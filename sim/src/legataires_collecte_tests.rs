@@ -93,7 +93,7 @@ fn a_far_collector_brings_as_much_as_a_near_one_but_pays_energy() {
         let col = post(&mut w, k);
         steps(&mut w, 40);
         let (m0, e0) = (mass(&w), w.players[0].consumed[ENERGIE as usize]);
-        let (_, d) = transfer(&w, col).expect("il transfère");
+        let d = transfer(&w, col).expect("il transfère");
         let f = flow(&w, col);
         let fc = flow_cost(&w, col);
         steps(&mut w, 20 * 120);
@@ -136,7 +136,7 @@ fn without_energy_to_pay_the_transfer_nothing_leaves() {
     w.players[0].purse[ENERGIE as usize] = 10;
     crate::legataires::collect(&mut w, col, sp.x, sp.y);
     assert_eq!(mass(&w), m0 + 1);
-    let (_, d) = transfer(&w, col).unwrap();
+    let d = transfer(&w, col).unwrap();
     assert_eq!(w.players[0].purse[ENERGIE as usize], 10 - (transfer_cost(d, false) / 1000) as i32);
     assert_ne!(w.units.cold[col].flags & UF_WORKING, 0);
 }

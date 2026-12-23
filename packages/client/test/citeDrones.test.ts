@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { ENERGIE, MASSE, O, CITE_ACT } from "@supreme/shared";
 import * as Ord from "@supreme/shared/orders.ts";
-import { BLOCK, DRONE_USE, SHIP, USE_CHOICES, droneEta, droneFlow, droneProgress, droneStatus, droneUseText, rackState } from "../src/game/citeDrones.ts";
+import { BLOCK, DRONE_USE, SHIP, USE_CHOICES, droneEta, droneFlow, droneProgress, droneStatus, droneCarriers, droneUseText, rackHeld, rackState } from "../src/game/citeDrones.ts";
 
 const base = { drones: 3, droneCap: 10, droneWork: 40, droneRate: 5, droneHold: false, dronePause: false, droneUse: 0, droneBlock: BLOCK.NONE, masse: 500, energie: 500 };
 
@@ -64,5 +64,13 @@ describe("drones à bord d'un vaisseau", () => {
     expect(rackState([0, 2, 1, 16, 0, 20, 0, SHIP.EMPTY]).text).toBe("Près de la Cité, mais son stock est vide");
     expect(rackState([0, 2, 1, 16, 0, 20, 4, SHIP.KEPT]).text).toMatch(/gardé pour elle/);
     expect(rackState([2, 2, 1, 16, 0, 20, 4, SHIP.FULL])).toMatchObject({ text: "Plein", tone: "good" });
+  });
+
+  it("chaque vaisseau retient ses drones : la fiche le dit, l'ordre part aux seuls porteurs", () => {
+    expect(rackHeld([6, 6, 0, 16, 0, 20, 4, SHIP.FULL, 1])).toBe(true);
+    expect(rackHeld([6, 6, 0, 16, 0, 20, 4, SHIP.FULL, 0])).toBe(false);
+    expect(rackHeld([6, 6, 0, 16, 0, 20, 4, SHIP.FULL])).toBe(false);
+    const units = [{ key: "l_pointe", droneBay: null }, { key: "l_prisme", droneBay: [6, 1, 30, 10, 1200] }, { key: "cite", droneBay: [8, 1, 45, 10, 1200] }];
+    expect(droneCarriers(units, [{ id: 7, kind: 0 }, { id: 8, kind: 1 }, { id: 9, kind: 2 }, { id: 10, kind: 1 }])).toEqual({ ids: [8, 10], n: 2 });
   });
 });

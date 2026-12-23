@@ -503,7 +503,14 @@ pub(crate) fn fire(w: &mut World, owner: u8, wi: usize, x: i32, y: i32, t: u32, 
         return;
     }
     if wd.proj == Proj::Bite {
-        // morsure : coup direct, sans trait (le rendu montre un éclat à l'impact)
+        // morsure : coup direct, sans trait (le rendu montre un éclat à l'impact) ; la bulle infranchissable d'une Cité
+        // l'arrête (legataires/dome.rs), les autres boucliers non
+        if !w.domes.is_empty() {
+            let team = w.team_of(owner);
+            if !from_air(w, src, wd) && crate::legataires::dome::between(w, team, x, y, tx, ty) && shield_absorb(w, team, x, y, tx, ty, dmg, false, src, wi as u8) {
+                return;
+            }
+        }
         w.shooter = src;
         w.hit_from = (x, y);
         w.hit_weapon = wi as u8;
@@ -727,6 +734,11 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
         }
         if calm != 0 && t != NONE && calmed(w, t, calm) {
             t = NONE;
+        }
+        // arrêtée au bord de la bulle d'une Cité ennemie, sans rien d'autre à portée : elle frappe la bulle
+        // (legataires/dome.rs)
+        if t == NONE && !w.domes.is_empty() && matches!(stance, crate::postures::STANCE_FIRE | crate::postures::STANCE_HOLD) {
+            t = crate::legataires::dome::target(w, s, wi);
         }
         w.units.cold[s].wtarget[i] = t;
         // arme à lancée : elle accélère tant qu'elle a une cible, ralentit sans
@@ -1011,6 +1023,7 @@ pub fn collect_shields(w: &mut World) {
             }
         }
     }
+    crate::legataires::dome::collect(w);
 }
 
 /// Un bouclier ennemi entre la source et l'impact absorbe le coup : impact dans la bulle, tiré du dehors
@@ -1424,7 +1437,9 @@ fn beam_tick(w: &mut World, p: &mut Projectile) -> bool {
     let wd = &WEAPONS[p.weapon as usize];
     let team = w.team_of(p.owner);
     let reach = ((wd.range + 2) * TILE) as i64;
-    let in_reach = |w: &World, t: u32| target_point(w, t).filter(|&(tx, ty)| dist2(p.x0, p.y0, tx, ty) <= reach * reach);
+    // (rayon tiré sur la bulle d'une Cité, depuis son bord : il porte tant que l'unité la touche ; legataires/dome.rs)
+    let dome = if w.domes.is_empty() { None } else { w.unit(p.src).and_then(|s| crate::legataires::dome::touched(w, s)) };
+    let in_reach = |w: &World, t: u32| target_point(w, t).filter(|&(tx, ty)| dome == Some(t) || dist2(p.x0, p.y0, tx, ty) <= reach * reach);
     let pos = match in_reach(w, p.target) {
         Some(q) => q,
         None => {

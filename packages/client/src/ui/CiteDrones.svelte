@@ -51,7 +51,7 @@
       {#each USE_CHOICES as u (u.v)}
         <button class="icon-btn" class:on={ct.droneUse === u.v} title={u.tip} onclick={() => order(CITE_ACT.DRONE_USE, u.v)}>{u.label}</button>
       {/each}
-      <label title="Retenus : ni la Cité ni ses vaisseaux ne tirent de drone. Le stock se garde pour le moment choisi.">
+      <label title="Retenus : la Cité et ses avant-postes ne tirent pas de drone. Le stock se garde pour le moment choisi. Chaque vaisseau a son propre réglage, sur sa fiche.">
         <input type="checkbox" checked={ct.droneHold} onchange={(e) => order(CITE_ACT.DRONE_HOLD, (e.currentTarget as HTMLInputElement).checked ? 1 : 0)} /> Retenus
       </label>
     </div>

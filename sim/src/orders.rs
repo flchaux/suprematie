@@ -150,6 +150,9 @@ pub const O_L_FOUND: i32 = 103;
 /// Anciens : avant-poste : [action (0 améliorer, 1 annuler l'amélioration), avant-poste (référence), argument
 /// (amélioration)].
 pub const O_L_OUTPOST: i32 = 104;
+/// Anciens : des vaisseaux retiennent leurs drones (legataires/munitions.rs, `hold`) : [1 retenus ou 0 tir libre, n,
+/// unités…]
+pub const O_L_RACK: i32 = 105;
 /// Transhumants : lancer les fumigènes : [n, unités…] (celles qui en portent et dont la recharge est finie ; voir
 /// guerilla::smoke).
 pub const O_SMOKE: i32 = 88;
@@ -1177,6 +1180,14 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
             for id in units_list(&mut c) {
                 if let Some(s) = own_unit(w, p, id) {
                     crate::legataires::modes::set(w, s, fly);
+                }
+            }
+        }
+        O_L_RACK => {
+            let on = c.next() == 1;
+            for id in units_list(&mut c) {
+                if let Some(s) = own_unit(w, p, id) {
+                    crate::legataires::munitions::hold(w, s, on);
                 }
             }
         }

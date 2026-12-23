@@ -17,6 +17,7 @@ import { BITE_TIME, biteMatrix, bitePhase, breathScale, pulseScale } from "../cr
 import { meleeGateOf, meleeStruck } from "../meleeStrike.ts";
 import { boardPose, doorAt, doorLive, EGG_GAP, emergePose, EXIT_GAP, exitTime, pathLength, type ExitPose } from "../sorties.ts";
 import { setTeamColor } from "../materials.ts";
+import { drawHullShield, hasHullShield } from "./hullShield.ts";
 import { barrelAngle, barrelSpin, spinWeaponOf } from "../barillet.ts";
 import { groundHeight, HSCALE } from "../terrain.ts";
 import type { Entities } from "../entities.ts";
@@ -199,7 +200,8 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     // chariot de convoi : ce que montre sa benne tient la place de l'angle de tourelle (il n'en a pas) ; collecteur des
     // Anciens : son débit
     const cart = kind === e.cartKind;
-    const turret = cart || collector ? 0 : ((buf[o + 6] >>> 16) & 0xffff) * ANG;
+    const hull = hasHullShield(def.key);
+    const turret = cart || collector || hull ? 0 : ((buf[o + 6] >>> 16) & 0xffff) * ANG;
     let bob = 0;
     // marche : la phase avance avec la distance parcourue, l'amplitude suit la vitesse
     let st = e.anim.get(id);
@@ -556,6 +558,7 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     tmpM.compose(tmpV.set(px, py, pz), tmpQ, tmpS.set(sc, sc, sc));
     km.body!.mesh.setMatrixAt(km.n, tmpM);
     setTeamColor(km.body!, km.n, emerge < 1 ? tmpC.copy(col).lerp(GHOST_TINT, 1 - emerge) : col);
+    if (hull) drawHullShield(e, kind, km, st, buf[o + 6], flags, tmpM, col, simT);
     if (cart && buf[o + 6] >>> 16 !== 0) cartLoad(e, tmpM, buf[o + 6] >>> 16, sc);
     // haut du corps : il tourne vers sa cible à vitesse limitée (au plus 6 radians par seconde)
     const aim = flags & UF.IDLE && !(flags & UF.FIRING) && turret === 0 ? 0 : facing - turret;
