@@ -1034,7 +1034,17 @@ pub fn power_zones(w: &World, player: i32) -> String {
         // rayon et portée de liaison selon le niveau (générateur principal amélioré)
         poles.push(format!("[{},{},{},{},{},{},{},{},{},{},{},{}]", bb.x, bb.y, bw, bh, supply, net, gen as i32, fuel, bb.owner, w.building_ref(b), bb.kind, crate::buildings::connect_of(bb)));
     }
-    format!("{{\"nets\":[{}],\"poles\":[{}]}}", nets.join(","), poles.join(","))
+    // câble des voies ferrées : poteaux que relie une voie continue (références des deux bâtiments, voir buildings/voie.rs)
+    let mut rails = Vec::new();
+    for owner in 0..w.players.len() as u8 {
+        if !mine(owner) {
+            continue;
+        }
+        for (a, b) in crate::buildings::rail_link_poles(w, owner) {
+            rails.push(format!("[{},{}]", w.building_ref(a), w.building_ref(b)));
+        }
+    }
+    format!("{{\"nets\":[{}],\"poles\":[{}],\"rails\":[{}]}}", nets.join(","), poles.join(","), rails.join(","))
 }
 
 /// Champs de fiche propres à une race : réserve du réseau (Souche), chenillard et usure (Transhumants).

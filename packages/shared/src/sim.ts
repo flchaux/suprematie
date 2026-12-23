@@ -456,4 +456,6 @@ export interface PowerZones {
   /** [id, joueur, production, demande, installée, satisfaction, combustible, autonomie s, racines (1), machines, cases de tapis] */
   nets: [number, number, number, number, number, number, number, number, number?, number?, number?][];
   poles: [number, number, number, number, number, number, number, number, number, number, number, number?][];
+  /** poteaux reliés par le câble d'une voie ferrée : [référence, référence] (voir docs/spec/energie.md) */
+  rails?: [number, number][];
 }

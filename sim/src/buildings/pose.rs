@@ -651,7 +651,8 @@ pub fn complete_building(w: &mut World, b: usize) {
         bb.shield = def.shield_hp / 2;
     }
     let (x, y, owner, kind) = (bb.x, bb.y, bb.owner, bb.kind);
-    if def.power_use > 0 || def.power_prod > 0 || def.supply > 0 || def.race == RACE_SOUCHE {
+    // (rails et gares : le câble des voies relie des zones, voie.rs)
+    if def.power_use > 0 || def.power_prod > 0 || def.supply > 0 || def.race == RACE_SOUCHE || matches!(def.class, BClass::Rail | BClass::Station) {
         w.power_dirty = true;
     }
     if def.race == RACE_SOUCHE && def.supply > 0 {
@@ -728,7 +729,8 @@ pub fn remove_building(w: &mut World, b: usize, with_wreck: bool) {
     if def.class == BClass::Belt {
         belts::rebuild_around(w, &[(x, y)]);
     }
-    if def.power_use > 0 || def.power_prod > 0 || def.supply > 0 || def.race == RACE_SOUCHE {
+    // (rails et gares : le câble des voies relie des zones, voie.rs)
+    if def.power_use > 0 || def.power_prod > 0 || def.supply > 0 || def.race == RACE_SOUCHE || matches!(def.class, BClass::Rail | BClass::Station) {
         w.power_dirty = true;
     }
     if def.race == RACE_SOUCHE && def.supply > 0 {

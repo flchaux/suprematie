@@ -910,6 +910,8 @@ mod main_gen_tests;
 #[cfg(test)]
 mod energie_tests;
 #[cfg(test)]
+mod voie_cable_tests;
+#[cfg(test)]
 mod drones_tests;
 #[cfg(test)]
 mod drones_tapis_tests;

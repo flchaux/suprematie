@@ -353,6 +353,16 @@ pub fn rebuild_power(w: &mut World) {
                 }
             }
         }
+        // câble des voies ferrées : les zones qui couvrent des gares reliées par une même voie (voie.rs)
+        if !souche {
+            for (i, j) in super::voie::rail_links(w, owner, &poles) {
+                let (ra, rb) = (find(&mut parent, i), find(&mut parent, j));
+                if ra != rb {
+                    let (lo, hi) = if ra < rb { (ra, rb) } else { (rb, ra) };
+                    parent[hi] = lo;
+                }
+            }
+        }
         // réseau partout (tests, démos) : un réseau illimité pour ce qui n'est dans aucune zone
         let fallback = if w.infinite_grid {
             w.nets.push(Net { sat: 1024, owner, unlimited: true, ..Net::default() });
