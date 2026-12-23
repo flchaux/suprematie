@@ -32,6 +32,11 @@ export interface BuildingDef {
   /** fabricant : multiplicateur des ressources brutes de ses recettes (fonderie et raffinerie nomades : 2 ; voir `recipeIn`) */
   rawMult?: number;
 }
+/** Dégâts par coup de l'arme de base `dmg` tirée par une unité de puissance `power` (%), arrondis comme la simulation
+ * (à l'entier le plus proche, une demie vers le haut). */
+export function tierDmg(dmg: number, power = 100): number {
+  return Math.floor((dmg * power + 50) / 100);
+}
 export interface UnitDef {
   key: string; name: string; layer: number; hp: number; speed: number; radius: number; weapons: number[]; vision: number; radar: number;
   cost: [number, number][]; build: number; tech: number; factory: number; buildPower: number; carry: number; drones: number; supply: number; hold: number; shieldR: number; tier: number; altitude: number;
@@ -48,6 +53,9 @@ export interface UnitDef {
   /** places à bord (sim : units::carry_of) : `carry`, ou celles de la Cité des Anciens, qui embarque les petites unités
    * sans être dessinée comme un transport (son `carry` reste 0) */
   cabin?: number;
+  /** puissance du palier (%) : points de vie (déjà dans `hp`) et dégâts de ses armes (sim : data::tier_power_pct ; unités
+   * de combat des Industriels : 110 aux paliers 3 et 4, 120 au palier 5, 130 au palier 6 ; 100 sinon) */
+  power?: number;
   /** chenillard des Transhumants : bâtiment qu'il devient une fois déployé (-1 : aucun) */
   deploys: number;
   /** organisme de la Souche : taille de la portée pondue par la couveuse pour une entrée de file (0 : une unité à la fois) */

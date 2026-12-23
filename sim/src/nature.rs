@@ -269,12 +269,12 @@ fn log2_q8(x: u64) -> u64 {
     k * 256 + (m - 256)
 }
 
-/// Plafond de la horde d'un nid selon son âge (ticks) : 5 bêtes à la fondation, puis
-/// 5 + 7 × log2(1 + âge / 4 min) : 12 à 4 min, 19 à 12 min, 26 à 28 min, 33 à 1 h, 40 à 2 h.
-/// La croissance ralentit sans cesse : un nid ne devient jamais invincible.
+/// Plafond de la horde d'un nid selon son âge (ticks) : 4 bêtes à la fondation, puis
+/// 4 + 6 × log2(1 + âge / 5 min) (23 décembre 2026 ; avant : 5 + 7 × log2(1 + âge / 4 min), un quart de plus vers
+/// 10 à 30 min). La croissance ralentit sans cesse : un nid ne devient jamais invincible.
 pub fn horde_max(age: u32, level: u8) -> usize {
-    let l = log2_q8(256 + age as u64 * 256 / 4800);
-    let m = 5 + 7 * l / 256;
+    let l = log2_q8(256 + age as u64 * 256 / 6000);
+    let m = 4 + 6 * l / 256;
     let m = if level == FAUNA_AGGRESSIVE { m * 13 / 10 } else { m };
     m.min(60) as usize
 }
@@ -284,28 +284,31 @@ pub fn attack_size(max: usize) -> usize {
     (max * 2).div_ceil(3).max(3)
 }
 
-/// Évolution de la faune (‰) selon le temps de jeu : 280 × log2(1 + t / 10 min), soit 280 à 10 min,
-/// 560 à 30 min, 840 à 70 min, 1000 vers 2 h (agressive : le temps compte 1,5 fois).
+/// Évolution de la faune (‰) selon le temps de jeu : 280 × log2(1 + t / 15 min), soit 280 à 15 min,
+/// 560 à 45 min, 840 à 105 min, 1000 vers 3 h (agressive : le temps compte 1,5 fois). 23 décembre 2026 ; avant :
+/// t / 10 min, la même évolution une fois et demie plus tôt.
 pub fn evolution(tick: u32, level: u8) -> u32 {
     let t = if level == FAUNA_AGGRESSIVE { tick as u64 * 3 / 2 } else { tick as u64 };
-    ((280 * log2_q8(256 + t * 256 / 12000)) / 256).min(1000) as u32
+    ((280 * log2_q8(256 + t * 256 / 18000)) / 256).min(1000) as u32
 }
 
-/// Ticks entre deux naissances dans un nid.
-fn spawn_interval(level: u8) -> u32 {
+/// Ticks entre deux naissances dans un nid : 15 s (paisible : 22,5 s, agressive : 9 s). 23 décembre 2026 ; avant :
+/// 10 s (15 s, 6 s), la horde se refaisait une fois et demie plus vite.
+pub fn spawn_interval(level: u8) -> u32 {
     match level {
-        FAUNA_PEACEFUL => 300,
-        FAUNA_AGGRESSIVE => 120,
-        _ => 200,
+        FAUNA_PEACEFUL => 450,
+        FAUNA_AGGRESSIVE => 180,
+        _ => 300,
     }
 }
 
-/// Intervalle entre deux expansions (ticks) : de 7 à 12 min (agressive : de 4 à 7, paisible : de 10 à 15).
+/// Intervalle entre deux expansions (ticks) : de 10,5 à 18 min (agressive : de 6 à 10,5, paisible : de 15 à 22,5).
+/// 23 décembre 2026 ; avant : une fois et demie plus souvent (7 à 12 min, 4 à 7, 10 à 15).
 fn expand_interval(w: &mut World) -> u32 {
     let (lo, hi) = match w.nature.level {
-        FAUNA_PEACEFUL => (12000, 18000),
-        FAUNA_AGGRESSIVE => (4800, 8400),
-        _ => (8400, 14400),
+        FAUNA_PEACEFUL => (18000, 27000),
+        FAUNA_AGGRESSIVE => (7200, 12600),
+        _ => (12600, 21600),
     };
     w.rng.range(lo, hi) as u32
 }

@@ -6,8 +6,8 @@ Des nids de bêtes hostiles occupent la carte, comme les nids de Factorio. L'hô
 
 - La faune est un joueur caché, d'équipe 8, ajouté après les vrais joueurs. Elle ne reçoit aucun ordre par le réseau, ne compte pas pour la victoire et n'apparaît ni dans les statistiques ni comme adversaire des bots (qui la traitent en menace).
 - Nids de départ dans les zones disputées seulement : une colonie de 2 ou 3 nids autour de chaque gisement de cristal et au milieu de chaque paire de départs voisins, jamais à moins de 60 cases d'une position de départ (120 sur 20 km). Chaque nid commence avec 3 bêtes.
-- Un nid fait naître une bête toutes les 10 s (15 s paisible, 6 s agressive) jusqu'à un plafond qui grandit avec son âge, de façon logarithmique : 5 + 7 × log2(1 + âge / 4 min), soit 5 à la fondation, 12 à 4 min, 19 à 12 min, 33 à 1 h, 40 à 2 h (+30 % en agressive, 60 au plus).
-- Évolution : avec le temps de jeu, les bêtes naissent plus grosses (petit mordeur, mordeur, grand mordeur), selon 280 × log2(1 + t / 10 min) ‰.
+- Un nid fait naître une bête toutes les 15 s (22,5 s paisible, 9 s agressive) jusqu'à un plafond qui grandit avec son âge, de façon logarithmique : 4 + 6 × log2(1 + âge / 5 min), soit 4 à la fondation, 10 à 5 min, 17 à 20 min, 20 à 30 min, 25 à 1 h, 31 à 2 h (+30 % en agressive, 60 au plus). Valeurs du 23 décembre 2026 : voir « Croissance et force » ci-dessous.
+- Évolution : avec le temps de jeu, les bêtes naissent plus grosses (petit mordeur, mordeur, grand mordeur), selon 280 × log2(1 + t / 15 min) ‰.
 - Attaques (normale et agressive) : toutes les 10 s, un nid dont la horde atteint les 2/3 de son plafond évalue la pression des bâtiments des joueurs dans un rayon de 48 cases (tapis, bras, murs et relais exclus) : chaque bâtiment pèse de 4 (au bord) à 16 (au contact). La chance d'attaque vaut cette somme en ‰ (doublée en agressive, 50 % au plus) : un bâtiment isolé n'attire presque jamais d'attaque, une usine entière presque sûrement. La horde part entière, avec celles des nids voisins prêts, se rassemble puis attaque le bâtiment de ce joueur le plus proche du nid, puis les suivants ; les survivants rentrent quand il n'y a plus rien autour, ou plus tôt (voir « Repli » ci-dessous).
 - **Repli** (16 décembre 2026 ; code : `sim/src/repli.rs` ; tests : `sim/src/repli_tests.rs`) : une incursion fait mal, mais ne rase pas une base. Avant, une horde allait de bâtiment en bâtiment (le suivant à moins de 24 cases du dernier) pendant 6 minutes ou jusqu'au dernier : sur 12 parties de bots à quatre en faune normale (graines 8001 à 9112, 45 min), une seule incursion abattait jusqu'à 47 bâtiments, et la faune tuait deux commandants ; en duel au niveau facile (graine 8506), elle éliminait le bot à la 18e minute.
   - Chaque horde partie en attaque (attaque ou contre-attaque) compte les bâtiments qu'abattent ses bêtes (`Raid::razed` ; ni tapis, ni bras, ni murs, ni relais : ce qu'elles rongent sur leur route), les unités qu'elles tuent (`Raid::killed`) et ses bêtes engagées (`Raid::size`, réplicateurs nés en route compris). Pendant l'assaut, dès qu'elle a abattu assez de bâtiments, tué assez d'unités ou perdu une part assez grande d'elle-même, elle rentre à son nid sans plus rien attaquer : en route, ses bêtes sont en Halte au feu (elles ne mordent plus rien d'elles-mêmes, seulement l'obstacle qui les bloque), et reprennent le Feu à volonté au nid. Sans cela, une horde repliée qui traversait une base mordait tout ce qu'elle croisait (graine 8708 : une dizaine de bâtiments de plus). Seuils :
@@ -32,10 +32,48 @@ Des nids de bêtes hostiles occupent la carte, comme les nids de Factorio. L'hô
   - **Charge** : une bête qui poursuit une unité à moins de 12 cases court 40 % plus vite. Le petit mordeur rattrape alors une moto. Le robot de commandement (34 depuis le 14 décembre 2026) ne distance aucun mordeur, même sans charge : voir « Commandement » dans [contenu.md](contenu.md).
   - **Ponte d'urgence** : un nid frappé fait naître d'un coup 2 + évolution/250 bêtes, au plus une salve toutes les 15 s, jusqu'à une fois et demie son plafond (et le plafond global des bêtes).
   - **Durcissement** : un nid subit 20 % de dégâts en moins au départ, jusqu'à 60 % quand l'évolution est complète (200 + évolution × 2/5 ‰).
-- Expansion : toutes les 7 à 12 min (4 à 7 en agressive, 10 à 15 en paisible), un nid de plus de 5 min envoie 4 bêtes fonder un nid à 12-28 cases, à plus de 32 cases de tout bâtiment de joueur. Le nombre de nids est plafonné (trois fois celui du départ), comme celui des bêtes (768 sur 10 km, 1 536 sur 20 km).
+- Expansion : toutes les 10,5 à 18 min (6 à 10,5 en agressive, 15 à 22,5 en paisible), un nid de plus de 5 min envoie 4 bêtes fonder un nid à 12-28 cases, à plus de 32 cases de tout bâtiment de joueur. Le nombre de nids est plafonné (trois fois celui du départ), comme celui des bêtes (768 sur 10 km, 1 536 sur 20 km).
 - Un nid détruit ne laisse ni épave ni fantôme ; les bêtes non plus.
 - Apprivoisement : la Reine de la Souche peut apprivoiser un nid de mordeurs (pas une ruche) ; il devient un nid greffé du joueur, sa horde avec lui (voir [races.md](races.md), Souche).
 - Réplicateurs : deuxième espèce de la faune (`Nest::species`). Une ruche (`B_HIVE`, deux en faune agressive) au centre de la carte ou entre deux départs ; elle pond deux fois moins vite qu'un nid et suit les mêmes règles (horde, défense, attaques, expansion). Réplicateurs et ruches ne sont blessés que par les projectiles cinétiques (balles, obus, canon de rail : `kinetic`, d'après l'arme du tir en cours `World::hit_weapon`) et par le disrupteur (unité terrestre, recherche Assaut au palier 3, usine terrestre de niveau 2 ; les Anciens ont l'onde du disrupteur de leur bouclier mobile, recherche Disrupteur au palier 4, qui ne touche qu'eux : voir [races.md](races.md), « Disrupteur »), qui ne fait qu'un vingtième de ses dégâts aux autres unités et un cinquième aux autres bâtiments (`replicator_damage`, `DISRUPTOR_VS_UNITS`, `DISRUPTOR_VS_BUILDINGS` ; le tir est reconnu à son arme, même si le disrupteur meurt avant l'impact) ; armes à énergie, missiles, bombes et lances-flammes ne leur font rien. Un bâtiment de joueur abattu par un réplicateur en fait naître un autre sur place, qui rejoint l'attaque (`building_killed`, `breed`). Les bots ajoutent des disrupteurs à leur armée dès qu'ils voient des réplicateurs, ou des chars légers tant qu'ils n'ont pas la recherche Assaut. Test : `disruptors_lose_to_as_many_line_robots` (`sim/src/anciens_tests.rs`).
+
+### Croissance et force (23 décembre 2026)
+
+Demande : « la faune grandit trop vite et est un peu trop forte ». Code : `horde_max`, `evolution`, `spawn_interval`, `expand_interval` (`sim/src/nature.rs`), unités et armes de la faune (`sim/src/data.rs`) ; test : `horde_cap_grows_logarithmically` (`sim/src/nature_tests.rs`).
+
+- **Croissance, environ un tiers plus lente**, par quatre leviers qui jouent chacun sur une phase :
+  - Plafond de la horde (la taille d'un nid qu'on laisse en paix) : 4 + 6 × log2(1 + âge / 5 min), au lieu de 5 + 7 × log2(1 + âge / 4 min). Un quart de bêtes en moins vers 10 à 30 min (13 au lieu de 17 à 10 min, 20 au lieu de 26 à 30 min) ; la courbe reste logarithmique.
+  - Naissances (le temps qu'il faut à une horde décimée pour se refaire) : une toutes les 15 s au lieu de 10 (paisible 22,5 au lieu de 15, agressive 9 au lieu de 6), soit un tiers de moins ; une ruche pond toujours deux fois moins vite qu'un nid.
+  - Évolution (la part des mordeurs, puis des grands mordeurs) : 280 × log2(1 + t / 15 min) au lieu de t / 10 min, la même évolution une fois et demie plus tard. Le durcissement des nids, la ponte d'urgence et les fragments d'un nid détruit, qui en dépendent, suivent.
+  - Expansion (le nombre de nids) : une fois et demie moins souvent.
+- **Force, environ 12 % plus faible** : points de vie et dégâts par seconde de chaque bête, du réplicateur et du tripode. Vitesse et portée inchangées (le petit mordeur qui charge rattrape toujours la moto) ; nids, ruches et ver des dunes inchangés.
+
+  | Unité | Points de vie | Dégâts |
+  | --- | --- | --- |
+  | Petit mordeur | 105 (120) | 12 toutes les 17 ticks (15) |
+  | Mordeur | 395 (450) | 35 toutes les 18 ticks (40) |
+  | Grand mordeur | 1 400 (1 600) | 123 toutes les 24 ticks (140) |
+  | Réplicateur | 265 (300) | 23 toutes les 14 ticks (26) |
+  | Tripode | 6 200 (7 000) | rayon de 480 toutes les 80 ticks (70) |
+
+- Correctifs récents non touchés : le repli des hordes (`repli.rs`) et la trêve, la défense des bots contre la faune, les paliers des invasions, et les réplicateurs, qui ne sont toujours blessés que par les balles, obus et canons de rail et par le disrupteur (deux ondes du disrupteur des Anciens tuent toujours un réplicateur).
+- Mesures (outil hors dépôt d'après `tools/bench/ai-check.ts` : carte de 512, quatre places, faune normale, graines 7001, 7102 et 7203, sommes des trois parties ; ver des dunes exclu). Joueurs passifs (aucun ordre, la faune grandit seule) :
+
+  | Minute | Bêtes avant | Bêtes après | PV avant | PV après | DPS avant | DPS après |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | 10 | 968 | 684 (−29 %) | 150 570 | 89 470 (−41 %) | 18 736 | 11 346 (−39 %) |
+  | 20 | 1 301 | 990 (−24 %) | 226 740 | 150 970 (−33 %) | 27 274 | 18 251 (−33 %) |
+  | 30 | 1 592 | 1 196 (−25 %) | 309 900 | 194 235 (−37 %) | 36 235 | 23 048 (−36 %) |
+
+  Quatre bots des Industriels (les bêtes qu'ils tuent manquent au compte) :
+
+  | Minute | Bêtes avant | Bêtes après | PV avant | PV après | DPS avant | DPS après |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | 10 | 968 | 684 (−29 %) | 151 217 | 90 505 (−40 %) | 18 820 | 11 446 (−39 %) |
+  | 20 | 1 200 | 917 (−24 %) | 221 613 | 146 778 (−34 %) | 26 815 | 18 001 (−33 %) |
+  | 30 | 1 623 | 1 196 (−26 %) | 348 073 | 213 845 (−39 %) | 41 191 | 25 674 (−38 %) |
+
+  Nids : 54 à 10 min, 57 à 20 min, 60 (avant) et 59 (après) à 30 min, sans joueur ; la plupart sont posés au départ. Les PV et DPS baissent plus que le nombre de bêtes : moins de mordeurs (évolution plus lente) et 12 % de force en moins.
 
 ## Ver des dunes
 
@@ -81,7 +119,7 @@ Créature neutre propre au désert (7 décembre 2026). Code : `sim/src/ver.rs` ;
     | Armée : PV cumulés des unités armées, hors commandant (`ARMY`, `army_hp`) | 42 000, puis +14 000 | 42 000, puis +14 000 | 42 000, puis +14 000 |
 
   - Les seuils de recherche diffèrent parce que les arbres n'ont ni la même taille ni le même prix (60, 48 et 35 recherches ; dans les parties de bots mesurées, à 24 min, 3 à 4 recherches pour un Industriel, 8 à 9 pour la Souche, 10 à 16 pour un Transhumant). La Souche n'a pas d'électricité : son économie se mesure à l'eau.
-  - Garde-fou : le critère d'armée. Un joueur qui ne cherche pas et ne s'étend pas mais masse une armée franchit les paliers quand même : 42 000 PV, c'est deux fois les PV des trois tripodes de la première vague, puis deux tripodes de plus (14 000) par palier. Les unités portées ou cachées comptent. Un joueur sans armée et sans progression n'a rien à craindre : les tripodes ne visent que des unités.
+  - Garde-fou : le critère d'armée. Un joueur qui ne cherche pas et ne s'étend pas mais masse une armée franchit les paliers quand même : 42 000 PV, c'était deux fois les PV des trois tripodes de la première vague, puis deux tripodes de plus (14 000) par palier, quand un tripode avait 7 000 PV (6 200 depuis le 23 décembre 2026 ; seuils inchangés). Les PV des unités des paliers 3 à 6 des Industriels comptent avec leur puissance de palier (voir « Puissance des paliers » dans [contenu.md](contenu.md)). Les unités portées ou cachées comptent. Un joueur sans armée et sans progression n'a rien à craindre : les tripodes ne visent que des unités.
   - Réglage de la faune du salon (`level_pct`) : seuils à 125 % en paisible (10 recherches pour un Industriel), 100 % en normale, 75 % en agressive (6), arrondis au-dessus.
   - Examen toutes les 5 s (`CHECK`) : la vague s'annonce au-dessus du premier joueur, à partir de `Invasion::turn` (tour de rôle), qui a un palier pas encore payé, dont le délai est passé et qui a des unités à terre. Une seule annonce par examen, puis une minute sans annonce (`GAP`).
   - Délai minimal entre deux vagues sur le même joueur (`Invasion::ready`, tirage) : 35 à 40 min en paisible, 25 à 30 en normale, 16 à 20 en agressive (15 décembre 2026 ; avant : 20 à 25, 14 à 18 et 10 à 13, jugé trop fréquent en partie ; test `waves_on_the_same_player_are_far_apart`). Plusieurs paliers franchis d'un coup se paient donc un par un, dans l'ordre.
@@ -89,7 +127,7 @@ Créature neutre propre au désert (7 décembre 2026). Code : `sim/src/ver.rs` ;
 - **Point de chute** : le centre des unités du joueur visé dans la maille de 16 × 16 cases où elles pèsent le plus (une unité armée compte trois fois, une unité sans arme une fois), ramené sur la case libre à terre la plus proche (10 cases au plus). Les commandants, les unités portées, sous l'eau ou cachées ne comptent pas. Sans unité à terre, le joueur garde son palier à payer : il est réexaminé 5 s plus tard.
 - **Annonce** (10 s, `FALL_TICKS`) : un cylindre tombe du ciel en boule de feu, visible de tous ; le bord de la zone (28 cases, `ZONE_R`) luit au sol. Les joueurs qui ont des unités dans la zone reçoivent une alerte (« Un cylindre tombe du ciel sur vos unités… », touche d'alerte pour y aller) et une ligne du journal.
 - **Impact** : cratère, onde et gerbe de terre ; 2 + palier payé par le joueur visé tripodes (trois à sa première vague ; un de plus en agressive, 6 au plus ; `pods_of`) sortent à 3 cases du point et se déplient 2 s (`UNFOLD_TICKS`).
-- **Tripode** (`tripod`, `U_TRIPOD` = 122, unité de la faune ; 7 000 PV, vitesse 2, rayon 260/256 de case, dessiné 1,6 fois plus grand, vision 24) : rayon ardent (`W_TRIPOD` = 157 : rayon prolongé de 2 s, 12 dégâts par tick, soit 480, toutes les 3,5 s, portée 18, au sol, sur l'eau et dans les airs ; une seule cible, sans zone).
+- **Tripode** (`tripod`, `U_TRIPOD` = 122, unité de la faune ; 6 200 PV, 7 000 avant le 23 décembre 2026, vitesse 2, rayon 260/256 de case, dessiné 1,6 fois plus grand, vision 24) : rayon ardent (`W_TRIPOD` = 157 : rayon prolongé de 2 s, 12 dégâts par tick, soit 480, toutes les 4 s (3,5 s avant le 23 décembre 2026), portée 18, au sol, sur l'eau et dans les airs ; une seule cible, sans zone).
 - **Chasse** (toutes les 0,5 s) : chaque tripode garde sa proie tant qu'elle est à moins de 32 cases du point de chute, sinon prend la proie de la zone la plus proche de lui ; sans proie, il revient vers le point. Proie : une unité d'un joueur, ni commandant (robot de commandement, Reine, Arche), ni portée, ni sous l'eau, ni cachée (commando, filet de camouflage, fouisseur, mine enfouie). Son rayon ne vise que ces proies (`combat::unit_target_ok`) et jamais un bâtiment (`building_target_ok`) : il ne détruit ni bâtiment ni commandant.
 - **Départ** : quand aucune proie n'est dans la zone depuis 5 s (`EMPTY_TICKS`), les tripodes s'élèvent dans le ciel sur des jets verts (3 s, `LEAVE_TICKS`) et disparaissent. Un commandant resté dans la zone ne les retient pas : on les chasse en retirant ses unités, ou en les cachant.
 - **Riposte** : tout le monde peut les viser. Un tripode abattu donne 2 fragments d'énergie au joueur qui l'a frappé en dernier ; tous abattus, l'invasion est repoussée (message aux joueurs qui ont des unités dans la zone). Une mine IEM les paralyse comme toute machine.

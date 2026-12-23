@@ -6,7 +6,7 @@
 // Puissance d'une unité : racine de (points de vie x dégâts par seconde). Pour deux groupes qui se
 // battent, le rapport des sommes de ces puissances donne une bonne idée de l'issue (loi de Lanchester).
 import type { BotView, GameData } from "@supreme/shared";
-import { Layer, BUILD_FULL, BClass } from "@supreme/shared";
+import { Layer, BUILD_FULL, BClass, tierDmg } from "@supreme/shared";
 import { TILE } from "./util.ts";
 
 export const CELL = 16; // cases par cellule de renseignement
@@ -38,8 +38,9 @@ interface KindPower {
 
 const kindCache = new WeakMap<GameData, { units: KindPower[]; buildings: KindPower[]; value: number[] }>();
 
-function dps(w: { dmg: number; cooldown: number; salvo: number }): number {
-  return (w.dmg * Math.max(1, w.salvo) * TICKS_PER_S) / Math.max(1, w.cooldown);
+/** dégâts par seconde de l'arme `w` tirée par une unité de puissance `power` (%, puissance du palier) */
+function dps(w: { dmg: number; cooldown: number; salvo: number }, power = 100): number {
+  return (tierDmg(w.dmg, power) * Math.max(1, w.salvo) * TICKS_PER_S) / Math.max(1, w.cooldown);
 }
 
 /** Puissance de chaque type d'unité et de bâtiment (calculée une fois par jeu de données). */
@@ -52,8 +53,8 @@ export function kindPowers(data: GameData): { units: KindPower[]; buildings: Kin
     for (const wi of u.weapons) {
       const w = data.weapons[wi];
       if (!w) continue;
-      if (w.mask & M_GROUND) g += dps(w);
-      if (w.mask & M_AIR) a += dps(w);
+      if (w.mask & M_GROUND) g += dps(w, u.power);
+      if (w.mask & M_AIR) a += dps(w, u.power);
     }
     return { ground: Math.sqrt(u.hp * g), aa: Math.sqrt(u.hp * a), air: u.layer === Layer.Air };
   });

@@ -463,7 +463,13 @@ fn lead_point(w: &World, t: u32, x: i32, y: i32, tx: i32, ty: i32, per_tick: i32
 pub(crate) fn fire(w: &mut World, owner: u8, wi: usize, x: i32, y: i32, t: u32, dmg_mult: i32, src: u32) {
     let Some((tx, ty)) = target_point(w, t) else { return };
     let wd = &WEAPONS[wi];
-    let dmg = wd.dmg * dmg_mult / 100;
+    // puissance du palier du tireur (unités de combat des Industriels, data::tier_power_pct) : dégâts de l'arme arrondis à
+    // l'entier le plus proche, puis les autres multiplicateurs (vétérance…) comme avant
+    let base = match w.unit(src) {
+        Some(s) => tier_scaled(wd.dmg, tier_power_pct(udef(w.units.kind[s]))),
+        None => wd.dmg,
+    };
+    let dmg = base * dmg_mult / 100;
     // tir direct : un mur ennemi sur la trajectoire prend le coup à la place de la cible
     let (t, tx, ty) = match wall_blocks(w, src, t, wd).then(|| wall_between(w, w.team_of(owner), x, y, tx, ty)).flatten() {
         Some(wb) => {
