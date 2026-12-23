@@ -254,6 +254,16 @@ export function divePhase(ct: Pick<CiteInfo, "phase" | "left">): string | null {
   return null;
 }
 
+/** Onglets de la fiche de la Cité (CitePanel.svelte). */
+export type CiteTab = "prod" | "energie" | "recherche" | "combat" | "dalles";
+export const CITE_TABS: readonly { id: CiteTab; name: string; icon: string; tip: string }[] = [
+  { id: "prod", name: "Production", icon: "production", tip: "Unités des hangars et croissance de la Cité" },
+  { id: "energie", name: "Énergie", icon: "energy", tip: "Réserve, débit, entretien, et les curseurs qui partagent le débit entre les postes" },
+  { id: "recherche", name: "Recherche", icon: "research", tip: "Recherche en cours et artefacts" },
+  { id: "combat", name: "Combat", icon: "defense", tip: "Armes, pouvoirs et drones de la Cité" },
+  { id: "dalles", name: "Dalles", icon: "mod_dalle", tip: "Bâtiments des dalles et lien" },
+];
+
 /** Postes d'énergie, dans l'ordre des curseurs. */
 export const POSTES = ["Bouclier", "Armes", "Production", "Recherche"] as const;
 export const POSTE_TIPS = [

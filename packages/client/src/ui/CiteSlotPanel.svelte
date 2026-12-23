@@ -119,12 +119,14 @@
     margin: 4px 0;
   }
   /* grille de bâtiments, comme la barre de construction d'un ingénieur */
-  .grid { display: grid; grid-template-columns: repeat(3, 84px); gap: 4px; margin: 4px 0; }
-  .card { position: relative; width: 84px; height: 72px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 3px 3px 4px; overflow: hidden; }
-  .card img { position: absolute; top: 3px; left: 50%; transform: translateX(-50%); width: 46px; height: 46px; object-fit: contain; filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.6)); transition: transform 0.15s; }
+  /* les colonnes suivent la largeur de la fiche (250 px) : retour à la ligne, jamais de défilement horizontal */
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); gap: 4px; margin: 4px 0; min-width: 0; }
+  .grid > .tip { min-width: 0; }
+  .card { position: relative; width: 100%; height: 70px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 3px 3px 4px; overflow: hidden; }
+  .card img { position: absolute; top: 3px; left: 50%; transform: translateX(-50%); width: 42px; height: 42px; object-fit: contain; filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.6)); transition: transform 0.15s; }
   .card:hover:not(:disabled) img { transform: translateX(-50%) scale(1.08) translateY(-2px); }
   .ph { position: absolute; top: 12px; color: var(--accent); opacity: 0.6; }
-  .name { position: relative; font-size: 10.5px; line-height: 1.1; text-align: center; }
+  .name { position: relative; max-width: 100%; font-size: 10px; line-height: 1.1; text-align: center; overflow-wrap: break-word; }
   .lock { position: absolute; top: 4px; left: 4px; color: var(--amber); }
   .card.locked img { filter: grayscale(1) brightness(0.55); }
   .card:disabled { opacity: 0.62; }
