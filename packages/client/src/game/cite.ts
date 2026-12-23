@@ -144,13 +144,28 @@ export function citeGuns(ct: CiteInfo, d: GameData): { rows: CiteGunRow[]; groun
   return { rows, ground, air };
 }
 
-/** État du bâtiment d'une dalle pour sa fiche : points de vie, et la bulle qui le couvre (null : hors de la bulle). */
-export function slotHealth(ct: CiteInfo, i: number): { hp: number; max: number; bubble: { level: number; hp: number; max: number } | null } | null {
+/** Bulle de la Cité, montrée sur sa propre vie (fiche de la Cité) : niveau (1 à 3), points (0 : percée) et maximum. */
+export interface CiteBubble {
+  level: number;
+  hp: number;
+  max: number;
+}
+
+/** Bulle de la Cité pour la barre bleue sous sa barre de vie ; null sans bulle (aucun maximum). */
+export function citeBubble(ct: CiteInfo | null | undefined): CiteBubble | null {
+  if (!ct || !(ct.bubbleMax ?? 0)) return null;
+  return { level: ct.bubbleLevel ?? 1, hp: Math.max(0, ct.bubbleHp ?? 0), max: Math.max(1, ct.bubbleMax ?? 1) };
+}
+
+/**
+ * État du bâtiment d'une dalle pour sa fiche : points de vie, et s'il est sous la bulle de la Cité (une ligne de
+ * texte ; la barre de la bulle est sur la vie de la Cité, pas sur celle de ses bâtiments).
+ */
+export function slotHealth(ct: CiteInfo, i: number): { hp: number; max: number; covered: boolean } | null {
   const hp = ct.slotHp?.[i] ?? -1;
   if (hp < 0) return null;
   const max = Math.max(1, ct.slotMax ?? 1);
-  const bubble = ct.slotCover?.[i] ? { level: ct.bubbleLevel ?? 1, hp: ct.bubbleHp ?? 0, max: Math.max(1, ct.bubbleMax ?? 1) } : null;
-  return { hp, max, bubble };
+  return { hp, max, covered: !!ct.slotCover?.[i] };
 }
 
 /** Bâtiments d'une dalle (sim/src/legataires/batiments.rs : `COSTS`, `SECS`), par numéro (1 à 10). */

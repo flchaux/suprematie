@@ -333,6 +333,7 @@ export class GameClient {
   cancelPlan(): void { Plans.cancelPlans(this); }
   depositUser(): { kind: number; owner: number } | null { return Selection.depositUser(this); }
   selectIds(ids: number[]): void { Selection.selectIds(this, ids); }
+  deselectIds(ids: readonly number[]): void { Selection.deselectIds(this, ids); }
   selectedUnits(): { id: number; kind: number; x: number; y: number }[] { return Selection.selectedUnits(this); }
   engineers(): number[] { return Selection.engineers(this); }
 

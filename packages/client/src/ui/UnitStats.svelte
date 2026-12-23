@@ -5,6 +5,7 @@
   import { ui } from "../game/state.svelte.ts";
   import { client } from "../game/client.ts";
   import { unitStats, fmtStat, fmtSecs, fmtTiles, fmtRange, fmtShot, fmtHp } from "../game/unitStats.ts";
+  import type { CiteBubble } from "../game/cite.ts";
   import Icon from "./Icon.svelte";
 
   let {
@@ -14,6 +15,7 @@
     hp = -1,
     maxHp = 0,
     shield = 0,
+    bubble = null,
   }: {
     kind: number;
     /** vétérance (la plus haute du groupe) : l'arme principale peut en dépendre */
@@ -24,6 +26,8 @@
     maxHp?: number;
     /** bouclier personnel restant (une seule unité) */
     shield?: number;
+    /** bulle de la Cité des Anciens (une seule Cité) : barre bleue sous sa barre de vie, un losange par niveau */
+    bubble?: CiteBubble | null;
   } = $props();
 
   const d = $derived(ui.data);
@@ -40,13 +44,20 @@
       <span class="num">{hp >= 0 ? fmtHp(hp, max) : `${fmtStat(max)} PV`}</span>
       {#if count > 1}<span class="dim">en tout</span>{/if}
     </div>
+    {#if bubble}
+      <div class="hprow" title={`Bulle de la Cité, niveau ${bubble.level} sur 3 : elle couvre ${bubble.level === 1 ? "le premier rang" : bubble.level === 2 ? "les deux premiers rangs" : "les trois rangs"} de dalles et arrête les tirs venus du dehors.`}>
+        <span class="lv">{#each [1, 2, 3] as k (k)}<i class:on={k <= bubble.level}></i>{/each}</span>
+        <span class="hp sh"><span style:width={Math.min(1, bubble.hp / bubble.max) * 100 + "%"}></span></span>
+        <span class="num">{bubble.hp > 0 ? fmtHp(bubble.hp, bubble.max) : "percée"}</span>
+      </div>
+    {/if}
 
     <div class="chips small">
       <span class="chip" title="Vitesse de déplacement"><Icon name="mod_fast" size={13} /><span class="num">{st.speed ? `${fmtStat(st.speed)} cases/s` : "immobile"}</span></span>
       <span class="chip" title="Vision"><Icon name="eye" size={13} /><span class="num">{fmtTiles(st.vision)}</span></span>
       {#if st.radar}<span class="chip" title="Radar : repère les unités ennemies, même dans le brouillard"><Icon name="mod_radar" size={13} /><span class="num">{fmtTiles(st.radar)}</span></span>{/if}
       {#if st.shieldR}<span class="chip" title="Bulle de bouclier : arrête les tirs venus de l'extérieur"><Icon name="mod_shield" size={13} /><span class="num">bulle {fmtTiles(st.shieldR)}</span></span>{/if}
-      {#if shield > 0}<span class="chip" title="Bouclier restant : il encaisse les dégâts avant les points de vie"><Icon name="defense" size={13} /><span class="num">{fmtStat(shield)}</span></span>{/if}
+      {#if shield > 0 && !bubble}<span class="chip" title="Bouclier restant : il encaisse les dégâts avant les points de vie"><Icon name="defense" size={13} /><span class="num">{fmtStat(shield)}</span></span>{/if}
       {#if st.cat}<span class="chip" title="Catégorie de cible : les armes ennemies y sont plus ou moins efficaces"><Icon name="mod_plate" size={13} />{st.cat}</span>{/if}
       <span class="chip" title="Milieu">{client.unitLayerName(st.u)}</span>
     </div>
@@ -88,6 +99,11 @@
   .hprow .hp.mid > span { background: linear-gradient(90deg, var(--amber), #ffd28a); }
   .hprow .hp.low > span { background: linear-gradient(90deg, var(--bad), #ff8a95); }
   .hprow .num { white-space: nowrap; }
+  /* bulle de la Cité : barre bleue, un losange par niveau (à la place de l'icône de vie) */
+  .hprow .hp.sh > span { background: linear-gradient(90deg, #4fb8ff, #b8e6ff); box-shadow: 0 0 6px rgba(80, 180, 255, 0.55); }
+  .lv { display: flex; gap: 2px; width: 14px; justify-content: center; }
+  .lv i { width: 4px; height: 4px; transform: rotate(45deg); background: rgba(120, 190, 255, 0.18); }
+  .lv i.on { background: #8fd4ff; box-shadow: 0 0 4px rgba(120, 200, 255, 0.8); }
   .chips, .wstats { display: flex; flex-wrap: wrap; gap: 4px 6px; }
   .chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px 1px 4px; border: 1px solid var(--line); white-space: nowrap; }
   .chip :global(.ic) { color: var(--accent); opacity: 0.85; }

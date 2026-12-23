@@ -72,14 +72,10 @@
 {:else}
   {#if life}
     {@const f = life.hp / life.max}
-    <!-- points de vie du bâtiment (on peut le détruire), et la bulle de la Cité quand la dalle est dans son rayon -->
+    <!-- points de vie du bâtiment (on peut le détruire) ; la barre de la bulle est sur la vie de la Cité, ici une ligne -->
     <div class="hpline" title="Points de vie du bâtiment. Détruit, la dalle redevient vide."><span class="hp" class:mid={f < 0.6} class:low={f < 0.3}><span style:width={f * 100 + "%"}></span></span><span class="num small">{life.hp}/{life.max}</span></div>
-    {#if life.bubble}
-      {@const b = life.bubble}
-      <div class="hpline" title={`Bulle de la Cité, niveau ${b.level} sur 3 : elle couvre ${b.level === 1 ? "le premier rang" : b.level === 2 ? "les deux premiers rangs" : "les trois rangs"} de dalles et arrête les tirs venus du dehors.`}>
-        <span class="lv">{#each [1, 2, 3] as k (k)}<i class:on={k <= b.level}></i>{/each}</span>
-        <span class="hp sh"><span style:width={(b.hp / b.max) * 100 + "%"}></span></span><span class="num small">{b.hp > 0 ? `${b.hp}/${b.max}` : "percée"}</span>
-      </div>
+    {#if life.covered}
+      <span class="dim small" title="La bulle de la Cité arrête les tirs venus du dehors : sa charge est sous la barre de vie de la Cité.">Sous la bulle de la Cité{(ct.bubbleHp ?? 0) > 0 ? "" : " (percée)"}.</span>
     {:else}
       <span class="dim small">Hors de la bulle (niveau {ct.bubbleLevel ?? 1} : {(ct.bubbleLevel ?? 1) === 1 ? "premier rang de dalles seulement" : "deux premiers rangs seulement"}).</span>
     {/if}
@@ -136,9 +132,4 @@
   .hpline .hp > span { display: block; height: 100%; background: linear-gradient(90deg, var(--good), #a8ffd8); box-shadow: 0 0 6px rgba(77, 255, 176, 0.5); }
   .hpline .hp.mid > span { background: linear-gradient(90deg, var(--amber), #ffd28a); }
   .hpline .hp.low > span { background: linear-gradient(90deg, var(--bad), #ff8a95); }
-  /* bulle de la Cité : barre bleue, un losange par niveau */
-  .hpline .hp.sh > span { background: linear-gradient(90deg, #4fb8ff, #b8e6ff); box-shadow: 0 0 6px rgba(80, 180, 255, 0.55); }
-  .lv { display: flex; gap: 2px; }
-  .lv i { width: 6px; height: 6px; transform: rotate(45deg); background: rgba(120, 190, 255, 0.18); }
-  .lv i.on { background: #8fd4ff; box-shadow: 0 0 4px rgba(120, 200, 255, 0.8); }
 </style>

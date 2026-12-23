@@ -13,7 +13,7 @@
   import Cost from "./Cost.svelte";
   import Upgrades from "./Upgrades.svelte";
   import CitePanel from "./CitePanel.svelte";
-  import { GARDE_SECS, LIFT_E, RELAI_E, RELAI_SECS, collectLines, queueLock, recallList, rateText } from "../game/cite.ts";
+  import { GARDE_SECS, LIFT_E, RELAI_E, RELAI_SECS, citeBubble, collectLines, queueLock, recallList, rateText } from "../game/cite.ts";
   import KitPanel from "./KitPanel.svelte";
   import Hulks from "./Hulks.svelte";
   import { hasKits, kitsOf } from "../game/kits.ts";
@@ -1209,10 +1209,10 @@
     </div>
     <div class="groups">
       {#each bgroups as [kind, list] (kind)}
-        <button class="grp tip" onclick={() => client.selectIds(list.map((b) => b.ref))}>
+        <button class="grp tip" onclick={() => client.selectIds(list.map((b) => b.ref))} oncontextmenu={(e) => { e.preventDefault(); client.deselectIds(list.map((b) => b.ref)); }}>
           {#if sprite("buildings", d.buildings[kind].key)}<img src={sprite("buildings", d.buildings[kind].key)} alt="" />{:else}<span class="ab">{abbrev(d.buildings[kind].name)}</span>{/if}
           <span class="cnt num">{list.length}</span>
-          <span class="tt"><b>{d.buildings[kind].name}</b><br /><span class="dim">Clic : ne garder que ce type</span></span>
+          <span class="tt"><b>{d.buildings[kind].name}</b><br /><span class="dim">Clic : ne garder que ce type<br />Clic droit : le retirer de la sélection</span></span>
         </button>
       {/each}
     </div>
@@ -1301,7 +1301,7 @@
           {#if ui.selUnits.length === 1}
             <!-- un seul type : statistiques complètes (UnitStats.svelte) -->
             {#if UNIT_DESCS[st.u.key]}<p class="udesc small">{UNIT_DESCS[st.u.key]}</p>{/if}
-            <UnitStats kind={g.kind} lvl={g.lvl ?? 0} count={g.count} hp={g.count === 1 && ui.unitInfo ? ui.unitInfo.hp : (g.hp ?? -1)} maxHp={g.count === 1 ? (ui.unitInfo?.maxHp ?? 0) : ui.groupMaxHp} shield={g.count === 1 ? (ui.unitInfo?.shield ?? 0) : 0} />
+            <UnitStats kind={g.kind} lvl={g.lvl ?? 0} count={g.count} hp={g.count === 1 && ui.unitInfo ? ui.unitInfo.hp : (g.hp ?? -1)} maxHp={g.count === 1 ? (ui.unitInfo?.maxHp ?? 0) : ui.groupMaxHp} shield={g.count === 1 ? (ui.unitInfo?.shield ?? 0) : 0} bubble={g.count === 1 ? citeBubble(ui.unitInfo?.cite) : null} />
           {:else}
             <div class="sgrid small">
               <span class="dim">PV</span><span class="num">{fmtStat(st.u.hp)}</span>
@@ -1327,7 +1327,7 @@
     {#if ui.selUnits.length === 1}
       <!-- un seul type (une unité ou plusieurs) : ses statistiques ; sélection mélangée : aucune -->
       {@const g = ui.selUnits[0]}
-      <UnitStats kind={g.kind} lvl={g.lvl ?? 0} count={g.count} hp={total === 1 && ui.unitInfo ? ui.unitInfo.hp : (g.hp ?? -1)} maxHp={total === 1 ? (ui.unitInfo?.maxHp ?? 0) : ui.groupMaxHp} shield={total === 1 ? (ui.unitInfo?.shield ?? 0) : 0} />
+      <UnitStats kind={g.kind} lvl={g.lvl ?? 0} count={g.count} hp={total === 1 && ui.unitInfo ? ui.unitInfo.hp : (g.hp ?? -1)} maxHp={total === 1 ? (ui.unitInfo?.maxHp ?? 0) : ui.groupMaxHp} shield={total === 1 ? (ui.unitInfo?.shield ?? 0) : 0} bubble={total === 1 ? citeBubble(ui.unitInfo?.cite) : null} />
     {/if}
     {#if ui.unitInfo && total === 1}
       {#if ui.unitInfo.cloaked}<span class="good small">Camouflé : invisible pour l'ennemi</span>{:else if d.units[ui.selUnits[0].kind].key === "commando"}<span class="bad small">Repérable : il vient de tirer</span>{/if}
@@ -1549,11 +1549,11 @@
     {#if ui.groupMods && total > 1}<Upgrades mi={ui.groupMods.info} refs={ui.groupMods.refs} />{/if}
     <div class="groups">
       {#each ui.selUnits as g}
-        <button class="grp tip" onclick={() => client.selectIds(g.ids)}>
+        <button class="grp tip" onclick={() => client.selectIds(g.ids)} oncontextmenu={(e) => { e.preventDefault(); client.deselectIds(g.ids); }}>
           {#if sprite("units", d.units[g.kind].key)}<img src={sprite("units", d.units[g.kind].key)} alt="" />{:else}<span class="ab">{abbrev(d.units[g.kind].name)}</span>{/if}
           <span class="cnt num">{g.count}</span>
           {#if g.lvl}<span class="vet">{"◆".repeat(g.lvl)}</span>{/if}
-          <span class="tt"><b>{d.units[g.kind].name}</b><br /><span class="num">PV {d.units[g.kind].hp}</span> · {client.unitLayerName(d.units[g.kind])}{#if g.lvl}<br /><span class="good">Vétérance {g.lvl} : +{g.lvl * 10} % de points de vie, +{g.lvl * 5} % de dégâts</span>{/if}<br /><span class="dim">Clic : ne garder que ce type</span></span>
+          <span class="tt"><b>{d.units[g.kind].name}</b><br /><span class="num">PV {d.units[g.kind].hp}</span> · {client.unitLayerName(d.units[g.kind])}{#if g.lvl}<br /><span class="good">Vétérance {g.lvl} : +{g.lvl * 10} % de points de vie, +{g.lvl * 5} % de dégâts</span>{/if}<br /><span class="dim">Clic : ne garder que ce type<br />Clic droit : le retirer de la sélection</span></span>
         </button>
       {/each}
     </div>
