@@ -418,6 +418,7 @@ export class GameClient {
   setClock(clock: number): void { Buildings.setClock(this, clock); }
   setLot(n: number): void { Buildings.setLot(this, n); }
   emptyStash(): void { Buildings.emptyStash(this); }
+  setDroneItem(slot: number, item: number): void { Buildings.setDroneItem(this, slot, item); }
   setTurn(quarters: number): void { Buildings.setTurn(this, quarters); }
   setFilters(items: number[]): void { Buildings.setFilters(this, items); }
   setShare(pct: number): void { Buildings.setShare(this, pct); }

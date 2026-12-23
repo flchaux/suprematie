@@ -45,8 +45,11 @@ pub struct Carrier {
     /// train blindé (voir trains.rs) : ses voitures, unités de combat, de l'avant vers l'arrière dans le sens de
     /// la marche (type, identifiant d'unité ; NONE : wagon détruit, à reconstruire). Vide : train de fret ordinaire.
     pub cars: Vec<(u16, u32)>,
+    /// drone de fret : sa place à l'héliport de départ (0 à 5) ; la ressource qu'il livre est réglée sur la
+    /// place (`Building::filters` de l'héliport, voir fret.rs) et passe au drone qui la reprend
+    pub slot: u8,
 }
-crate::ser_struct!(Carrier { alive, kind, owner, a, b, state, timer, path, pos, len, x, y, from, to, angle, cargo, load, ready; since 6: relay; since 15: cars });
+crate::ser_struct!(Carrier { alive, kind, owner, a, b, state, timer, path, pos, len, x, y, from, to, angle, cargo, load, ready; since 6: relay; since 15: cars; since 62: slot });
 
 // (écrit à la main : `Default` n'est dérivé que pour les tableaux de 32 cases au plus, et il y a plus de 32 objets)
 impl Default for Carrier {
@@ -72,6 +75,7 @@ impl Default for Carrier {
             ready: false,
             relay: 0,
             cars: Vec::new(),
+            slot: 0,
         }
     }
 }
@@ -248,7 +252,8 @@ pub fn link(w: &mut World, p: u8, b: usize, target: u32) {
         link_failed(w, p, R_COST, kind as i32, lack);
         return;
     }
-    let c = Carrier { alive: true, kind, owner: p, a: src, b: target, state: 0, timer: def.dock, ready: true, x, y, ..Carrier::default() };
+    let slot = crate::fret::free_slot(w, src);
+    let c = Carrier { alive: true, kind, owner: p, a: src, b: target, state: 0, timer: def.dock, ready: true, x, y, slot, ..Carrier::default() };
     // une place libérée est réutilisée (ordre stable)
     if let Some(slot) = w.carriers.iter().position(|c| !c.alive) {
         w.carriers[slot] = c;
@@ -484,7 +489,8 @@ pub fn lot_of(b: &Building, kind: u8) -> u16 {
 }
 
 /// Chargement depuis « à envoyer », par objet dans l'ordre des identifiants, jusqu'à la capacité du
-/// véhicule ou au nombre d'objets par voyage réglé sur la gare.
+/// véhicule ou au nombre d'objets par voyage réglé sur la gare. Drone de fret : un seul objet par voyage,
+/// celui de sa place ou, en automatique, le plus abondant (voir fret::pick).
 fn load(w: &mut World, ci: usize, b: usize) {
     if w.buildings[b].stash.len() < 2 * N {
         return;
@@ -492,8 +498,13 @@ fn load(w: &mut World, ci: usize, b: usize) {
     let kind = w.carriers[ci].kind;
     let lot = lot_of(&w.buildings[b], kind);
     let cap = if lot > 0 { lot } else { CARRIERS[kind as usize].capacity };
+    // drone de fret : l'objet déjà à bord, sinon celui qu'il prend ici
+    let only = if kind == 1 { crate::fret::pick(w, ci, b) } else { 0 };
     let mut moved = false;
     for i in 1..N {
+        if kind == 1 && i != only as usize {
+            continue;
+        }
         let free = cap.saturating_sub(w.carriers[ci].load);
         if free == 0 {
             break;
@@ -568,7 +579,9 @@ pub fn update_carriers(w: &mut World) {
             let kind = w.carriers[ci].kind;
             let need = |b: &Building| lot_of(b, kind).max(1) as u32;
             let load = w.carriers[ci].load as u32;
-            let go = armored || load >= need(&w.buildings[here]) || (load == 0 && stash_total(&w.buildings[there], false) >= need(&w.buildings[there]));
+            // (drone de fret : ce qu'il prendrait là-bas, un seul objet)
+            let waiting_there = if kind == 1 { crate::fret::ready_at(w, ci, there) as u32 } else { stash_total(&w.buildings[there], false) };
+            let go = armored || load >= need(&w.buildings[here]) || (load == 0 && waiting_there >= need(&w.buildings[there]));
             if go && if armored { crate::trains::depart(w, ci, here, there, true) } else { depart(w, ci, here, there) } {
                 let c = &mut w.carriers[ci];
                 c.state += 1;

@@ -31,6 +31,7 @@ pub mod lave;
 pub mod grid;
 pub mod liaisons;
 pub mod logistics;
+pub mod fret;
 pub mod metamorphose;
 pub mod chimere;
 pub mod morsure;
@@ -855,6 +856,8 @@ mod lave_modules_tests;
 mod terraforme_tests;
 #[cfg(test)]
 mod logistics_tests;
+#[cfg(test)]
+mod fret_tests;
 #[cfg(test)]
 mod liaisons_tests;
 #[cfg(test)]

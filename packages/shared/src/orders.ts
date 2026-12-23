@@ -102,6 +102,8 @@ export const O = {
   L_OUTPOST: 104,
   /** Anciens : des vaisseaux retiennent leurs drones (sim legataires/munitions.rs, `hold`) : [1 retenus ou 0 tir libre, n, unités…] */
   L_RACK: 105,
+  /** ressource livrée par un drone d'héliport : [réf. de l'héliport, place (0 à 5), objet (0 : automatique)] */
+  DRONE_ITEM: 106,
   /** déplacer des constructions prévues (fantômes) : [dx, dy (cases), n, puis type, x, y, direction (octet de pose) par plan] */
   MOVE_PLANS: 79,
   /** commandant, ingénieurs : demande de ravitaillement, quantité d'un objet à garder dans la soute (0 : retirer) : [objet, quantité, n, unités…] */
@@ -434,6 +436,9 @@ export function setLot(ref: number, n: number): Cmd {
 }
 export function setClock(ref: number, clock: number): Cmd {
   return [O.SET_CLOCK, ref | 0, Math.max(10, Math.min(250, Math.round(clock / 10) * 10))];
+}
+export function droneItem(ref: number, slot: number, item: number): Cmd {
+  return [O.DRONE_ITEM, ref | 0, slot | 0, Math.max(0, item | 0)];
 }
 export function emptyStash(ref: number): Cmd {
   return [O.EMPTY_STASH, ref | 0];

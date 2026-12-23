@@ -153,6 +153,9 @@ pub const O_L_OUTPOST: i32 = 104;
 /// Anciens : des vaisseaux retiennent leurs drones (legataires/munitions.rs, `hold`) : [1 retenus ou 0 tir libre, n,
 /// unités…]
 pub const O_L_RACK: i32 = 105;
+/// ressource livrée par un drone d'héliport : [réf. de l'héliport, place (0 à 5), objet (0 : automatique)]
+/// (voir fret.rs)
+pub const O_DRONE_ITEM: i32 = 106;
 /// Transhumants : lancer les fumigènes : [n, unités…] (celles qui en portent et dont la recharge est finie ; voir
 /// guerilla::smoke).
 pub const O_SMOKE: i32 = 88;
@@ -1291,6 +1294,14 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
                         w.buildings[b].lot = n.min(CARRIERS[kind as usize].capacity);
                     }
                 }
+            }
+        }
+        O_DRONE_ITEM => {
+            let r = c.next();
+            let slot = c.next();
+            let item = c.next();
+            if let Some(b) = own_building(w, p, r) {
+                crate::fret::set_item(w, b, slot, item);
             }
         }
         O_EMPTY_STASH => {

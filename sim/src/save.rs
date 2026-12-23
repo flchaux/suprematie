@@ -129,7 +129,9 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 /// - 61 : décombres des bâtiments détruits au combat (`World::debris`, à la fin) et tick du dernier coup reçu par un
 ///   bâtiment (`Building::hurt_at`, à la fin) ; dalle de la Cité perdue (`Cite::slab_debris`, à la fin) ; aucun décombre ni
 ///   verrou de réparation dans une sauvegarde plus ancienne.
-pub const VERSION: u32 = 61;
+/// - 62 : place des drones de fret à leur héliport (`Carrier::slot`, à la fin ; voir fret.rs) ; dans une sauvegarde
+///   plus ancienne, les drones de chaque héliport reçoivent les places dans l'ordre de la liste (`fret::upgrade_slots`).
+pub const VERSION: u32 = 62;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])
@@ -261,6 +263,9 @@ pub fn restore(bytes: &[u8]) -> Option<World> {
             if r.version < 60 {
                 crate::legataires::avant_postes::merge_accounts(&mut w);
                 crate::legataires::munitions::upgrade_holds(&mut w);
+            }
+            if r.version < 62 {
+                crate::fret::upgrade_slots(&mut w);
             }
             Some(w)
         }

@@ -883,7 +883,9 @@ pub fn info_building(w: &World, r: u32) -> String {
         let other = if c.a == me { c.b } else { c.a };
         // train blindé : wagons en état (locomotive comprise) sur le nombre de voitures
         let cars = c.cars.iter().filter(|&&(_, id)| w.unit(id).is_some()).count();
-        format!("{{\"kind\":{},\"owner\":{},\"state\":{},\"load\":{},\"out\":{},\"other\":{},\"cars\":{},\"carsMax\":{}}}", c.kind, c.owner, c.state, c.load, (c.a == me) as i32, other as i32, cars, c.cars.len())
+        // drone de fret : sa place à l'héliport de départ et l'objet à bord (0 : aucun)
+        let aboard = (1..crate::data::NUM_ITEMS).find(|&i| c.cargo[i] > 0).unwrap_or(0);
+        format!("{{\"kind\":{},\"owner\":{},\"state\":{},\"load\":{},\"out\":{},\"other\":{},\"cars\":{},\"carsMax\":{},\"slot\":{},\"item\":{}}}", c.kind, c.owner, c.state, c.load, (c.a == me) as i32, other as i32, cars, c.cars.len(), c.slot, aboard)
     }));
     let stash = if bb.stash.is_empty() { "[]".to_string() } else { js_list(bb.stash.iter()) };
     // bras : part réglée, part effective (millièmes) et nombre de bras sur la même source

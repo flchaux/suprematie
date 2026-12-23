@@ -33,6 +33,7 @@
   import { chimeraLines, fuseState } from "../game/chimere.ts";
   import UnitStats from "./UnitStats.svelte";
   import Requests from "./Requests.svelte";
+  import DronePlaces from "./DronePlaces.svelte";
   import { wallGain, wallUpgradeOf } from "../game/wallUpgrade.ts";
   import { PRIO_BUTTONS, priorityNote, prioritySummary } from "../game/priority.ts";
   import { SURPLUS_BUTTONS, SURPLUS_KEEPS, surplusKeepShown, surplusRule, surplusSame, surplusSummary } from "../game/surplus.ts";
@@ -1138,7 +1139,7 @@
         {@const air = bdef.cls === BClass.CargoPad}
         {@const capa = d.carriers?.[air ? 1 : 0]?.capacity ?? (air ? 25 : 400)}
         {@const step = air ? 1 : 25}
-        <span class="dim small">{air ? "Drones : vol direct, rapides, 25 objets par voyage au plus." : "Trains : sur les rails de l'équipe, 400 objets par voyage au plus."}</span>
+        <span class="dim small">{air ? "Drones : vol direct, rapides, 25 objets par voyage au plus, d'une seule ressource." : "Trains : sur les rails de l'équipe, 400 objets par voyage au plus."}</span>
         <div class="share">
           <div class="row">
             <span class="kicker">Objets par voyage</span>
@@ -1154,8 +1155,16 @@
             <button class="ghost icon-btn" title="« À envoyer » et « Reçus » retournent à votre stock" onclick={() => client.emptyStash()}><Icon name="unload" size={14} /> {air ? "Vider l'héliport" : "Vider la gare"}</button>
           </div>
         {/if}
-        <div class="row wrap"><span class="kicker">{air ? "Drones" : "Trains"}</span>
+        {#if air}
+          <!-- drones qui partent d'ici : une ligne par place, avec la ressource livrée ; ceux qui arrivent : en puces -->
+          {@const arriving = (info.carriers ?? []).filter((c: { out: number }) => !c.out)}
+          <div class="row"><span class="kicker">Drones</span>{#if !(info.carriers ?? []).length && !(info.filters ?? []).some((x: number) => x > 0)}<span class="dim small">aucun</span>{/if}</div>
+          <DronePlaces carriers={info.carriers ?? []} filters={info.filters ?? []} send={(info.stash ?? []).slice(0, NI)} {mine} states={STATE} />
+          {#if arriving.length}<div class="row wrap"><span class="dim small">Arrivent ici</span>{#each arriving as c}<span class="chip small" title={ui.names[c.owner] ?? ""}>← {STATE[c.state] ?? ""} · <span class="num">{c.load}</span></span>{/each}</div>{/if}
+        {:else}
+        <div class="row wrap"><span class="kicker">Trains</span>
           {#each info.carriers ?? [] as c}<span class="chip small" title={ui.names[c.owner] ?? ""}>{c.out ? "→" : "←"} {#if c.carsMax}<b>blindé</b> <span class="num">{c.cars}/{c.carsMax}</span> · {/if}{STATE[c.state] ?? ""} · <span class="num">{c.load}</span></span>{:else}<span class="dim small">aucun</span>{/each}</div>
+        {/if}
         <div class="row">
           <!-- seul le propriétaire relie sa gare (sinon la simulation ignore l'ordre) -->
           <button class="icon-btn" disabled={!mine} title={mine ? undefined : air ? "Seul le propriétaire de cet héliport peut y ajouter un drone" : "Seul le propriétaire de cette gare peut y ajouter un train"} onclick={() => client.setMode("link")}><Icon name="link" size={14} /> {air ? "Ajouter un drone vers…" : "Ajouter un train vers…"}</button>
