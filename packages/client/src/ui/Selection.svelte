@@ -13,7 +13,7 @@
   import Cost from "./Cost.svelte";
   import Upgrades from "./Upgrades.svelte";
   import CitePanel from "./CitePanel.svelte";
-  import { GARDE_SECS, LIFT_E, RELAI_E, RELAI_SECS, collectLines, queueLock, recallList, rateText } from "../game/cite.ts";
+  import { GARDE_SECS, LIFT_E, RELAI_E, RELAI_SECS, citeBubble, collectLines, queueLock, recallList, rateText } from "../game/cite.ts";
   import KitPanel from "./KitPanel.svelte";
   import Hulks from "./Hulks.svelte";
   import { hasKits, kitsOf } from "../game/kits.ts";
@@ -1301,7 +1301,7 @@
           {#if ui.selUnits.length === 1}
             <!-- un seul type : statistiques complètes (UnitStats.svelte) -->
             {#if UNIT_DESCS[st.u.key]}<p class="udesc small">{UNIT_DESCS[st.u.key]}</p>{/if}
-            <UnitStats kind={g.kind} lvl={g.lvl ?? 0} count={g.count} hp={g.count === 1 && ui.unitInfo ? ui.unitInfo.hp : (g.hp ?? -1)} maxHp={g.count === 1 ? (ui.unitInfo?.maxHp ?? 0) : ui.groupMaxHp} shield={g.count === 1 ? (ui.unitInfo?.shield ?? 0) : 0} />
+            <UnitStats kind={g.kind} lvl={g.lvl ?? 0} count={g.count} hp={g.count === 1 && ui.unitInfo ? ui.unitInfo.hp : (g.hp ?? -1)} maxHp={g.count === 1 ? (ui.unitInfo?.maxHp ?? 0) : ui.groupMaxHp} shield={g.count === 1 ? (ui.unitInfo?.shield ?? 0) : 0} bubble={g.count === 1 ? citeBubble(ui.unitInfo?.cite) : null} />
           {:else}
             <div class="sgrid small">
               <span class="dim">PV</span><span class="num">{fmtStat(st.u.hp)}</span>
@@ -1327,7 +1327,7 @@
     {#if ui.selUnits.length === 1}
       <!-- un seul type (une unité ou plusieurs) : ses statistiques ; sélection mélangée : aucune -->
       {@const g = ui.selUnits[0]}
-      <UnitStats kind={g.kind} lvl={g.lvl ?? 0} count={g.count} hp={total === 1 && ui.unitInfo ? ui.unitInfo.hp : (g.hp ?? -1)} maxHp={total === 1 ? (ui.unitInfo?.maxHp ?? 0) : ui.groupMaxHp} shield={total === 1 ? (ui.unitInfo?.shield ?? 0) : 0} />
+      <UnitStats kind={g.kind} lvl={g.lvl ?? 0} count={g.count} hp={total === 1 && ui.unitInfo ? ui.unitInfo.hp : (g.hp ?? -1)} maxHp={total === 1 ? (ui.unitInfo?.maxHp ?? 0) : ui.groupMaxHp} shield={total === 1 ? (ui.unitInfo?.shield ?? 0) : 0} bubble={total === 1 ? citeBubble(ui.unitInfo?.cite) : null} />
     {/if}
     {#if ui.unitInfo && total === 1}
       {#if ui.unitInfo.cloaked}<span class="good small">Camouflé : invisible pour l'ennemi</span>{:else if d.units[ui.selUnits[0].kind].key === "commando"}<span class="bad small">Repérable : il vient de tirer</span>{/if}

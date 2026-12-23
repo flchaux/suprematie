@@ -23,7 +23,7 @@ import type { Entities } from "../entities.ts";
 import { scanShots, unitGunAim, vehicleBody, vehiclePivot } from "./vehicles.ts";
 import { approach, hoverBob } from "../vehicleAnim.ts";
 import { SLAB_TOP } from "../../game/subSelect.ts";
-import { drawSlab, SLAB_OUT } from "./slabs.ts";
+import { citeBubbleOf, drawSlab, SLAB_OUT } from "./slabs.ts";
 import { drawCiteSite } from "./citeSites.ts";
 import { extPlace, type ExtPlace } from "../../../../../assets/models/legataires.ts";
 import { CITE_SINK, citeLift, citeTremor, liftStep, sinkStep } from "../citeAnim.ts";
@@ -71,6 +71,8 @@ function slabPlace(index: number): ExtPlace {
   return SLAB_PLACES[index];
 }
 const citeKey = (key: string | undefined): boolean => key === "cite" || key === "cite_vol";
+/** bulle de la Cité en cours de dessin (citeBubbleOf ; objet réutilisé) */
+const CITE_BUB = { charge: 0, level: 0 };
 /** Altitude de vol de la Cité (cases), lue une fois dans les données. */
 let citeAltOf: readonly { key: string; altitude: number }[] | null = null;
 let citeAltV = 0;
@@ -700,7 +702,10 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
         e.ranks.setMatrixAt(nr++, tmpM);
       }
     }
-    if ((selected.has(id) || frac < 0.999) && bars < 5900) {
+    // Cité des Anciens : sa bulle (charge et niveau), montrée sous sa propre barre de vie (pas sur ses dalles)
+    const cite = citeKey(def.key);
+    const bubble = cite && citeBubbleOf(e, ctx, owner, CITE_BUB);
+    if ((selected.has(id) || frac < 0.999 || (cite && (!bubble || CITE_BUB.charge < 0.999))) && bars < 5895) {
       const wdt = Math.max(0.8, r * 1.6);
       tmpM.compose(tmpV.set(x, y + 1.2 + r * 0.6, z + r), tmpQ.identity(), tmpS.set(wdt, 1, 1));
       e.bars.setMatrixAt(bars, tmpM);
@@ -710,6 +715,26 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
       e.bars.setMatrixAt(bars, tmpM);
       e.bars.setColorAt(bars, tmpC.setRGB(1 - frac, 0.25 + frac * 0.7, 0.2));
       bars++;
+      if (cite) {
+        // barre bleue juste sous la barre de vie (vide : bulle percée), un carré par niveau à sa gauche
+        const k = bubble ? CITE_BUB.charge : 0;
+        const yb = y + 1.03 + r * 0.6;
+        tmpM.compose(tmpV.set(x, yb, z + r), tmpQ.identity(), tmpS.set(wdt, 1, 0.8));
+        e.bars.setMatrixAt(bars, tmpM);
+        e.bars.setColorAt(bars, tmpC.setRGB(0.05, 0.09, 0.16));
+        bars++;
+        tmpM.compose(tmpV.set(x - (wdt * (1 - k)) / 2, yb + 0.02, z + r), tmpQ.identity(), tmpS.set(wdt * k, 1, 0.6));
+        e.bars.setMatrixAt(bars, tmpM);
+        e.bars.setColorAt(bars, tmpC.setRGB(0.35, 0.78, 1));
+        bars++;
+        const lv = bubble ? CITE_BUB.level : 0;
+        for (let n = 0; n < lv; n++) {
+          tmpM.compose(tmpV.set(x - wdt / 2 - 0.14 - n * 0.16, yb + 0.02, z + r), tmpQ.identity(), tmpS.set(0.11, 1, 0.9));
+          e.bars.setMatrixAt(bars, tmpM);
+          e.bars.setColorAt(bars, tmpC.setRGB(0.55, 0.88, 1));
+          bars++;
+        }
+      }
     }
     // chrysalide de notre équipe : barre de maturation sous la barre de vie (vert acide ; grise quand elle dort ou
     // attend de la sève)
