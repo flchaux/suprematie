@@ -113,7 +113,10 @@ export function engBuilders(ai: SkirmishAI, u: BotUnit): EngBuilder[] {
         let prio = 800 - m.id * 50;
         // module technologique : tous ses emplacements portent le goût de la personnalité pour la recherche (Tech : 850,
         // au-dessus du seuil où les usines laissent les plaques aux chantiers, voir buildWaits)
-        if (type === "lab" || type.startsWith("A:pack") || type === "cell:pack2gear" || m.role === "tech") prio += P.techBias;
+        // (lots 2 du module principal : jamais sous 800, le seuil où les usines épargnent pour lui, sans quoi Rush,
+        // -50, ne la posait qu'au bout de 8 minutes, ses usines prenant chaque plaque)
+        if (type === "lab" || type.startsWith("A:pack") || m.role === "tech") prio += P.techBias;
+        else if (type === "cell:pack2gear") prio += Math.max(0, P.techBias);
         // aviation ennemie : la chaîne des lots 2 d'abord (sans elle, ni tourelle ni DCA antiaériennes : recherches du
         // palier 2, `aaResearch`)
         if ((type === "cell:pack2" || type === "cell:pack2gear" || type === "A:pack2" || type === "cell:sciencebus" || (m.role === "tech" && type === "lab")) && aaPressure(ai) > AA_RESPONSE) prio += 100;
@@ -209,7 +212,12 @@ export function engBuilders(ai: SkirmishAI, u: BotUnit): EngBuilder[] {
   // part poser un tapis loin de la base au lieu de l'usine qui donne les ingénieurs)
   // l'arsenal fournit aussi la recherche : il passe avant un module technologique
   const arsenal = arsenalWanted(ai);
-  const techFirst = !arsenal && !mods.some((m) => m.role === "tech") && m0.slots.some((s) => s.type === "lab") && hasFactorySlot(ai);
+  // (seulement si le module suivant sera bien technologique, voir `makeModule` : le deuxième module de Rush est un
+  // module d'armée ; lancé à 810, devant le reste du module principal, ses mines prenaient tout le fer, et ni sa
+  // deuxième cellule de robots, ni l'acier, ni les lots 2 du module principal ne se posaient de la partie, graines 7001
+  // et 7102, décembre 2026)
+  const nextTech = P.planN[ai.modulePlansUsed % P.planN.length] === TECH_PLAN || (ai.level !== "facile" && mods.length >= 2);
+  const techFirst = nextTech && !arsenal && !mods.some((m) => m.role === "tech") && m0.slots.some((s) => s.type === "lab") && hasFactorySlot(ai);
   // module de report : les lots de recherche qu'un module plein n'a pas pu poser, au-delà du nombre de modules de la
   // personnalité (sans eux, la recherche ne dépasse plus le palier des lots déjà fabriqués)
   const report = reportPlan(ai);
@@ -410,7 +418,10 @@ export function mainPack2(ai: SkirmishAI, m: Module): void {
   if (!pend || pend.length) return;
   ai.mainPack2 = true;
   if (!ai.persona.plan0.includes("cell:circuits")) pend.push("cell:circuits");
-  pend.push("cell:pack2gear");
+  // module court (moins de 38 cases) : les trois assembleurs enchaînés de `cell:pack2gear` n'y tiennent d'aucun côté ;
+  // engrenages sur le tapis d'un côté, pièces de bras et lots 2 de l'autre (comme le module technologique)
+  if (m.L < 38) pend.push("A:gear", "cell:pack2");
+  else pend.push("cell:pack2gear");
 }
 
 /** Entrée de plan d'un type qui fait une usine (cellule de robots ou usine seule). */

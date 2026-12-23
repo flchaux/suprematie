@@ -117,11 +117,10 @@ const DEADLINES: Record<string, Record<string, number>> = {
   // première recherche du palier 2 (Électronique, le plus souvent) : antiaérien, artillerie mobile, aviation en
   // dépendent. Avant le 23 décembre 2026, ses lots 2 ne venaient que du module technologique, fondé vers 8 minutes et
   // bâti vers 13 faute de fer : Électronique entre 18 et 29 minutes, ou jamais en 30 minutes (Rush sans module
-  // technologique) ; depuis, une cellule de lots 2 dans le module principal (`cell:pack2gear`) : 11,7 à 18,8 minutes
-  // (graines 7001 et 7102, cartes de test:ai). Rush n'est pas exigé dans les 25 minutes de test:ai (26) : son module
-  // principal reste bloqué dès 6 minutes sur sa deuxième cellule de robots (84 fers, fer entre 0 et 70, ses usines
-  // prennent tout), avant comme après la cellule de lots 2 ; il n'atteint donc jamais la fin de son plan
-  "palier 2": { rush: 26, adaptive: 18, turtle: 18, tech: 20 },
+  // technologique) ; depuis, une cellule de lots 2 dans le module principal (`mainPack2`) : 10,4 à 16,3 minutes
+  // (graines 7001 et 7102, cartes de test:ai). Rush : jamais avant que son deuxième module, un module d'armée, ne cesse
+  // de passer devant la fin de son module principal (`techFirst`), 14,7 et 16,3 minutes depuis
+  "palier 2": { rush: 20, adaptive: 18, turtle: 18, tech: 20 },
 };
 const MILESTONES = Object.keys(DEADLINES);
 /** Duels avec faune contre un joueur passif : « arrivée » à la place de « pertes ». Échéances de tous les niveaux : le
