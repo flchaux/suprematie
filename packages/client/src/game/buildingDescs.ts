@@ -71,7 +71,7 @@ export const BUILDING_DESCS: Record<string, string> = {
   beacon: "Point d'arrivée des sauts du croiseur hyperespace. Doit être alimentée.",
   orbital: "Frappe une petite zone n'importe où, même sans vision. Touche aussi vos unités ; se charge à l'énergie.",
   warehouse: "Dépôt commun : les drones de toute l'équipe y puisent. Les bras n'en sortent que l'objet choisi.",
-  logistic_relay: "Prolonge la portée de vos dépôts : ses drones ravitaillent chantiers, usines et générateurs proches. Se relie à d'autres relais.",
+  logistic_relay: "Prolonge la portée de vos dépôts : ses drones ravitaillent chantiers et usines proches. Se relie à d'autres relais.",
   rail: "Voie des trains, commune à l'équipe. Les unités passent dessus.",
   station: "Échange des objets par train avec une autre gare de l'équipe reliée par rails. Sans énergie.",
   cargo_pad: "Échange des objets par drone avec un autre héliport de l'équipe, sans rails. Chaque drone livre une seule ressource par voyage, choisie dans la fiche (ou automatique). Un stock par ressource (200 de chaque, à envoyer comme reçus) : une ressource pleine ne bloque pas les autres. Sans énergie.",
