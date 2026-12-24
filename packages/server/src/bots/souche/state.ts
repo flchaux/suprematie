@@ -95,6 +95,8 @@ export interface SoucheState {
   /** ticks passés réserve pleine depuis la dernière épine de plus */
   fullTicks?: number;
   fullTick?: number;
+  /** puits qui tirent encore, comptés au tick `tick` (growth.ts, liveWells ; absent : à relire) */
+  live?: { tick: number; n: number };
 }
 
 export function newSouche(): SoucheState {

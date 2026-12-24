@@ -628,10 +628,13 @@ function nearestShore(ai: SkirmishAI, hx: number, hy: number, r: number, avoid: 
   return best;
 }
 
-/** Puits qui tirent encore au moins 15 % du débit maximal (fiche ; relu toutes les 30 s). */
-const liveCache = new WeakMap<object, { tick: number; n: number }>();
-function liveWells(ai: SkirmishAI, T: Terrain): number {
-  const c = liveCache.get(ai);
+/**
+ * Puits qui tirent encore au moins 15 % du débit maximal (fiche ; relu toutes les 30 s). Le compte gardé est dans
+ * l'état sauvegardé (`SoucheState.live`) : un bot repris d'une sauvegarde relit les puits au même tick que l'original
+ * (gardé à part, le bot repris relisait tout de suite et ne décidait plus comme l'original).
+ */
+function liveWells(ai: SkirmishAI, S: SoucheState, T: Terrain): number {
+  const c = S.live;
   if (c && ai.tick - c.tick < 600 && ai.tick >= c.tick) return c.n;
   let n = 0;
   for (const w of T.byKind.get(ai.ids.b.well) ?? []) {
@@ -643,7 +646,7 @@ function liveWells(ai: SkirmishAI, T: Terrain): number {
     const well = info?.souche?.well;
     if (!well || well.rate * 1000 >= well.max * 150) n++;
   }
-  liveCache.set(ai, { tick: ai.tick, n });
+  S.live = { tick: ai.tick, n };
   return n;
 }
 
@@ -668,7 +671,7 @@ function waterBuilders(ai: SkirmishAI, S: SoucheState, T: Terrain, keep: Uint8Ar
   // forages et puits autour de la graine-mère qui en a le moins (les nappes des autres s'épuisent)
   const [hx, hy, near] = drillCenter(ai, T);
   // seuls comptent les puits qui tirent encore : un puits sur une nappe épuisée en appelle un autre ailleurs
-  const wells = liveWells(ai, T);
+  const wells = liveWells(ai, S, T);
   // l'eau entretient l'armée (chaque organisme boit selon sa taille) : c'est elle qui limite l'armée. Un puits de plus
   // dès que le besoin (œufs qui couvent compris) approche l'apport, ou que la sève déborde (de quoi pondre plus) ;
   // dix puits qui tirent par graine-mère poussée : l'eau grandit avec l'expansion (nouvelles nappes autour de chaque
