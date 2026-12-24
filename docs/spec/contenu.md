@@ -381,6 +381,30 @@ Les armes qui tirent en cloche (obus d'artillerie, mortiers, crachats en cloche,
 - Client : zone morte en rouge dans les cercles de portée de la sélection (dès 2 cases) et en anneau intérieur rouge pendant la pose d'une défense ; la fiche d'une unité donne « 9 à 34 cases ».
 - Tests : `sim/src/portee_min_tests.rs`.
 
+### Mise en batterie de l'artillerie
+
+Demande du 24 décembre 2026 : l'artillerie ne tire pas en se déplaçant ; à l'arrêt, elle se met en batterie avant son premier tir (`combat::battery_ticks`, `units::special`).
+
+- Unités concernées : les pièces dont le rôle est de tirer en cloche, de loin (obus, roquettes, crachats d'acide), et que le jeu nomme artillerie.
+
+| Unité | Race | Arme | Mise en batterie |
+| --- | --- | --- | --- |
+| Artillerie mobile | Industriels | obus, 34 cases | 1,5 s (30 ticks) |
+| Lance-roquettes à saturation | Industriels | 16 roquettes, 34 cases | 1,5 s |
+| Artillerie lourde mobile | Industriels | obus, 90 cases | 3 s (déjà là) |
+| Canon tracté et ses variantes | Transhumants | obus, 40 à 54 cases | 3 s, 1,5 s avec la mise en batterie rapide (déjà là) |
+| Grand cracheur | Souche | acide en cloche, 36 cases | 1 s : il se plante sur ses pattes |
+| Pilonneur | Souche | boulet de fiel, 70 cases | 2 s : colosse de siège |
+
+- Valeurs : 1,5 s pour l'artillerie légère, moins qu'une recharge (4 s pour l'artillerie mobile, 12 s pour les roquettes) : elle pèse sur l'artillerie qui se déplace sans cesse, pas sur celle qui tient sa place. Plus long pour les pièces lourdes : le pilonneur 2 s, l'artillerie lourde et le canon tracté gardent leurs 3 s. Le grand cracheur, organisme, 1 s.
+- Pas concernés : le cracheur (14 à 19 cases, moins qu'une tourelle légère : il se bat dans la mêlée), les lance-missiles (missiles guidés, pas des obus), le wagon canon (le train le mène), la tourelle mortier de l'Arche (elle a déjà son déploiement à son poste), les armes en plus des grandes unités (mortiers du Berger et du Gardian, canon lourd et roquettes de l'Arche, nacelles du Bouvier et du pisteur), les bâtiments (artillerie fixe, sporange, canon à longue portée des Anciens). Les Anciens n'ont pas d'artillerie mobile : le char flottant tire en tir tendu à 24 cases.
+- Règle : l'unité ne tire que déployée (`UnitCold::deployed`). À l'arrêt (aucun pas d'ordre ce tick-ci : la poussée des voisins ne compte pas), avec une cible à portée ou un ordre d'attaque, elle compte ses ticks dans `UnitCold::timer` ; à la durée voulue, elle est en batterie. Le moindre pas remet le compte à zéro, et une unité en batterie qui repart se replie (`units::steer_paced`) : la mise en batterie recommence au prochain arrêt.
+- Ordre d'attaque sur une cible hors de portée : elle avance, s'arrête à portée, se met en batterie, puis tire. Attaque en mouvement ou patrouille : elle s'arrête dès qu'une cible est à portée, se met en batterie, tire, et reprend sa route, repliée, quand il n'y en a plus. Simple déplacement : elle ne tire pas en route.
+- L'artillerie mobile, le lance-roquettes, le grand cracheur et le pilonneur se déploient seuls : ni bouton Déployer, et ils prennent part à l'entraide comme avant (ils s'approchent, s'arrêtent, se mettent en batterie).
+- Sauvegarde : rien de nouveau (`deployed` et `timer` existaient déjà).
+- Client : la fiche de l'unité seule dit « Ne tire pas en se déplaçant : mise en batterie de 1,5 s à l'arrêt », puis le temps restant avec une barre, puis « En batterie » (`info_unit`, champ `battery` : [ticks faits, ticks voulus]). Pas d'animation de déploiement sur les modèles.
+- Tests : `sim/src/batterie_tests.rs`.
+
 ### Déplacements
 
 - Séparation des unités (`update_units` dans `sim/src/units.rs`) : deux unités ne se bloquent jamais, elles se repoussent quand elles sont plus proches que la somme de leurs rayons (sauf une grosse unité à pattes et une petite : voir plus bas). Entre alliés (même équipe), cette distance est tolérée plus courte, pour que les groupes passent mieux les passages étroits, se croisent et traversent des unités garées :

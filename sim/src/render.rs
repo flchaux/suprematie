@@ -1113,7 +1113,7 @@ pub fn info_unit(w: &World, id: u32) -> String {
     let reach = if d.drones > 0 { js_list(crate::drones::in_reach(w, w.units.owner[s], w.units.x[s], w.units.y[s], d.supply * TILE, Some(crate::drones::Store::U(s))).iter()) } else { "[]".into() };
     let drones = w.carriers.iter().filter(|k| k.alive && k.kind == crate::drones::DRONE && k.a == id && k.relay == 0).count();
     format!(
-        "{{\"kind\":{},\"owner\":{},\"hp\":{},\"shield\":{},\"orders\":{},\"cargo\":{},\"cargoKinds\":{},\"deployed\":{},\"ready\":{},\"children\":{},\"xp\":{},\"lvl\":{},\"maxHp\":{},\"cloaked\":{},\"radarStealth\":{},\"harvest\":{},\"hold\":{},\"reach\":{},\"drones\":{},\"loading\":{},\"pack\":{},\"packLeft\":{},\"pickup\":{},\"deliver\":{},\"mods\":{},\"egg\":{},\"soil\":{},\"tame\":{},\"tow\":{},\"morph\":{},\"thirst\":{},\"home\":{},\"haul\":{},\"requests\":{},\"guerilla\":{}{}{},\"chimera\":{},\"rack\":{},\"cite\":{},\"collect\":{}}}",
+        "{{\"kind\":{},\"owner\":{},\"hp\":{},\"shield\":{},\"orders\":{},\"cargo\":{},\"cargoKinds\":{},\"deployed\":{},\"ready\":{},\"children\":{},\"xp\":{},\"lvl\":{},\"maxHp\":{},\"cloaked\":{},\"radarStealth\":{},\"harvest\":{},\"hold\":{},\"reach\":{},\"drones\":{},\"loading\":{},\"pack\":{},\"packLeft\":{},\"pickup\":{},\"deliver\":{},\"mods\":{},\"egg\":{},\"soil\":{},\"tame\":{},\"tow\":{},\"morph\":{},\"thirst\":{},\"home\":{},\"haul\":{},\"requests\":{},\"guerilla\":{}{}{},\"chimera\":{},\"rack\":{},\"cite\":{},\"collect\":{},\"battery\":{}}}",
         w.units.kind[s],
         w.units.owner[s],
         w.units.hp[s],
@@ -1173,7 +1173,12 @@ pub fn info_unit(w: &World, id: u32) -> String {
         // Anciens : fiche de la Cité (compte, phase de vol, dalles), ou null
         if crate::legataires::is_cite(w.units.kind[s]) { crate::legataires::info(w, s) } else { "null".into() },
         // Anciens : collecteur posé (débit, coût en énergie du transfert, longueur du trait, relai), ou null
-        crate::legataires::collecte::info(w, s)
+        crate::legataires::collecte::info(w, s),
+        // artillerie : mise en batterie [ticks faits, ticks voulus] (faits = voulus : en batterie), ou null
+        match crate::combat::battery_delay(w, s) {
+            0 => "null".into(),
+            n => format!("[{},{}]", if c.deployed { n } else { c.timer.min(n) }, n),
+        }
     )
 }
 

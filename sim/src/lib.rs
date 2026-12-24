@@ -969,6 +969,8 @@ mod plans_tests;
 #[cfg(test)]
 mod postures_tests;
 #[cfg(test)]
+mod batterie_tests;
+#[cfg(test)]
 mod canons_tests;
 #[cfg(test)]
 mod sulfateuse_tests;
