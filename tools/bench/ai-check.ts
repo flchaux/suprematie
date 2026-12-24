@@ -4,10 +4,16 @@
 //
 //   node tools/bench/ai-check.ts [--games 2] [--minutes 25] [--size 512] [--players 4] [--seed S]
 //                                [--level normal] [--verbose] [--souche 0,2] [--souche-games N]
-//                                [--transh 0,2] [--transh-games N] [--fauna-games N]
+//                                [--transh 0,2] [--transh-games N] [--fauna-games N] [--solo-games N] [--solo-minutes 240]
 //                                [--map N] (carte dessinée 1 à 10, voir sim/src/cartes.rs ; défaut : au hasard, avec eau)
 //                                [--aix 100..300] [--count clé,clé…] (par IA : nombre maximal de ces bâtiments achevés et unités, et
 //                                bâtiments alimentés ; minute du premier ; recherche : minute où elle est faite)
+//
+// --solo-games N : d'abord, N parties où un bot des Industriels est seul sur la carte (partie d'entraînement : graine S,
+// puis S + 101…), jusqu'à --solo-minutes (240 par défaut ; la partie s'arrête dès que tout est fait). Il doit faire
+// toutes les recherches des Industriels (jalon « recherches ») et produire au moins une fois chacune de leurs ressources,
+// les entrées et sorties de leurs recettes, minerais compris (jalon « ressources ») ; les manquantes sont listées
+// (`npm run test:ai` : 1, demande du 24 décembre 2026).
 //
 // --souche : places jouées par la Souche (les autres par les Industriels) ; --souche-games N : après les parties des
 // Industriels (inchangées), N parties de plus où les places paires jouent la Souche, en équipe contre les Industriels
@@ -100,6 +106,8 @@ const soucheGames = Number(arg("souche-games", "0"));
 const transhSeats = arg("transh", "").split(",").filter((v) => v !== "").map(Number);
 const transhGames = Number(arg("transh-games", "0"));
 const faunaGames = Number(arg("fauna-games", "0"));
+const soloGames = Number(arg("solo-games", "0"));
+const soloMinutes = Number(arg("solo-minutes", "240"));
 
 /** Échéances (minutes) par jalon. */
 // Calibrées sur des parties de contrôle : une IA saine les tient avec de la marge ; une IA bloquée
@@ -407,9 +415,79 @@ async function play(seed: number, races: number[], teams: boolean, duel?: Duel):
   return tracks;
 }
 
+/**
+ * Partie solo : un bot des Industriels seul sur la carte. Minute où toutes leurs recherches sont faites, minute où
+ * toutes leurs ressources ont été produites au moins une fois (undefined : pas dans la partie), et ce qui manque à la fin.
+ */
+async function playSolo(seed: number): Promise<{ research?: number; items?: number; tiers: string; missingTechs: string[]; missingItems: string[]; dead?: number }> {
+  const sim = await Sim.load(wasm);
+  // un seul joueur (équipe 0, AIx) : partie d'entraînement, finie seulement s'il est éliminé
+  sim.init([seed, size, 1 | (Number(arg("map", "0")) << 8), 1, 0, 1, aix, aix]);
+  const data: GameData = JSON.parse(sim.dataJson());
+  const info = sim.mapInfo();
+  const map: MapInfo = { w: info[0], h: info[1], waterLevel: info[2], starts: [], spots: [], heights: sim.mapHeights() };
+  let o = 4;
+  for (let i = 0; i < info[3]; i++, o += 2) map.starts.push([info[o], info[o + 1]]);
+  const ns = info[o++];
+  for (let i = 0; i < ns; i++, o += 3) map.spots.push({ kind: info[o], x: info[o + 1], y: info[o + 2] });
+  for (let i = 0; i < ns && o < info.length; i++) map.spots[i].purity = info[o++];
+  const bot = createBot({ slot: 0, aix, level, sim, data, map, race: 0 });
+  // recherches des Industriels (hors l'entrée 0) ; ressources : entrées et sorties de leurs recettes
+  const techs = data.techs.map((t, i) => (i > 0 && !t.race ? i : -1)).filter((i) => i >= 0);
+  const itemSet = new Set<number>();
+  for (const r of data.recipes) {
+    if (data.techs[r.tech]?.race) continue;
+    for (const [it] of r.inputs) itemSet.add(it);
+    itemSet.add(r.output[0]);
+  }
+  const items = [...itemSet].filter((i) => i > 0).sort((a, b) => a - b);
+  let research: number | undefined, made: number | undefined, dead: number | undefined;
+  const pending: { tick: number; cmd: Cmd }[] = [];
+  let view = parseBotDump(sim.botDump());
+  for (let tick = 0; tick < soloMinutes * MIN; tick++) {
+    if (tick % BOT_EVERY === 0) {
+      view = parseBotDump(sim.botDump());
+      const p = view.players[0];
+      if (!p.alive) {
+        dead = tick / MIN;
+        break;
+      }
+      for (const cmd of bot.think(view)) pending.push({ tick: tick + ORDER_DELAY, cmd });
+      if (tick % 600 === 0) {
+        if (research === undefined && techs.every((t) => hasTech(p, t))) research = tick / MIN;
+        if (made === undefined && items.every((i) => p.produced[i] > 0)) made = tick / MIN;
+        if (research !== undefined && made !== undefined) break;
+      }
+    }
+    const orders: number[] = [];
+    let keep = 0;
+    for (const q of pending) {
+      if (q.tick <= tick) pack(0, q.cmd, orders);
+      else pending[keep++] = q;
+    }
+    pending.length = keep;
+    sim.step(orders);
+  }
+  const p = view.players[0];
+  const byTier = new Map<number, [number, number]>();
+  for (const t of techs) {
+    const e = byTier.get(data.techs[t].tier) ?? [0, 0];
+    byTier.set(data.techs[t].tier, [e[0] + (hasTech(p, t) ? 1 : 0), e[1] + 1]);
+  }
+  const tiers = [...byTier.entries()].sort((a, b) => a[0] - b[0]).map(([k, [n, m]]) => `palier ${k} ${n}/${m}`).join(", ");
+  return {
+    research,
+    items: made,
+    tiers,
+    missingTechs: techs.filter((t) => !hasTech(p, t)).map((t) => data.techs[t].key),
+    missingItems: items.filter((i) => !(p.produced[i] > 0)).map((i) => data.items[i].key),
+    dead,
+  };
+}
+
 let failures = 0;
 const fmt = (v: number | undefined) => (v === undefined ? "  —  " : v.toFixed(1).padStart(5));
-console.log(`contrôle des IA : ${games} partie(s)${soucheGames ? ` et ${soucheGames} avec la Souche` : ""}${transhGames ? ` et ${transhGames} avec les Transhumants` : ""}${faunaGames ? ` et ${faunaGames} duel(s) avec faune` : ""}, carte ${size}, ${nSeats} IA, ${minutes} min, niveau ${level}`);
+console.log(`contrôle des IA : ${soloGames ? `${soloGames} partie(s) solo de ${soloMinutes} min au plus, ` : ""}${games} partie(s)${soucheGames ? ` et ${soucheGames} avec la Souche` : ""}${transhGames ? ` et ${transhGames} avec les Transhumants` : ""}${faunaGames ? ` et ${faunaGames} duel(s) avec faune` : ""}, carte ${size}, ${nSeats} IA, ${minutes} min, niveau ${level}`);
 const runs: { seed: number; races: number[]; teams: boolean; duel?: Duel }[] = [];
 const seatRaces = Array.from({ length: nSeats }, (_, i) => (soucheSeats.includes(i) ? 1 : transhSeats.includes(i) ? 2 : 0));
 for (let g = 0; g < games; g++) runs.push({ seed: seed0 + g * 101, races: seatRaces, teams: false });
@@ -430,6 +508,20 @@ for (let g = 0; g < faunaGames; g++) {
   }
   const seed = seed0 + (g - FAUNA_CASES.length) * 101;
   runs.push({ seed, races: [0, 0], teams: true, duel: { level, fog: true } });
+}
+for (let g = 0; g < soloGames; g++) {
+  const t0 = performance.now();
+  const seed = seed0 + g * 101;
+  const r = await playSolo(seed);
+  console.log(`\npartie solo ${g + 1} (graine ${seed}, un bot des Industriels seul sur la carte, ${((performance.now() - t0) / 1000).toFixed(0)} s)`);
+  console.log(`  IA            recherches ressources`);
+  const fails = (r.research === undefined ? 1 : 0) + (r.items === undefined ? 1 : 0);
+  failures += fails;
+  const cell = (v: number | undefined) => (v === undefined ? "✗" : " ") + fmt(v) + "/" + String(soloMinutes).padStart(3);
+  console.log(`  J0 IA        ${cell(r.research)} ${cell(r.items)}${r.dead !== undefined ? `   (éliminée vers ${r.dead.toFixed(0)} min)` : ""}`);
+  console.log(`      ${r.tiers}`);
+  if (r.missingTechs.length) console.log(`      recherches manquantes : ${r.missingTechs.join(" ")}`);
+  if (r.missingItems.length) console.log(`      jamais produites : ${r.missingItems.join(" ")}`);
 }
 const RACE_NAME = ["Industriels", "Souche", "Transhumants"];
 for (const [g, run] of runs.entries()) {
