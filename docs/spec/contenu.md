@@ -421,6 +421,20 @@ Demande du 24 décembre 2026 : l'artillerie ne tire pas en se déplaçant ; à l
 - Client : la fiche de l'unité seule dit « Ne tire pas en se déplaçant : mise en batterie de 1,5 s à l'arrêt », puis le temps restant avec une barre, puis « En batterie » (`info_unit`, champ `battery` : [ticks faits, ticks voulus]). Pas d'animation de déploiement sur les modèles.
 - Tests : `sim/src/batterie_tests.rs`.
 
+### Tourelle mobile déployable des Industriels
+
+Demande du 24 décembre 2026 : « les tourelles déployables des industriels doivent être déployables et doubler en puissance une fois déployées ; le déploiement prend du temps » (`sim/src/tourelle_mobile.rs`).
+
+- Unité concernée : la tourelle mobile déployable (`U_DEPLOY_TURRET`, recherche Tourelle lourde), seule unité des Industriels qui devient une tourelle. Avant : elle ne tirait que déployée, se déployait seule en 3 s à l'arrêt devant une cible (comme l'artillerie lourde) et n'avait pas de bouton.
+- Repliée : elle roule et tire comme une unité ordinaire, à sa puissance de base (arme 49 : 240 dégâts toutes les 2,5 s, soit 96 dégâts/s ; 115 avec le bonus de palier de 120 %). Elle prend part à l'entraide.
+- Ordre « Déployer » (`O_DEPLOY`, bouton de la fiche et touche de déploiement) : ses ordres sont effacés, elle se déploie en 4 s (80 ticks, `DEPLOY_TICKS`), immobile et sans tirer. Un ordre de déplacement pendant ce temps annule le déploiement : elle repart aussitôt, repliée.
+- Déployée : immobile (ni ordre de marche, ni poussée des voisins, ni entraide), dégâts doublés (`DEPLOYED_DMG_PCT` = 200 %, multiplié avec la vétérance et le bonus de palier : 192 dégâts/s, 230 au palier), et −30 % de dégâts subis (blindage, déjà là). Portée et points de vie inchangés : la portée (40 cases) dépasse déjà celle de l'artillerie mobile, et doubler les dégâts par seconde suffit à doubler sa puissance de feu ; le blindage la rend en plus deux fois plus dure à abattre qu'une unité ordinaire de mêmes points de vie, à 30 % près.
+- « Replier » : le même ordre sur une tourelle déployée (le bouton de la fiche dit alors « Replier »). Elle se replie en 2 s (40 ticks, `FOLD_TICKS`), immobile et sans tirer. Un ordre de déplacement (ou d'attaque d'une cible hors de portée) sur une tourelle déployée la replie de même d'abord (`units::steer_paced`), puis elle part ; un ordre d'attaque d'une cible à portée ne la replie pas.
+- État : `UnitCold::deployed`, et pendant la transition `pack` (`PACK_DEPLOYING`, `PACK_FOLDING`) et `ready_tick`, comme les chenillards des Transhumants. Sauvegarde : rien de nouveau.
+- Client : fiche « Repliée : elle roule et tire… », barre « Déploiement » ou « Repli » avec le temps restant, puis « Déployée : immobile, dégâts doublés… ». Modèle : quatre bras stabilisateurs (pivots « dep|… ») sortent des flancs pendant la première moitié du déploiement, puis leur vérin descend poser un patin au sol.
+- Bots (`packages/server/src/bots/tourelles.ts`) : les tourelles qui attendent sans ordre au point de rassemblement du peloton en formation (défense de la base) se déploient ; l'ordre de départ de l'attaque les replie. La vue du bot ne dit pas si une unité est déployée : il retient la place de chaque tourelle qu'il a déployée, et une tourelle qui en a bougé s'est repliée.
+- Tests : `sim/src/tourelle_mobile_tests.rs`.
+
 ### Déplacements
 
 - Séparation des unités (`update_units` dans `sim/src/units.rs`) : deux unités ne se bloquent jamais, elles se repoussent quand elles sont plus proches que la somme de leurs rayons (sauf une grosse unité à pattes et une petite : voir plus bas). Entre alliés (même équipe), cette distance est tolérée plus courte, pour que les groupes passent mieux les passages étroits, se croisent et traversent des unités garées :

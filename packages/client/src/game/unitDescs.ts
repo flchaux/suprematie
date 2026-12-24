@@ -47,7 +47,7 @@ export const UNIT_DESCS: Record<string, string> = {
   rocket_battery: "Salve de roquettes dispersées à longue portée, contre les groupes. Ne tire pas de près, ni en roulant : 1,5 s de mise en batterie à l'arrêt.",
   commando: "Invisible tant qu'il ne tire pas ; repéré de près, par sonde ou sonar. Charge contre les bâtiments.",
   jammer: "Cache du radar ennemi les alliés dans sa bulle. Sans arme.",
-  deploy_turret: "Plasma à longue portée, contre le sol et la mer. Ne tire que déployée, et encaisse alors mieux.",
+  deploy_turret: "Plasma à longue portée, contre le sol et la mer. Repliée, elle roule et tire. Déployée (bouton Déployer, 4 secondes immobile sans tirer), elle sort ses stabilisateurs : immobile, elle frappe deux fois plus fort et encaisse mieux. Un ordre de déplacement la replie en 2 secondes avant de partir.",
   stealth_bomber: "Invisible au radar. Bombe lourde, contre le sol et la mer ; doit survoler sa cible.",
   ew_plane: "Paralyse 6 s unités de surface et bâtiments qu'il survole. Porte un radar.",
   heavy_transport: "Transporte 16 unités de surface, sauf expérimentales ; antiaérien. Elles meurent avec lui.",

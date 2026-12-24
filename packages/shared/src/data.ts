@@ -21,6 +21,9 @@ export const RACE_LEGAT = 3;
 export const CAMP_MODULES: ReadonlySet<string> = new Set(["t_furnace", "t_assembler", "t_refinery", "t_lab", "t_workshop"]);
 /** États d'ancrage de l'Arche (`anchor` de sa fiche ; sim/src/ancrage.rs). */
 export const ANCHOR = { FREE: 0, ANCHORING: 1, ANCHORED: 2, LIFTING: 3 } as const;
+/** Tourelle mobile déployable des Industriels : durées du déploiement et du repli (ticks, sim/src/tourelle_mobile.rs). */
+export const TOURELLE_DEPLOY = 80;
+export const TOURELLE_FOLD = 40;
 export interface BuildingDef {
   key: string; name: string; w: number; h: number; hp: number; powerUse: number; powerProd: number; cost: [number, number][];
   build: number; tech: number; cls: number; speed: number; crafter: number; factory: number; weapon: number; supply: number;

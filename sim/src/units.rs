@@ -395,6 +395,11 @@ pub fn steer_paced(w: &mut World, s: usize, tx: i32, ty: i32, gx: i32, gy: i32, 
         crate::essaim::uproot(w, s, true);
         return false;
     }
+    if kind == U_DEPLOY_TURRET && w.units.cold[s].deployed {
+        // la tourelle mobile déployée se replie (2 s) avant de bouger (tourelle_mobile.rs)
+        crate::tourelle_mobile::fold(w, s);
+        return false;
+    }
     if w.units.cold[s].deployed && kind != U_WORM {
         // une unité déployée se replie avant de bouger (le ver-gouffre, lui, avance sous terre)
         w.units.cold[s].deployed = false;
@@ -792,9 +797,9 @@ pub fn update_units(w: &mut World) {
         let k = w.units.kind[s];
         // séparation un tick sur deux (poussée doublée), jamais pour les avions à voilure fixe ni les œufs
         // (immobiles : ce sont les autres qui s'en écartent)
-        // (ni une tourelle d'Arche déployée, ni une remorque d'Arche, ni un fouisseur ou un ver-gouffre sous terre : on lui marche dessus)
+        // (ni une tourelle d'Arche ou une tourelle mobile déployée, ni une remorque d'Arche, ni un fouisseur ou un ver-gouffre sous terre : on lui marche dessus)
         // (ni une mine enfouie : on roule dessus, elle ne bouge pas)
-        let fixed = crate::ponte::is_egg(k) || crate::metamorphose::is_chrysalis(k) || crate::convoi::is_car(k) || crate::trains::is_rail_car(k) || crate::essaim::underground(w, s) || (w.units.cold[s].deployed && crate::ameliorations::is_turret(k)) || crate::convoi::towed_by(w, s).is_some() || k == U_DUNE_WORM || crate::mine::armed(w, s) || (k == U_ARK && crate::ancrage::held(w, s)) || (k == U_CITE && (crate::legataires::held(w, s) || crate::legataires::pouvoirs::diving(w, s))) || k == U_L_DALLE;
+        let fixed = crate::ponte::is_egg(k) || crate::metamorphose::is_chrysalis(k) || crate::convoi::is_car(k) || crate::trains::is_rail_car(k) || crate::essaim::underground(w, s) || (w.units.cold[s].deployed && crate::ameliorations::is_turret(k)) || crate::tourelle_mobile::planted(w, s) || crate::convoi::towed_by(w, s).is_some() || k == U_DUNE_WORM || crate::mine::armed(w, s) || (k == U_ARK && crate::ancrage::held(w, s)) || (k == U_CITE && (crate::legataires::held(w, s) || crate::legataires::pouvoirs::diving(w, s))) || k == U_L_DALLE;
         if fixed_wing(k) || fixed || (w.tick + s as u32) & 1 == 1 {
             continue;
         }
@@ -1003,6 +1008,7 @@ pub fn update_units(w: &mut World) {
                 U_SYLVAN => crate::sylve::tick_pack(w, s),
                 U_WORM => crate::essaim::tick_worm(w, s),
                 U_TRIPOD => crate::invasion::tick_pack(w, s),
+                U_DEPLOY_TURRET => crate::tourelle_mobile::tick(w, s),
                 _ => crate::transhumants::tick_unit(w, s),
             }
         {
@@ -2160,7 +2166,7 @@ fn special(w: &mut World, s: usize) {
         // mise en batterie (combat::battery_ticks) : à l'arrêt, avec une cible ou un ordre d'attaque, elle compte ses
         // ticks dans `timer` ; un pas de plus (ordre suivi ce tick-ci : la poussée des voisins vient après) la remet à
         // zéro, et steer_paced replie l'unité déployée qui repart
-        U_HEAVY_ARTY | U_DEPLOY_TURRET | U_TOWED_GUN | U_ARTILLERY | U_ROCKET_BATTERY | U_GREAT_SPITTER | U_POUNDER => {
+        U_HEAVY_ARTY | U_TOWED_GUN | U_ARTILLERY | U_ROCKET_BATTERY | U_GREAT_SPITTER | U_POUNDER => {
             let delay = crate::combat::battery_delay(w, s);
             let still = w.units.px[s] == w.units.x[s] && w.units.py[s] == w.units.y[s];
             let c = &mut w.units.cold[s];
