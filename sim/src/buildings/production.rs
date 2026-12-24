@@ -304,6 +304,8 @@ fn tick_crafter_work(w: &mut World, b: usize) {
         bb.working = true;
         bb.progress = 0;
         wake_watchers(w, b);
+        // de la place chez elle : les bras qui attendent devant ses jumelles pleines livrent de nouveau (mise en commun)
+        wake_twin_watchers(w, b);
     }
     let speed = crafter_speed(&w.buildings[b]);
     let use_ = crafter_power(&w.buildings[b]);
@@ -359,6 +361,7 @@ pub(super) fn tick_lab(w: &mut World, b: usize) {
         bb.progress = 0;
         bb.tech = t;
         wake_watchers(w, b);
+        wake_twin_watchers(w, b);
     }
     let need = power_need(&w.buildings[b]);
     let s = use_power(w, b, need);

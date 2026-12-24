@@ -73,6 +73,82 @@ pub(super) fn twins_into(w: &World, b: usize, v: &mut [usize; MAX_TWINS]) -> usi
     n
 }
 
+/// Groupe de jumelles de `b` : `b` d'abord, puis ses jumelles de proche en proche (parcours en largeur, par
+/// indice croissant à chaque pas, `MAX_ROW` machines au plus). Seul s'il n'a pas de jumelle.
+pub(super) fn twin_group(w: &World, b: usize) -> Vec<usize> {
+    let mut v = [0usize; MAX_TWINS];
+    let n = twins_into(w, b, &mut v);
+    let mut seen = vec![b];
+    if n == 0 {
+        return seen;
+    }
+    seen.extend(v[..n].iter().copied().take(MAX_ROW - 1));
+    let mut i = 1;
+    while i < seen.len() && seen.len() < MAX_ROW {
+        let m = seen[i];
+        i += 1;
+        let n = twins_into(w, m, &mut v);
+        for &c in &v[..n] {
+            if seen.len() < MAX_ROW && !seen.contains(&c) {
+                seen.push(c);
+            }
+        }
+    }
+    seen
+}
+
+/// Mise en commun : place de l'objet `it` dans la machine `bb` (indice dans `inv`, quantité pour une fabrication,
+/// plafond de ce qu'elle garde) si elle le met en commun avec ses jumelles (ingrédient de la recette d'un
+/// fabricant, lot de données d'un laboratoire).
+pub(super) fn pool_slot(bb: &Building, it: u8) -> Option<(usize, u16, u16)> {
+    match bb.def().class {
+        BClass::Crafter if bb.recipe != RECIPE_NONE => {
+            let r = &RECIPES[bb.recipe as usize];
+            r.inputs.iter().position(|x| x.0 == it).map(|j| {
+                let need = input_need(bb.kind, r.inputs[j]);
+                (j, need, 2 * need + 1)
+            })
+        }
+        BClass::Lab if (PACK1..PACK1 + 6).contains(&it) => Some(((it - PACK1) as usize, 1, LAB_HOLD)),
+        _ => None,
+    }
+}
+
+/**
+ * Mise en commun instantanée des ingrédients entre jumelles (fabricants de la même famille, quel que soit leur
+ * niveau ; laboratoires) : machine du groupe de `b` (`twin_group`) qui reçoit l'objet `it` arrivé chez `b`, par
+ * un bras, un tapis, un voisin collé, un drone ou un chariot. Parmi celles qui ont encore de la place : d'abord
+ * celles qui n'en ont pas assez pour une fabrication, la plus prioritaire (priorite.rs) puis celle qui en a le
+ * moins ; ensuite de même parmi les autres ; à égalité `b`, puis la plus proche. `None` : tout le groupe est plein.
+ * L'objet y est rangé dans le tick, sans transit : une rangée de jumelles se remplit comme une seule machine,
+ * quel que soit le bout par lequel ses bras, ses tapis ou ses voisins la nourrissent.
+ */
+pub(super) fn pool_target(w: &World, b: usize, it: u8) -> Option<usize> {
+    let (j, need, cap) = pool_slot(&w.buildings[b], it)?;
+    let mut best: Option<((bool, u8, u16), usize)> = None;
+    for m in twin_group(w, b) {
+        let mb = &w.buildings[m];
+        let have = mb.inv[j];
+        if have >= cap {
+            continue;
+        }
+        let key = (have >= need, crate::priorite::rank(mb), have);
+        if best.is_none_or(|(k, _)| key < k) {
+            best = Some((key, m));
+        }
+    }
+    best.map(|x| x.1)
+}
+
+/// Une machine du groupe de `b` vient de consommer ses ingrédients : les bras et les tapis qui attendent devant
+/// une de ses jumelles pleine peuvent de nouveau livrer (mise en commun, voir `pool_target`).
+pub(crate) fn wake_twin_watchers(w: &mut World, b: usize) {
+    let g = twin_group(w, b);
+    for &m in &g[1..] {
+        wake_watchers(w, m);
+    }
+}
+
 /// Partage avec les machines jumelles, en dernier recours : les bras, les tapis et les voisins qui
 /// livrent ou reçoivent directement passent toujours avant (voir `share_inputs` et `share_outputs`).
 /// Renvoie vrai si `b` attend de remettre ses produits à une jumelle (il repasse alors bientôt).
@@ -86,8 +162,15 @@ pub(super) fn share_with_twins(w: &mut World, b: usize) -> bool {
     if n == 0 {
         return false;
     }
-    share_inputs(w, b, &twins[..n]);
-    w.buildings[b].def().class == BClass::Crafter && share_outputs(w, b, &twins[..n])
+    match w.buildings[b].def().class {
+        // fabricants et laboratoires : ingrédients mis en commun dès leur arrivée (`pool_target`)
+        BClass::Factory => {
+            share_inputs(w, b, &twins[..n]);
+            false
+        }
+        BClass::Crafter => share_outputs(w, b, &twins[..n]),
+        _ => false,
+    }
 }
 
 /**
@@ -262,14 +345,6 @@ pub fn input_feeds(w: &World, b: usize) -> Vec<u8> {
     item_feeds(w, b, &items)
 }
 
-/// Laboratoire : lots de données que ses propres fournisseurs lui apportent en ce moment (bit `j` : lot `PACK1 + j`).
-/// Un laboratoire nourri en lots 3 et 4 par son bras n'a aucun fournisseur de lots 1 et 2 : pour ceux-là, il se
-/// comporte en jumelle sans fournisseur (voir `share_inputs`).
-fn lab_feeds(w: &World, b: usize) -> u8 {
-    let packs: [u8; 6] = std::array::from_fn(|j| PACK1 + j as u8);
-    item_feeds(w, b, &packs).iter().enumerate().fold(0, |m, (j, &f)| if f != 0 { m | 1 << j } else { m })
-}
-
 /// Pour chaque objet de `items`, d'où il peut arriver dans le bâtiment `b` en ce moment (voir `input_feeds`).
 fn item_feeds(w: &World, b: usize, items: &[u8]) -> Vec<u8> {
     let bb = &w.buildings[b];
@@ -340,63 +415,39 @@ fn item_feeds(w: &World, b: usize, items: &[u8]) -> Vec<u8> {
 }
 
 /**
- * Ingrédients partagés avec les jumelles : pour chaque ingrédient, de la mieux pourvue vers l'autre,
- * seulement quand l'écart atteint 2 (jamais d'aller-retour : le transfert réduit l'écart).
+ * Usines d'unités jumelles : composants partagés, de la mieux pourvue vers l'autre, seulement quand l'écart
+ * atteint 2 (jamais d'aller-retour : le transfert réduit l'écart). Les fabricants et les laboratoires, eux,
+ * mettent leurs ingrédients en commun dès leur arrivée (`pool_target`).
  * - Une jumelle sans fournisseur propre (`own_feed`) s'équilibre avec ses voisines, de la moitié de l'écart
  *   à chaque passage : un seul tapis suffit pour une rangée, aussi longue soit-elle.
  * - Une jumelle qui a ses bras ou ses tapis se sert d'abord chez eux : elle ne prend chez ses voisines
- *   que si elle est à l'arrêt faute de cet ingrédient, juste de quoi lancer une fabrication.
+ *   que si elle est à l'arrêt faute de ce composant, juste de quoi lancer une fabrication.
  */
 fn share_inputs(w: &mut World, b: usize, twins: &[usize]) {
-    // emplacements partagés : (indice dans inv ou stash, objet, quantité pour une fabrication)
-    let slots: Vec<(usize, u8, u16)> = {
-        let bb = &w.buildings[b];
-        match bb.def().class {
-            BClass::Crafter => RECIPES[bb.recipe as usize].inputs.iter().enumerate().map(|(j, &x)| (j, x.0, input_need(bb.kind, x))).collect(),
-            BClass::Lab => {
-                let t = w.players[bb.owner as usize].research;
-                let tier = if t == 0 { 0 } else { TECHS[t as usize].tier as usize };
-                (0..6).map(|j| (j, PACK1 + j as u8, (j < tier) as u16)).collect()
-            }
-            BClass::Factory => udef(bb.queue[0].0).cost.iter().map(|c| (c.0 as usize, c.0, c.1 * batch(bb.queue[0].0))).collect(),
-            _ => return,
-        }
+    // composants partagés : (objet, quantité pour une fabrication)
+    let slots: Vec<(u8, u16)> = {
+        let q = w.buildings[b].queue[0].0;
+        udef(q).cost.iter().map(|c| (c.0, c.1 * batch(q))).collect()
     };
-    let factory = w.buildings[b].def().class == BClass::Factory;
-    let lab = w.buildings[b].def().class == BClass::Lab;
-    let get = |bb: &Building, j: usize| if factory { factory_has(bb, j as u8) } else { bb.inv[j] };
-    // à l'arrêt faute d'ingrédients, et pas parce que ses produits ne partent pas
-    let idle = |bb: &Building| {
-        !bb.working && (bb.def().class != BClass::Crafter || bb.out + RECIPES[bb.recipe as usize].output.1 as u16 <= crafter_out_cap(RECIPES[bb.recipe as usize].output.1 as u16))
-    };
-    // fournisseurs propres, calculés à la demande (un parcours du pourtour) : masque des emplacements nourris. Un
-    // laboratoire les compte lot par lot (`lab_feeds`) : nourri en lots 3 et 4 par son bras, il partage les lots 1 et
-    // 2 comme une jumelle sans fournisseur (sinon il ne prenait que les siens, et sa voisine n'en recevait jamais).
-    // Les autres machines : tous les emplacements ou aucun (`own_feed`).
-    let feeds = |w: &World, m: usize| if lab { lab_feeds(w, m) as u64 } else if own_feed(w, m) { u64::MAX } else { 0 };
-    let fed_at = |mask: u64, j: usize| if lab { mask >> j & 1 != 0 } else { mask != 0 };
-    let mut b_feed: Option<u64> = None;
-    // laboratoires : distance à un laboratoire nourri de chaque lot, calculée à la demande
-    let mut b_hops: [Option<Option<usize>>; 6] = [None; 6];
+    // fournisseurs propres, calculés à la demande (un parcours du pourtour)
+    let mut b_feed: Option<bool> = None;
     for &c in twins {
-        let mut c_feed: Option<u64> = None;
-        let mut c_hops: [Option<Option<usize>>; 6] = [None; 6];
+        let mut c_feed: Option<bool> = None;
         let (rb, rc) = (crate::priorite::rank(&w.buildings[b]), crate::priorite::rank(&w.buildings[c]));
-        for &(j, it, need) in &slots {
-            let (mine, theirs) = (get(&w.buildings[b], j), get(&w.buildings[c], j));
+        for &(it, need) in &slots {
+            let (mine, theirs) = (factory_has(&w.buildings[b], it), factory_has(&w.buildings[c], it));
             // priorités (priorite.rs) : entre jumelles de priorités différentes, la moins prioritaire donne à l'autre de
             // quoi lancer une fabrication dès qu'il lui en manque (sans écart exigé) ; la plus prioritaire ne donne
             // qu'en gardant deux fabrications
-            if rb != rc {
+            let (from, to, k) = if rb != rc {
                 let (hi, lo, hv, lv) = if rb < rc { (b, c, mine, theirs) } else { (c, b, theirs, mine) };
-                let (from, to, mut k) = if hv < need && lv > 0 {
+                if hv < need && lv > 0 {
                     (lo, hi, (need - hv).min(lv))
                 } else if hv >= lv + 2 && hv > 2 * need {
-                    let mask = if lo == b { *b_feed.get_or_insert_with(|| feeds(w, b)) } else { *c_feed.get_or_insert_with(|| feeds(w, c)) };
-                    let fed = fed_at(mask, j);
+                    let fed = if lo == b { *b_feed.get_or_insert_with(|| own_feed(w, b)) } else { *c_feed.get_or_insert_with(|| own_feed(w, c)) };
                     let k = if !fed {
                         1
-                    } else if lv < need && idle(&w.buildings[lo]) {
+                    } else if lv < need && !w.buildings[lo].working {
                         (need - lv).min((hv - lv) / 2)
                     } else {
                         0
@@ -404,104 +455,40 @@ fn share_inputs(w: &mut World, b: usize, twins: &[usize]) {
                     (hi, lo, k.min(hv - 2 * need))
                 } else {
                     continue;
-                };
-                if factory {
-                    k = k.min(factory_room(&w.buildings[to], it));
                 }
-                if k == 0 {
-                    continue;
-                }
-                if factory {
-                    w.buildings[from].stash[j] -= k;
-                    factory_put(&mut w.buildings[to], it, k);
+            } else {
+                let (from, to, have, gap) = if mine >= theirs + 2 {
+                    (b, c, theirs, mine - theirs)
+                } else if theirs >= mine + 2 {
+                    (c, b, mine, theirs - mine)
                 } else {
-                    w.buildings[from].inv[j] -= k;
-                    w.buildings[to].inv[j] += k;
-                }
-                w.buildings[to].wake = 0;
-                continue;
-            }
-            let (from, to, have, gap) = if mine > theirs {
-                (b, c, theirs, mine - theirs)
-            } else if theirs > mine {
-                (c, b, mine, theirs - mine)
-            } else {
-                continue;
-            };
-            // écart d'un seul objet : seulement le long d'une ligne de laboratoires, vers celui qui est plus loin
-            // d'un laboratoire nourri (voir `feed_hops`)
-            if gap < 2 {
-                if !lab || have >= LAB_HOLD || !(w.buildings[from].working || have + gap > need) {
                     continue;
-                }
-                let hb = *b_hops[j].get_or_insert_with(|| feed_hops(w, b, j));
-                let hc = *c_hops[j].get_or_insert_with(|| feed_hops(w, c, j));
-                let (hf, ht) = if from == b { (hb, hc) } else { (hc, hb) };
-                if !hf.is_some_and(|f| ht.is_some_and(|t| f < t)) {
-                    continue;
-                }
-            }
-            let mask = if to == b { *b_feed.get_or_insert_with(|| feeds(w, b)) } else { *c_feed.get_or_insert_with(|| feeds(w, c)) };
-            let fed = fed_at(mask, j);
-            let mut k = if !fed {
-                // la moitié de l'écart d'un coup (un seul objet à un objet d'écart, ligne de laboratoires) : le débit
-                // d'une rangée ne dépend pas de sa longueur, et la donneuse en garde toujours au moins autant
-                (gap / 2).max(1)
-            } else if have < need && idle(&w.buildings[to]) {
-                (need - have).min(gap / 2)
-            } else {
-                continue;
+                };
+                let fed = if to == b { *b_feed.get_or_insert_with(|| own_feed(w, b)) } else { *c_feed.get_or_insert_with(|| own_feed(w, c)) };
+                // la moitié de l'écart d'un coup : le débit d'une rangée ne dépend pas de sa longueur, et la donneuse en
+                // garde toujours au moins autant
+                let k = if !fed {
+                    gap / 2
+                } else if have < need && !w.buildings[to].working {
+                    (need - have).min(gap / 2)
+                } else {
+                    0
+                };
+                (from, to, k)
             };
+            let k = k.min(factory_room(&w.buildings[to], it));
             if k == 0 {
                 continue;
             }
-            if factory {
-                k = k.min(factory_room(&w.buildings[to], it));
-                if k == 0 {
-                    continue;
-                }
-                w.buildings[from].stash[j] -= k;
-                factory_put(&mut w.buildings[to], it, k);
-            } else {
-                w.buildings[from].inv[j] -= k;
-                w.buildings[to].inv[j] += k;
-            }
+            w.buildings[from].stash[it as usize] -= k;
+            factory_put(&mut w.buildings[to], it, k);
             w.buildings[to].wake = 0;
         }
     }
 }
 
-/// Lots de chaque sorte qu'un laboratoire prend par ses bras et ses tapis (voir `accepts`).
+/// Lots de chaque sorte qu'un laboratoire garde (voir `accepts` et `pool_slot`).
 pub(super) const LAB_HOLD: u16 = 2;
-
-/**
- * Ligne de laboratoires : nombre de jumelles à traverser depuis `b` pour atteindre un laboratoire qui a ses
- * propres fournisseurs du lot `PACK1 + j` (`lab_feeds` ; 0 pour `b` lui-même), parcours en largeur de `MAX_ROW` machines au plus.
- * Un laboratoire ne prend que `LAB_HOLD` lots de chaque sorte, si bien que l'écart de 2 exigé entre jumelles
- * ne dépasserait jamais la voisine du laboratoire nourri. À un objet d'écart, un lot passe donc encore d'un
- * laboratoire à une voisine plus loin du fournisseur : il ne coule que dans ce sens (jamais d'aller-retour),
- * et seulement si la donneuse n'en a pas besoin tout de suite (elle travaille déjà, ou en a plus que sa
- * recherche n'en prend). `None` : aucun laboratoire nourri dans la ligne.
- */
-fn feed_hops(w: &World, b: usize, j: usize) -> Option<usize> {
-    let mut seen: Vec<(usize, usize)> = vec![(b, 0)];
-    let mut v = [0usize; MAX_TWINS];
-    let mut i = 0;
-    while i < seen.len() {
-        let (m, d) = seen[i];
-        i += 1;
-        if lab_feeds(w, m) >> j & 1 != 0 {
-            return Some(d);
-        }
-        let n = twins_into(w, m, &mut v);
-        for &c in &v[..n] {
-            if seen.len() < MAX_ROW && !seen.iter().any(|s| s.0 == c) {
-                seen.push((c, d + 1));
-            }
-        }
-    }
-    None
-}
 
 /// Sorties propres d'un fabricant pour son produit `it` : ses bras, ses tapis de sortie et les voisins
 /// collés qui peuvent le recevoir (un fabricant voisin seulement si sa recette s'en sert, ce qui exclut
