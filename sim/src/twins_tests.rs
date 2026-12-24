@@ -416,6 +416,51 @@ fn lab_row_fed_from_one_side_shares_packs() {
     assert_eq!(used + held + left, injected, "rien ne se perd ni ne se duplique");
 }
 
+/// Cas d'une partie du 23 décembre 2026 (labos 85, 559 et 1951) : A nourri en lots 1 et 2 par son tapis, B nourri en
+/// lots 3 et 4 par le sien, C collé à B seulement (A et C ne se touchent que par un coin), recherche de palier 4.
+/// B a un fournisseur, mais pas de lots 1 et 2 : il doit les recevoir de A comme une jumelle sans fournisseur et
+/// les passer à C. Avant, B passait pour nourri de tout : il ne prenait à A qu'un lot de chaque à l'arrêt, juste
+/// pour lui, et C restait sans lots 1 et 2 pour toujours (icône « entrée manquante »).
+#[test]
+fn lab_fed_with_some_packs_passes_the_others_on() {
+    let mut w = world();
+    let a = put(&mut w, B_LAB, 100, 100, 0);
+    let b = put(&mut w, B_LAB, 102, 100, 0);
+    let c = put(&mut w, B_LAB, 102, 102, 0);
+    assert_eq!(twins_of(&w, b), vec![a, c]);
+    assert_eq!(twins_of(&w, c), vec![b], "A et C ne se touchent que par un coin");
+    let t = (1..TECHS.len()).find(|&t| TECHS[t].race == RACE_INDUS && TECHS[t].tier == 4).unwrap() as u8;
+    w.players[0].researched.set(t);
+    w.players[0].research = t;
+    let belt_a = feed_belt_into_a(&mut w);
+    for y in 92..=99 {
+        put(&mut w, B_BELT1, 103, y, 1);
+    }
+    let belt_b = w.map.occ[w.map.idx(103, 92)] as usize - 1;
+    let labs = [a, b, c];
+    let mut made = Crafts::new(3);
+    let mut injected = 0u32;
+    for i in 0..8000u32 {
+        if crate::belts::put_on_belt(&mut w, belt_a, PACK1 + (i % 2) as u8) {
+            injected += 1;
+        }
+        if crate::belts::put_on_belt(&mut w, belt_b, PACK1 + 2 + (i % 2) as u8) {
+            injected += 1;
+        }
+        w.step(&[]);
+        made.watch(&w, &labs);
+    }
+    let held: u32 = labs.iter().map(|&l| w.buildings[l].inv[..4].iter().map(|&x| x as u32).sum::<u32>()).sum();
+    let busy: u32 = labs.iter().map(|&l| w.buildings[l].working as u32).sum();
+    let used = 4 * (made.made.iter().sum::<u32>() + busy);
+    let left: u32 = [belt_a, belt_b].iter().map(|&x| w.belts.lines[w.buildings[x].line as usize].items.len() as u32).sum();
+    println!("recherches {:?}, lots en stock {held}, sur les tapis {left}, posés {injected}", made.made);
+    for (k, &m) in made.made.iter().enumerate() {
+        assert!(m >= 3, "le laboratoire {} ne fait rien : {:?}", ["A", "B", "C"][k], made.made);
+    }
+    assert_eq!(used + held + left, injected, "rien ne se perd ni ne se duplique");
+}
+
 // ---------- Longue rangée : le débit du partage ne dépend pas de sa longueur ----------
 
 /// Quatre fonderies d'acier au dernier niveau puis douze fonderies de plaques, collées en une rangée : seule la

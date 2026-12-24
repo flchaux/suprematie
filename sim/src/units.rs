@@ -2176,15 +2176,19 @@ fn special(w: &mut World, s: usize) {
         U_T_MINE_CART => crate::guerilla::cart_step(w, s),
         U_ROLL_DROID | U_T_ROLL_DROID => roll_droid_step(w, s),
         U_HAULER => crate::rampe::step(w, s),
-        U_HEAVY_ARTY | U_DEPLOY_TURRET | U_TOWED_GUN => {
-            let delay = if crate::ameliorations::quick(w.units.cold[s].mods) {
-                30
-            } else {
-                60
-            };
+        // mise en batterie (combat::battery_ticks) : à l'arrêt, avec une cible ou un ordre d'attaque, elle compte ses
+        // ticks dans `timer` ; un pas de plus (ordre suivi ce tick-ci : la poussée des voisins vient après) la remet à
+        // zéro, et steer_paced replie l'unité déployée qui repart
+        U_HEAVY_ARTY | U_DEPLOY_TURRET | U_TOWED_GUN | U_ARTILLERY | U_ROCKET_BATTERY | U_GREAT_SPITTER | U_POUNDER => {
+            let delay = crate::combat::battery_delay(w, s);
+            let still = w.units.px[s] == w.units.x[s] && w.units.py[s] == w.units.y[s];
             let c = &mut w.units.cold[s];
             let wants = c.wtarget[0] != NONE || matches!(c.orders.first(), Some(Order::AttackGround { .. }) | Some(Order::Attack { .. }));
-            if wants && !c.deployed && w.units.px[s] == w.units.x[s] && w.units.py[s] == w.units.y[s] {
+            if c.deployed {
+                // en batterie
+            } else if !still {
+                c.timer = 0;
+            } else if wants {
                 c.timer += 1;
                 if c.timer >= delay {
                     c.deployed = true;

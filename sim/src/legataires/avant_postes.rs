@@ -155,7 +155,7 @@ pub fn planned(w: &World, p: u8) -> usize {
 }
 
 /// Énergie produite par seconde par le cœur de l'avant-poste `o`.
-fn core(o: &Outpost) -> i32 {
+pub fn core(o: &Outpost) -> i32 {
     CORE_E + if has(o, UP_REACTEUR) { REACTEUR_E } else { 0 }
 }
 

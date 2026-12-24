@@ -1367,6 +1367,19 @@
       {:else if queen}
         <span class="dim small">{ui.unitInfo.soil ? "Sur votre terreau : elle peut s'y enraciner" : "Hors du terreau : elle ne peut pas s'enraciner ici"}</span>
       {/if}
+      {#if ui.unitInfo.battery}
+        <!-- artillerie : elle ne tire qu'à l'arrêt, après sa mise en batterie (sim combat::battery_ticks) -->
+        {@const done = ui.unitInfo.battery[0]}
+        {@const need = ui.unitInfo.battery[1]}
+        {#if done >= need}
+          <div class="status good"><span class="led"></span>En batterie : elle tire ; elle se replie si elle repart</div>
+        {:else if done > 0}
+          <div class="row small"><span class="kicker">Mise en batterie</span> <span class="num">{((need - done) / 20).toFixed(1).replace(".", ",")} s</span></div>
+          <div class="upbar"><span style="width: {(done / need) * 100}%"></span></div>
+        {:else}
+          <span class="dim small">Ne tire pas en se déplaçant : mise en batterie de {(need / 20).toFixed(1).replace(".", ",").replace(",0", "")} s à l'arrêt</span>
+        {/if}
+      {/if}
       {#if sylvanSel && (ui.unitInfo.pack === 3 || ui.unitInfo.pack === 4)}
         <!-- Sylve errante : enracinement (5 s, un ordre l'annule) ou déracinement (4 s) -->
         <div class="row small"><span class="kicker">{ui.unitInfo.pack === 3 ? "S'enracine" : "Se déracine"}</span> <span class="num">{Math.ceil((ui.unitInfo.packLeft ?? 0) / 20)} s</span>{#if ui.unitInfo.pack === 3}<span class="dim"> · un ordre l'annule</span>{/if}</div>

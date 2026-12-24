@@ -38,6 +38,22 @@ Six paliers de recherche, chacun avec son lot. Une recherche d'un palier demande
 
 Les quantités, les coûts et les durées de recherche sont fixés pendant l'équilibrage.
 
+Durées (24 décembre 2026 : recherches des Industriels 2,5 fois plus rapides, au même prix). Une recherche demande `count` unités (10 à 90) ; un laboratoire fait une unité en `time` secondes (`TechDef::time`) et consomme au début un lot de chaque palier jusqu'au sien. N laboratoires nourris finissent donc en `count × time ÷ N` secondes (module rapide : +50 %).
+
+| Palier | Durée d'une unité (avant) | Recette du lot (avant) | Exemple, 1 laboratoire nourri (avant) |
+| --- | --- | --- | --- |
+| 1 | 2 s (5 s) | lot 1 : 2 s (5 s) | Automatisation, 10 unités : 20 s (50 s) |
+| 2 | 3 s (8 s) | lot 2 : 2,4 s (6 s) | Électronique, 20 unités : 60 s (160 s) |
+| 3 | 4 s (10 s) | lot 3 : 4 s (10 s) | Logistique II, 30 unités : 120 s (300 s) |
+| 4 | 5 s (12 s) | 2 lots 4 : 5,6 s (14 s) | Boucliers, 40 unités : 200 s (480 s) |
+| 5 | 6 s (15 s) | 2 lots 5 : 5,6 s (14 s) | Choc, 60 unités : 360 s (900 s) |
+| 6 | 6 s (15 s) | 3 lots 6 : 8,4 s (21 s) | Expérimental, 80 unités : 480 s (1 200 s) |
+
+- Recettes des lots (`pack1` à `pack6`, en ticks, durées à vitesse 100 ; un assembleur simple va à 75 %) divisées par 2,5 en même temps : sans elles, des laboratoires plus rapides manquaient de lots et rien n'allait plus vite (parties de bots, graines 7001 et 7102 : laboratoires occupés 30 % du temps au lieu de 75 %, mêmes durées). Le rapport entre un laboratoire et les assembleurs qui le nourrissent ne change pas.
+- Même prix : nombre d'unités, lots par unité et ingrédients des lots inchangés. Seule l'énergie baisse : un laboratoire ou un assembleur consomme sa puissance moins longtemps.
+- Parties de bots (graines 7001 et 7102, un laboratoire le plus souvent) : palier 1 en 25 à 36 s (65 à 79 s avant) ; palier 2 en 75 à 150 s (135 à 280 s avant). Au palier 2, les circuits et les pièces de bras deviennent le goulot (laboratoires occupés à 40 à 60 %).
+- Test : `industrial_research_is_fast_at_the_same_cost` (`sim/src/tests.rs`).
+
 Forage profond I à V, une recherche par palier de 1 à 5 : chacune agrandit les gisements de minerai, même entamés (800 unités pour un gisement normal, puis 1 200, 1 700, 2 400, 3 300 et 4 500 ; le triple pour le fer). Voir « Gisements qui s'épuisent » dans [economie.md](economie.md).
 
 File de recherche (`Player::research`, `research_queue` ; ordre `O_RESEARCH_QUEUE` = 22, [recherche]) :
@@ -185,6 +201,8 @@ Comme dans Supreme Commander, une usine d'unités des Industriels (terrestre, a�
 | Robot de commandement | Unité de départ, unique. Construit, répare et combat avec un canon lourd, jamais en même temps : il ne tire pas pendant que son rayon travaille (voir « Travailler ou se battre » dans [races.md](races.md)). Sa destruction élimine le joueur. La recherche lui ajoute un bouclier personnel, un canon renforcé et la téléportation par faisceau. | Départ | Supreme Commander (ACU), Stargate (téléportation par faisceau) |
 | Drone ingénieur | Construit, répare et recycle les épaves ; récolte les gisements (ressource brute), collecte sur les tapis, ramasse la sortie des machines. Trois modèles de plus en plus rapides. | 0, 3, 5 | Supreme Commander |
 
+Robot de commandement plus puissant (21 décembre 2026, remarque « le robot de commandement devrait être un peu plus puissant ») : 13 000 PV au lieu de 12 000 (+8 %), canon de 100 dégâts au lieu de 90 (+11 %, une salve par seconde, portée 22 ; arme 0 de `WEAPONS`). Le canon renforcé (recherche, arme 1 : 220, plasma en zone) ne change pas. La Reine (10 000 PV, crachat 120 toutes les 1,5 s) et l'Arche (16 000 PV) ne changent pas. Essayé d'abord à 14 000 PV et 110 : dans les parties de contrôle des bots (`npm run test:ai`, graine 7001 avec les Transhumants), le Transhumant « rush » était éliminé à 18 minutes par les Industriels (jalon de survie à 20 minutes manqué) ; à 13 000 et 100, tous les jalons sont atteints. Tests : `commandant_tests.rs` (régénération, 65 PV/s).
+
 Vitesse du robot de commandement (14 décembre 2026, remarque « il faut que le robot de commandement soit plus rapide pour échapper aux robots de ligne et aux mordeurs ») : 34 (3,4 cases par seconde), au lieu de 22.
 
 - **Il distance le robot de ligne** (26, portée 14 cases, aucune amélioration de vitesse). Un robot de ligne qui a l'ordre de l'attaquer reste sur place tant que sa cible est à moins de 90 % de sa portée, puis la suit : parti du contact, le robot de commandement en fuite sort de sa portée en 6 s environ et l'écart se creuse ensuite de 0,8 case par seconde. À 22, le robot de ligne le suivait en tirant sans fin, à 11 ou 12 cases. Test : `the_commander_outruns_a_line_robot_from_contact` (`postures_tests.rs`).
@@ -192,7 +210,7 @@ Vitesse du robot de commandement (14 décembre 2026, remarque « il faut que le 
 - **Il reste mesuré** : plus lent que le drone ingénieur (40), le marcheur d'assaut (36) et la moto (60) ; plus rapide que le char léger (30). Ce n'est ni un éclaireur ni une unité de harcèlement. La Reine (18) et l'Arche (16) ne changent pas.
 - La vitesse n'a pas de double : le client et les bots la lisent dans `data_json` (fiche, wiki, cadence de marche du modèle, `packages/client/src/render/entities/units.ts`).
 
-Régénération du robot de commandement et de l'Arche (16 décembre 2026, remarque « le robot de commandement devrait se heal tout seul lentement » ; l'Arche le 17 décembre, « Oui, l'Arche aussi ») : hors combat, le robot de commandement des Industriels et l'Arche des Transhumants regagnent seuls 0,5 % de leurs points de vie maximum par seconde, soit 60 PV/s pour les 12 000 PV du robot et 80 PV/s pour les 16 000 de l'Arche (vétérance et blindage compris : le pourcentage porte sur le maximum du moment), et passent de zéro à neuf en 3 min 20 s. La Reine ne l'a pas : elle guérit par la règle des organismes (2 % par seconde sur le terreau ou près d'une nourrice, doublé enracinée, rien ailleurs sans Sève vive ; voir [races.md](races.md)).
+Régénération du robot de commandement et de l'Arche (16 décembre 2026, remarque « le robot de commandement devrait se heal tout seul lentement » ; l'Arche le 17 décembre, « Oui, l'Arche aussi ») : hors combat, le robot de commandement des Industriels et l'Arche des Transhumants regagnent seuls 0,5 % de leurs points de vie maximum par seconde, soit 65 PV/s pour les 13 000 PV du robot (60 pour 12 000 avant le 21 décembre) et 80 PV/s pour les 16 000 de l'Arche (vétérance et blindage compris : le pourcentage porte sur le maximum du moment), et passent de zéro à neuf en 3 min 20 s. La Reine ne l'a pas : elle guérit par la règle des organismes, aux trois quarts (1,5 % par seconde sur le terreau ou près d'une nourrice, doublé enracinée, rien ailleurs sans Sève vive ; voir [races.md](races.md)).
 
 - **Hors combat** : rien pendant 10 s (`races::COMMANDER_CALM`, 200 ticks) après le dernier coup reçu ; chaque coup relance le délai. Compte aussi un coup absorbé en entier par le bouclier personnel du robot (`combat::damage_unit`) ou par la bulle de l'Arche (Bouclier de convoi, `combat::shield_absorb`), même s'il visait une autre unité sous la bulle. Une bulle d'une autre unité alliée qui arrête le tir avant eux ne compte pas, ni un coup reçu par une remorque, une tourelle ou un chenillard attelé à l'Arche. Sous un tir, même lent (un coup toutes les 5 s), ils ne regagnent donc rien : ce n'est pas une parade, seulement de quoi revenir d'eux-mêmes après un repli.
 - **Calcul** (`races::commander_regen`, appelé dans `units::update_units` après la recharge du bouclier ; `ameliorations::regen`, le même que les bras de réparation des unités des Transhumants) : une fois par seconde (tick multiple de 20), `max × 5 / 1000` PV, au moins 1, sans dépasser le maximum. Le gain est entier à chaque seconde : pas de reste à garder. Paralysés ou transportés, ils ne régénèrent pas (ces ticks ne passent pas par là).
@@ -378,6 +396,30 @@ Les armes qui tirent en cloche (obus d'artillerie, mortiers, crachats en cloche,
 - Ordre d'attaque (unité ou tir au sol) : la zone morte est la plus petite de celles des armes qui peuvent viser la cible (`ameliorations::attack_min_range` ; 0 si l'une d'elles n'en a pas, contre un avion, ou pour le Bouvier et le Gardian, qui se battent à la portée de leur arme principale). À moins d'une case au-delà, l'unité recule en ligne droite à l'opposé de la cible, vers un point à mi-chemin de ses deux portées (deux cases au-delà de la zone morte au moins, `units::back_off`) ; une unité déployée (artillerie lourde, canon tracté) se replie avant, puis se redéploie à l'arrêt. Dos au bord de la carte, ou sans avancer depuis 6 s, elle renonce à l'ordre plutôt que de rester coincée.
 - Client : zone morte en rouge dans les cercles de portée de la sélection (dès 2 cases) et en anneau intérieur rouge pendant la pose d'une défense ; la fiche d'une unité donne « 9 à 34 cases ».
 - Tests : `sim/src/portee_min_tests.rs`.
+
+### Mise en batterie de l'artillerie
+
+Demande du 24 décembre 2026 : l'artillerie ne tire pas en se déplaçant ; à l'arrêt, elle se met en batterie avant son premier tir (`combat::battery_ticks`, `units::special`).
+
+- Unités concernées : les pièces dont le rôle est de tirer en cloche, de loin (obus, roquettes, crachats d'acide), et que le jeu nomme artillerie.
+
+| Unité | Race | Arme | Mise en batterie |
+| --- | --- | --- | --- |
+| Artillerie mobile | Industriels | obus, 34 cases | 1,5 s (30 ticks) |
+| Lance-roquettes à saturation | Industriels | 16 roquettes, 34 cases | 1,5 s |
+| Artillerie lourde mobile | Industriels | obus, 90 cases | 3 s (déjà là) |
+| Canon tracté et ses variantes | Transhumants | obus, 40 à 54 cases | 3 s, 1,5 s avec la mise en batterie rapide (déjà là) |
+| Grand cracheur | Souche | acide en cloche, 36 cases | 1 s : il se plante sur ses pattes |
+| Pilonneur | Souche | boulet de fiel, 70 cases | 2 s : colosse de siège |
+
+- Valeurs : 1,5 s pour l'artillerie légère, moins qu'une recharge (4 s pour l'artillerie mobile, 12 s pour les roquettes) : elle pèse sur l'artillerie qui se déplace sans cesse, pas sur celle qui tient sa place. Plus long pour les pièces lourdes : le pilonneur 2 s, l'artillerie lourde et le canon tracté gardent leurs 3 s. Le grand cracheur, organisme, 1 s.
+- Pas concernés : le cracheur (14 à 19 cases, moins qu'une tourelle légère : il se bat dans la mêlée), les lance-missiles (missiles guidés, pas des obus), le wagon canon (le train le mène), la tourelle mortier de l'Arche (elle a déjà son déploiement à son poste), les armes en plus des grandes unités (mortiers du Berger et du Gardian, canon lourd et roquettes de l'Arche, nacelles du Bouvier et du pisteur), les bâtiments (artillerie fixe, sporange, canon à longue portée des Anciens). Les Anciens n'ont pas d'artillerie mobile : le char flottant tire en tir tendu à 24 cases.
+- Règle : l'unité ne tire que déployée (`UnitCold::deployed`). À l'arrêt (aucun pas d'ordre ce tick-ci : la poussée des voisins ne compte pas), avec une cible à portée ou un ordre d'attaque, elle compte ses ticks dans `UnitCold::timer` ; à la durée voulue, elle est en batterie. Le moindre pas remet le compte à zéro, et une unité en batterie qui repart se replie (`units::steer_paced`) : la mise en batterie recommence au prochain arrêt.
+- Ordre d'attaque sur une cible hors de portée : elle avance, s'arrête à portée, se met en batterie, puis tire. Attaque en mouvement ou patrouille : elle s'arrête dès qu'une cible est à portée, se met en batterie, tire, et reprend sa route, repliée, quand il n'y en a plus. Simple déplacement : elle ne tire pas en route.
+- L'artillerie mobile, le lance-roquettes, le grand cracheur et le pilonneur se déploient seuls : ni bouton Déployer, et ils prennent part à l'entraide comme avant (ils s'approchent, s'arrêtent, se mettent en batterie).
+- Sauvegarde : rien de nouveau (`deployed` et `timer` existaient déjà).
+- Client : la fiche de l'unité seule dit « Ne tire pas en se déplaçant : mise en batterie de 1,5 s à l'arrêt », puis le temps restant avec une barre, puis « En batterie » (`info_unit`, champ `battery` : [ticks faits, ticks voulus]). Pas d'animation de déploiement sur les modèles.
+- Tests : `sim/src/batterie_tests.rs`.
 
 ### Déplacements
 

@@ -1,12 +1,12 @@
-// Étiquettes des débits de la Souche dans la vue économique : une toile 2D posée sur la vue 3D (sans clic), redessinée
-// à chaque image tant que la vue est ouverte. Chaque étiquette suit son groupe de bâtiments et d'unités
+// Étiquettes des débits de la Souche et des Anciens dans la vue économique : une toile 2D posée sur la vue 3D (sans
+// clic), redessinée à chaque image tant que la vue est ouverte. Chaque étiquette suit son groupe de lieux et d'unités
 // (render/ecoRates.ts) : une ligne par objet, son icône, sa production en vert (« +60 ») et sa consommation en rouge
-// (« −12 »), par minute ; puis l'eau bue par l'armée : icône de l'eau, consommation, icône de l'organisme le plus
-// nombreux et leur nombre (« ×15 »).
+// (« −12 »), par minute ; puis ce que coûte l'armée (eau bue par la Souche, énergie d'entretien des Anciens) : icône de
+// l'objet, consommation, icône de l'unité la plus nombreuse et leur nombre (« ×15 »).
 // Mise en page (textes, largeurs, hauteur du sol) à chaque regroupement ; à chaque image, seulement la projection
 // et le dessin, sans allocation.
 import * as THREE from "three/webgpu";
-import { EAU, type GameData } from "@supreme/shared";
+import type { GameData } from "@supreme/shared";
 import { sprite, type SpriteCat } from "../ui/sprites.ts";
 import { armyTexts, lineTexts, type RateGroup } from "./ecoRates.ts";
 import { groundHeight, type MapData } from "./terrain.ts";
@@ -39,7 +39,7 @@ interface Placed {
   texts: string[];
   widths: number[];
   /** ligne de l'armée : type d'organisme, textes (eau, nombre) et leurs largeurs */
-  army: { kind: number; color: string; texts: [string, string]; widths: [number, number] } | null;
+  army: { item: number; kind: number; color: string; texts: [string, string]; widths: [number, number] } | null;
 }
 
 export class EcoLabels {
@@ -85,7 +85,7 @@ export class EcoLabels {
       if (g.army) {
         const t = armyTexts(g.army);
         const aw: [number, number] = [ctx.measureText(t[0]).width, ctx.measureText(t[1]).width];
-        army = { kind: g.army.kind, color: hex(data.items[EAU]?.color), texts: t, widths: aw };
+        army = { item: g.army.item, kind: g.army.kind, color: hex(data.items[g.army.item]?.color), texts: t, widths: aw };
         w = Math.max(w, ICON + GAP + aw[0] + GAP + 2 + ICON + 1 + aw[1]);
       }
       const rows = g.lines.length + (army ? 1 : 0);
@@ -157,7 +157,7 @@ export class EcoLabels {
       if (a) {
         const cy = y0 + PAD + p.items.length * ROW + ROW / 2 - 1;
         let x = x0 + PAD;
-        this.drawItem(ctx, EAU, a.color, x, cy, data);
+        this.drawItem(ctx, a.item, a.color, x, cy, data);
         x += ICON + GAP;
         ctx.fillStyle = CONS;
         ctx.fillText(a.texts[0], x, cy);

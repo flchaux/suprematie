@@ -1,17 +1,19 @@
-// Chiffres de la vue économique de la Souche (calque « Économie ») : logique pure, testée sous Node
-// (`test/ecoRates.test.ts`). La simulation donne les débits de chaque bâtiment et l'eau bue par chaque organisme de
-// l'armée (`soucheRates`, sim/src/zone_eco.rs) ; ils sont regroupés par carrés de la carte, d'autant plus grands que
-// la caméra est loin, pour que les étiquettes ne se chevauchent pas : une étiquette par carré au plus, bâtiments et
-// unités ensemble. Dans un groupe, les productions s'additionnent entre elles et les consommations entre elles, sans
-// solde ; l'eau de l'armée a sa propre ligne. Dessin : ecoLabels.ts ; requête et choix du carré :
+// Chiffres de la vue économique de la Souche et des Anciens (calque « Économie ») : logique pure, testée sous Node
+// (`test/ecoRates.test.ts`). La simulation donne les débits de chaque lieu (bâtiment, Cité, collecteur) et ce que
+// coûte chaque unité de l'armée : l'eau bue par un organisme de la Souche, l'entretien d'une unité des Anciens en
+// énergie (`ecoRates`, sim/src/zone_eco.rs et sim/src/legataires/flux.rs) ; ils sont regroupés par carrés de la carte,
+// d'autant plus grands que la caméra est loin, pour que les étiquettes ne se chevauchent pas : une étiquette par carré
+// au plus, lieux et unités ensemble. Dans un groupe, les productions s'additionnent entre elles et les consommations
+// entre elles, sans solde ; l'armée a sa propre ligne. Dessin : ecoLabels.ts ; requête et choix du carré :
 // game/clientEcoRates.ts.
 
-/** Débits d'un lieu (bâtiment, œuf, Reine) ou d'un organisme : place en cases, joueur, unité, puis objets. */
+/** Débits d'un lieu (bâtiment, œuf, Reine, Cité, collecteur) ou d'une unité : place en cases, joueur, unité, puis
+ * objets. */
 export interface RateEntry {
   x: number;
   z: number;
   owner: number;
-  /** -1 pour un lieu ; sinon le type de l'organisme qui boit */
+  /** -1 pour un lieu ; sinon le type de l'unité qui boit (Souche) ou paie son entretien (Anciens) */
   unit: number;
   /** [objet, production, consommation] à la suite ; débits en centièmes par minute */
   items: number[];
@@ -24,8 +26,11 @@ export interface RateLine {
   cons: number;
 }
 
-/** Eau bue par les organismes d'un groupe (centièmes par minute), leur nombre et le type le plus nombreux. */
+/** Ce que coûtent les unités d'un groupe (centièmes par minute) : eau bue (Souche) ou énergie d'entretien (Anciens),
+ * leur nombre et le type le plus nombreux. */
 export interface ArmyLine {
+  /** objet payé : l'eau, ou l'énergie */
+  item: number;
   cons: number;
   n: number;
   kind: number;
@@ -83,6 +88,8 @@ interface Acc {
   prod: Map<number, number>;
   cons: Map<number, number>;
   drink: number;
+  /** objet de la ligne de l'armée (-1 : pas encore d'unité) */
+  armyItem: number;
   units: number;
   kinds: Map<number, number>;
 }
@@ -90,8 +97,9 @@ interface Acc {
 /**
  * Regroupe les débits par carré de `cell` cases (et par joueur) : une étiquette par carré au plus, lieux et
  * organismes ensemble, placée au centre de ses membres. Production et consommation de chaque objet sont additionnées
- * à part ; l'eau bue par les organismes est additionnée dans la ligne de l'armée, avec leur nombre et le type le plus
- * nombreux (le plus petit numéro à égalité). Les groupes sans débit sont écartés.
+ * à part ; ce que coûtent les unités (eau bue, énergie d'entretien) est additionné dans la ligne de l'armée, avec leur
+ * nombre et le type le plus nombreux (le plus petit numéro à égalité). Un groupe est d'un seul joueur, donc d'une seule
+ * race : une seule sorte de coût. Les groupes sans débit sont écartés.
  */
 export function groupRates(entries: readonly RateEntry[], cell: number): RateGroup[] {
   const acc = new Map<number, Acc>();
@@ -99,14 +107,17 @@ export function groupRates(entries: readonly RateEntry[], cell: number): RateGro
     const key = (e.owner * 4096 + Math.floor(e.x / cell)) * 4096 + Math.floor(e.z / cell);
     let g = acc.get(key);
     if (!g) {
-      g = { x: 0, z: 0, owner: e.owner, m: 0, n: 0, prod: new Map(), cons: new Map(), drink: 0, units: 0, kinds: new Map() };
+      g = { x: 0, z: 0, owner: e.owner, m: 0, n: 0, prod: new Map(), cons: new Map(), drink: 0, armyItem: -1, units: 0, kinds: new Map() };
       acc.set(key, g);
     }
     g.x += e.x;
     g.z += e.z;
     g.m++;
     if (e.unit >= 0) {
-      for (let k = 0; k + 2 < e.items.length; k += 3) g.drink += e.items[k + 2];
+      for (let k = 0; k + 2 < e.items.length; k += 3) {
+        g.drink += e.items[k + 2];
+        g.armyItem = e.items[k];
+      }
       g.units++;
       g.kinds.set(e.unit, (g.kinds.get(e.unit) ?? 0) + 1);
       continue;
@@ -124,7 +135,7 @@ export function groupRates(entries: readonly RateEntry[], cell: number): RateGro
     let kind = -1;
     let most = 0;
     for (const [k, c] of g.kinds) if (c > most || (c === most && k < kind)) [kind, most] = [k, c];
-    const army = g.drink > 0 ? { cons: g.drink, n: g.units, kind } : null;
+    const army = g.drink > 0 ? { item: g.armyItem, cons: g.drink, n: g.units, kind } : null;
     if (!items.length && !army) continue;
     const lines = items.map((item) => ({ item, prod: g.prod.get(item) ?? 0, cons: g.cons.get(item) ?? 0 }));
     out.push({ x: g.x / g.m, z: g.z / g.m, owner: g.owner, n: g.n, lines, army });
@@ -149,7 +160,7 @@ export function lineTexts(l: RateLine): [string, string] {
   return [l.prod > 0 ? "+" + fmtRate(l.prod) : "", l.cons > 0 ? "\u2212" + fmtRate(l.cons) : ""];
 }
 
-/** Textes de la ligne de l'armée : eau bue (« −12 ») et nombre d'organismes (« ×15 »). */
+/** Textes de la ligne de l'armée : ce qu'elle coûte (« −12 ») et nombre d'unités (« ×15 »). */
 export function armyTexts(a: ArmyLine): [string, string] {
   return ["\u2212" + fmtRate(a.cons), "\u00d7" + a.n];
 }
