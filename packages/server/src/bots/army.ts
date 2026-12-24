@@ -725,8 +725,9 @@ export class Army {
     const back = Math.min(d * 0.5, 40 * TILE);
     p.sx = p.ox - (dx / d) * back;
     p.sy = p.oy - (dy / d) * back;
-    // regroupement sur la terre ferme reliée à l'objectif (la ligne droite peut traverser un lac)
-    if (p.family !== "amphib" && p.family !== "air") {
+    // regroupement sur la terre ferme reliée à l'objectif (la ligne droite peut traverser un lac) ; seuls les pelotons
+    // terrestres et amphibies passent ici (les pelotons aériens ont leur propre conduite, fighterThink et strikeThink)
+    if (p.family !== "amphib") {
       const pt = landNear(ai, p.sx, p.sy, p.ox, p.oy);
       p.sx = pt[0];
       p.sy = pt[1];

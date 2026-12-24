@@ -40,7 +40,8 @@ describe("matières de récupération des Transhumants", () => {
     for (const l of Object.values(nomade)) expect(LAYER_METAL[l] >= 0 && LAYER_METAL[l] <= 1 && LAYER_ROUGH[l] > 0.3 && LAYER_ROUGH[l] <= 1, String(l)).toBe(true);
   });
 
-  it("tous les modèles de la race les portent, et aucun autre", async () => {
+  // tous les modèles du jeu construits : 35 à 50 s quand les fichiers de tests tournent en parallèle (60 s par défaut)
+  it("tous les modèles de la race les portent, et aucun autre", { timeout: 120000 }, async () => {
     const data = await loadData();
     for (const b of data.buildings) if (b.race === RACE_TRANSH) expect(BUILDING_MODELS[b.key], b.key).toBe(TRANSH_BUILDING_MODELS[b.key]);
     for (const u of data.units) if (u.race === RACE_TRANSH) expect(UNIT_MODELS[u.key], u.key).toBe(TRANSH_UNIT_MODELS[u.key]);

@@ -17,8 +17,9 @@ import { fogMapSize } from "./fog.ts";
 import { applyWear } from "./marksShader.ts";
 import { BIOME_COUNT, BIOME_DEFS, GROUND_KEYS, LAYER } from "./biomes.ts";
 
-type N = ReturnType<typeof float>;
-type V2 = ReturnType<typeof vec2>;
+type N = THREE.Node<"float">;
+type V2 = THREE.Node<"vec2">;
+type V3 = THREE.Node<"vec3">;
 /** Nœud calculé quelconque : les types de TSL ne suivent pas les nœuds choisis par `select` ou lus dans un tableau. */
 type Nd = any;
 
@@ -158,7 +159,7 @@ function sampleOwn(layer: Nd, uv: Nd) {
   return atlasNode.sample(at).grad(turn(dFdx(uv)).mul(innerUV), turn(dFdy(uv)).mul(innerUV)).rgb;
 }
 
-const lum = (c: ReturnType<typeof vec3>) => dot(c, vec3(0.3, 0.55, 0.15));
+const lum = (c: V3) => dot(c, vec3(0.3, 0.55, 0.15));
 
 /** Les deux plus grandes valeurs de `ws` (et leurs étiquettes `ids`) et la troisième. */
 function top2(ws: Nd[], ids: Nd[]) {
@@ -287,8 +288,9 @@ export function groundColor(): ReturnType<typeof vec3> {
   const ca: Nd = sampleOwn(lo, uv);
   const cb: Nd = sampleOwn(hi, uv);
   const lumArr = uniformArray(LUM, "float");
-  const da = clamp(lum(ca).sub(lumArr.element(lo.toInt())), -0.1, 0.1);
-  const db = clamp(lum(cb).sub(lumArr.element(hi.toInt())), -0.1, 0.1);
+  const lumOf = (layer: Nd): N => lumArr.element(layer.toInt()) as unknown as N; // élément typé « string » par three
+  const da = clamp(lum(ca).sub(lumOf(lo)), -0.1, 0.1);
+  const db = clamp(lum(cb).sub(lumOf(hi)), -0.1, 0.1);
   // mélange selon le relief des textures : 0 en fh = 0, 1 en fh = 1 (continu quand la couche change)
   const bwt = smoothstep(0, 1, clamp(fh.sub(0.5).mul(2.2).add(db.sub(da).mul(3)).add(0.5), 0, 1));
   let col: Nd = mix(ca, cb, bwt);
@@ -334,7 +336,7 @@ export function groundColor(): ReturnType<typeof vec3> {
   // teinté par le minerai, en deux nuances mêlées (minerai vif, roche stérile plus terne). Les deux
   // passages sont larges (environ une case) et suivent le relief des textures : pas de bord net.
   const dep = depositSample();
-  const fade = (base: ReturnType<typeof vec3>, layer: ReturnType<typeof vec3>, relief: N, w: N) => mix(base, layer, smoothstep(0, 1, clamp(w.add(relief.mul(1.6)), 0, 1)));
+  const fade = (base: V3, layer: V3, relief: N, w: N) => mix(base, layer, smoothstep(0, 1, clamp(w.add(relief.mul(1.6)), 0, 1)));
   col = fade(col, dirt, clamp(lum(dirt).sub(LUM[DIRT]), -0.1, 0.1), smoothstep(0.0, 0.55, dep.a).mul(0.9));
   const bed = mix(gravel.div(LUM[GRAVEL]), ry.div(LUM[ROCK]), n2.mul(0.5).add(0.5));
   const vein = smoothstep(-0.3, 0.4, mx_noise_float(p2.mul(0.6).add(vec2(71.3, -23.9))));

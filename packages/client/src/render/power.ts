@@ -3,11 +3,11 @@
 // même), un liseré marque le bord des zones, les zones mortes (générateur à sec, relais isolé) sont
 // hachurées de rouge, et la zone du bâtiment en cours de pose est plus vive. Liaisons entre poteaux en traits.
 import * as THREE from "three/webgpu";
-import { texture, positionWorld, vec2, vec3, mix, uniform, float, step, fract } from "three/tsl";
+import { texture, positionWorld, vec2, vec3, mix, uniform, step, fract } from "three/tsl";
 import type { PowerZones } from "@supreme/shared";
 import { isEdge, type LayerClass } from "../game/layers.ts";
 
-type N = ReturnType<typeof float>;
+type V3 = THREE.Node<"vec3">;
 
 const placeholder = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType);
 placeholder.needsUpdate = true;
@@ -27,7 +27,7 @@ export const NET_COLORS = [0x3ef0ff, 0x6dff8c, 0xffc043, 0xc58bff, 0xff7ac8, 0x9
 export const DEAD_COLOR = 0xff4a3d;
 
 /** Teinte des cases selon la texture des zones (ajoutée à la couleur du terrain). */
-export function applyPower(color: N): N {
+export function applyPower(color: V3): V3 {
   const s = coverNode.sample(vec2(positionWorld.x, positionWorld.z).div(mapSize));
   const a = s.a;
   const dead = step(0.15, a).mul(step(a, 0.35));
@@ -37,7 +37,7 @@ export function applyPower(color: N): N {
   // hachures en diagonale pour les zones mortes
   const hatch = step(0.5, fract(positionWorld.x.add(positionWorld.z).mul(1.25)));
   const k = fill.mul(0.26).add(edge.mul(0.62)).add(dead.mul(hatch).mul(0.42)).add(preview.mul(0.38)).mul(powerShow);
-  return mix(color, s.rgb.mul(1.25), k) as unknown as N;
+  return mix(color, s.rgb.mul(1.25), k) as unknown as V3;
 }
 
 export interface NetInfo {

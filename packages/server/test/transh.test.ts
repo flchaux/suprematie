@@ -3,14 +3,14 @@
 // sauvegarde.
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { Sim, pack, parseBotDump, ORDER_DELAY, BUILD_FULL, O, hasTech, setTech } from "@supreme/shared";
+import { Sim, pack, parseBotDump, ORDER_DELAY, BUILD_FULL, O, hasTech, setTech, factoryQueue } from "@supreme/shared";
 import type { GameData, BotView, BotUnit, BotBuilding } from "@supreme/shared";
 import { createBot, type Bot, type MapInfo } from "../src/bots/index.ts";
 import { SkirmishAI } from "../src/bots/ai.ts";
 import { TranshAI } from "../src/bots/transh/ai.ts";
 import { repairThink } from "../src/bots/transh/repair.ts";
 import { nextTech } from "../src/bots/transh/research.ts";
-import { choose, powerShort } from "../src/bots/transh/workshop.ts";
+import { choose, powerShort, unjam } from "../src/bots/transh/workshop.ts";
 import { GEYSER, POWER, geyserFor, type Camp, type Slot } from "../src/bots/transh/camp.ts";
 
 const wasm = readFileSync(new URL("../../client/public/sim.wasm", import.meta.url));
@@ -153,6 +153,11 @@ describe("bot des Transhumants", () => {
       ai.coreStash = [];
       for (const [key, n] of Object.entries(stock)) ai.coreStash[ai.ids.item[key]] = n;
     };
+    // ses fabricants : une fonderie d'acier et un assembleur de circuits parmi les autres (le cavalier n'est
+    // fabricable que si quelque chose fait son acier et ses circuits, ou si la soute en a assez)
+    const slot = (key: string, recipe: string, ref: number): Slot => ({ kind: ai.ids.b[key], bx: 0, by: 0, w: 2, h: 2, recipe, spot: -1, group: 0, unit: 0, ref, sent: 0, idle: 0, tries: 0, site: 0 });
+    const makers = [slot("t_furnace", "iron_plate", 100), slot("t_furnace", "steel", 101), slot("t_assembler", "gear", 102), slot("t_assembler", "circuit", 103)];
+    ai.camp = { slots: makers } as unknown as Camp;
     // deux pisteurs en reconnaissance : le cavalier (acier 14, engrenages 10, circuits 8) est la première unité de
     // combat de Rush, et l'armée est trop petite (première attaque à 7)
     troops("tracker", 2);
@@ -170,12 +175,60 @@ describe("bot des Transhumants", () => {
     hold({ iron_plate: 100, copper_plate: 30, gear: 22, steel: 14, circuit: 8 });
     expect(choose(ai, false, true)).toBe("ch_furnace");
     expect(choose(ai, false, false)).toBe("rider");
+    // sans fonderie d'acier, 10 aciers en soute pour un cavalier qui en coûte 14 : il n'est pas mis en file (il
+    // bloquerait l'atelier sans fin ; graine 7102, J2 Adaptive, décembre 2026), le pisteur le remplace
+    ai.camp = { slots: makers.filter((m) => m.recipe !== "steel") } as unknown as Camp;
+    hold({ iron_plate: 100, copper_plate: 30, gear: 12, steel: 10, circuit: 8 });
+    expect(choose(ai, true, false)).toBe("tracker");
+    hold({ iron_plate: 100, copper_plate: 30, gear: 22, steel: 14, circuit: 8 });
+    expect(choose(ai, false, false)).toBe("rider");
+    ai.camp = { slots: makers } as unknown as Camp;
     // armée assez grande (six unités) : la fonderie passe à l'Arche quand le cavalier n'est pas payable
     troops("rider", 4);
     hold({ iron_plate: 100, copper_plate: 30, gear: 12, steel: 10, circuit: 8 });
     expect(choose(ai, false, true)).toBe("ch_furnace");
     // l'atelier ne fabrique jamais de chenillard
     expect(choose(ai, true, false)).not.toMatch(/^ch_/);
+  });
+
+  it("atelier arrêté sur une unité dont un composant ne viendra pas : elle quitte la file au bout d'une minute", async () => {
+    const sim = await Sim.load(wasm);
+    sim.init([7102, 512, 1, 2, 0, 1, 100, 100, 1, 1, 100, 100, 0, 1, 2, 0]);
+    const data: GameData = JSON.parse(sim.dataJson());
+    const ai = new TranshAI({ slot: 0, aix: 100, sim, data, map: mapOf(sim), race: 2 });
+    ai.observe(parseBotDump(sim.botDump()));
+    const [rider, tracker, steel] = [ai.ids.u.rider, ai.ids.u.tracker, ai.ids.item.steel];
+    // un cavalier en tête de file, 8 aciers manquent, aucun à portée (la partie de la graine 7102, J2 Adaptive : il
+    // attendait depuis la 5e minute, la file pleine ne recevait plus rien)
+    let info = { queue: [[rider, 1], [tracker, 1]], missing: [[steel, 8, 0]] };
+    (ai.ctx as { sim: unknown }).sim = { infoBuilding: () => info };
+    const shop: BotBuilding = { ref: 77, kind: ai.ids.b.t_workshop, owner: 0, dir: 0, x: 0, y: 0, hp: 100, build: BUILD_FULL, working: false, stalled: false, unpowered: false, ammo: 0, charged: false, queue: 2, recipe: 0, level: 0, upgrading: false };
+    const slot = (recipe: string, ref: number): Slot => ({ kind: ai.ids.b.t_furnace, bx: 0, by: 0, w: 2, h: 2, recipe, spot: -1, group: 0, unit: 0, ref, sent: 0, idle: 0, tries: 0, site: 0 });
+    ai.camp = { slots: [slot("iron_plate", 100)] } as unknown as Camp;
+    ai.coreStash = [];
+    const out: number[][] = [];
+    ai.tick = 6000;
+    expect(unjam(ai, shop, out)).toBe(false);
+    ai.tick = 6000 + 1199;
+    expect(unjam(ai, shop, out)).toBe(false);
+    expect(out).toEqual([]);
+    ai.tick = 6000 + 1200;
+    expect(unjam(ai, shop, out)).toBe(true);
+    expect(out).toEqual([factoryQueue(77, rider, -1)]);
+    // une fonderie d'acier au campement, ou de l'acier à portée : l'atelier attend, la file reste
+    out.length = 0;
+    ai.camp = { slots: [slot("iron_plate", 100), slot("steel", 101)] } as unknown as Camp;
+    for (const t of [9000, 9000 + 2400]) {
+      ai.tick = t;
+      expect(unjam(ai, shop, out)).toBe(false);
+    }
+    ai.camp = { slots: [slot("iron_plate", 100)] } as unknown as Camp;
+    info = { queue: [[rider, 1]], missing: [[steel, 8, 20]] };
+    for (const t of [12000, 12000 + 2400]) {
+      ai.tick = t;
+      expect(unjam(ai, shop, out)).toBe(false);
+    }
+    expect(out).toEqual([]);
   });
 
   it("répare l'épave la plus précieuse ramenée par le mécano", async () => {

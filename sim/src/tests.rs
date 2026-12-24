@@ -77,7 +77,7 @@ fn production_chain_reaches_tier3_packs() {
     spot(&mut w, IRON_ORE, 115, y + 1);
     put(&mut w, B_EXTRACTOR, 115, y + 1, 3);
     // fonderies au-dessus, avec bras d'entrée et de sortie
-    let mut furnace = |w: &mut World, x: i32, recipe: &str| {
+    let furnace = |w: &mut World, x: i32, recipe: &str| {
         let b = put(w, B_FURNACE, x, y - 3, 0);
         put(w, B_INSERTER, x, y - 1, 3);
         put(w, B_INSERTER, x + 1, y - 1, 1);
@@ -91,7 +91,7 @@ fn production_chain_reaches_tier3_packs() {
     furnace(&mut w, 135, "steel");
     furnace(&mut w, 138, "copper_plate");
     furnace(&mut w, 141, "iron_plate");
-    let mut asm = |w: &mut World, x: i32, recipe: &str| {
+    let asm = |w: &mut World, x: i32, recipe: &str| {
         let b = put(w, B_ASSEMBLER1, x, y - 3, 0);
         put(w, B_INSERTER, x, y - 1, 3);
         put(w, B_INSERTER, x + 1, y - 1, 1);
