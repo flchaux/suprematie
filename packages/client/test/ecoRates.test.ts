@@ -1,5 +1,5 @@
-// Chiffres de la vue économique de la Souche (render/ecoRates.ts) : lecture de l'export de la simulation, regroupement
-// selon le zoom (production et consommation additionnées à part), format des nombres.
+// Chiffres de la vue économique de la Souche et des Anciens (render/ecoRates.ts) : lecture de l'export de la simulation,
+// regroupement selon le zoom (production et consommation additionnées à part), format des nombres.
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { Sim, TILE, adminSpawn, pack } from "@supreme/shared";
@@ -9,6 +9,8 @@ const wasm = readFileSync(new URL("../public/sim.wasm", import.meta.url));
 const SEVE = 27;
 const SELS = 28;
 const EAU = 31;
+const MASSE = 33;
+const ENERGIE = 34;
 
 const GNAWER = 57;
 const SPITTER = 58;
@@ -29,10 +31,10 @@ describe("lecture de l'export", () => {
     const sim = await Sim.load(wasm);
     sim.init([7, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100, 0, 1, 1, 0]);
     for (let t = 0; t < 5; t++) sim.step([]);
-    const e = parseRates(sim.soucheRates(0));
+    const e = parseRates(sim.ecoRates(0));
     const groups = groupRates(e, 64);
     expect(groups.some((g) => g.lines.some((l) => l.item === SEVE && l.prod >= 6000))).toBe(true);
-    expect(sim.soucheRates(1).length).toBe(0);
+    expect(sim.ecoRates(1).length).toBe(0);
   });
 });
 
@@ -69,37 +71,58 @@ describe("regroupement", () => {
     const base = g.find((x) => x.n === 1)!;
     // l'eau des bâtiments et celle de l'armée ne se mélangent pas
     expect(base.lines).toEqual([{ item: EAU, prod: 0, cons: 500 }]);
-    expect(base.army).toEqual({ cons: 1630, n: 3, kind: GNAWER });
+    expect(base.army).toEqual({ item: EAU, cons: 1630, n: 3, kind: GNAWER });
     // centre de tous ses membres
     expect(base.x).toBe(2.25);
     // une armée seule, sans bâtiment : son étiquette quand même
     const field = g.find((x) => x.n === 0)!;
     expect(field.lines).toEqual([]);
-    expect(field.army).toEqual({ cons: 830, n: 1, kind: SPITTER });
+    expect(field.army).toEqual({ item: EAU, cons: 830, n: 1, kind: SPITTER });
     // à égalité, le plus petit numéro ; pas d'armée : null
     expect(groupRates([beast(1, 1, SPITTER, 1), beast(1, 1, GNAWER, 1)], 8)[0].army!.kind).toBe(GNAWER);
     expect(groupRates([entry(1, 1, [SEVE, 100, 0])], 8)[0].army).toBeNull();
-    expect(armyTexts({ cons: 1630, n: 3, kind: GNAWER })).toEqual(["\u221216", "\u00d73"]);
+    expect(armyTexts({ item: EAU, cons: 1630, n: 3, kind: GNAWER })).toEqual(["\u221216", "\u00d73"]);
   });
 
   it("partie de la Souche : un rongeur posé boit, à sa place", async () => {
     const sim = await Sim.load(wasm);
     sim.init([7, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100, 0, 1, 1, 0]);
     for (let t = 0; t < 5; t++) sim.step([]);
-    const before = parseRates(sim.soucheRates(0)).filter((r) => r.unit >= 0).length;
+    const before = parseRates(sim.ecoRates(0)).filter((r) => r.unit >= 0).length;
     expect(before).toBe(0);
-    const heart = parseRates(sim.soucheRates(0)).find((r) => r.items.some((v, k) => k % 3 === 0 && v === SEVE))!;
+    const heart = parseRates(sim.ecoRates(0)).find((r) => r.items.some((v, k) => k % 3 === 0 && v === SEVE))!;
     const out: number[] = [];
     pack(0, adminSpawn(GNAWER, 0, (heart.x + 12) * TILE, (heart.z + 12) * TILE, 1), out);
     sim.step(out);
-    const army = parseRates(sim.soucheRates(0)).filter((r) => r.unit >= 0);
+    const army = parseRates(sim.ecoRates(0)).filter((r) => r.unit >= 0);
     expect(army.length).toBe(1);
     expect(army[0].unit).toBe(GNAWER);
     expect(army[0].items[0]).toBe(EAU);
     expect(army[0].items[2]).toBeGreaterThan(0);
     expect(Math.hypot(army[0].x - heart.x - 12, army[0].z - heart.z - 12)).toBeLessThan(3);
-    const g = groupRates(parseRates(sim.soucheRates(0)), 1).find((x) => x.army);
+    const g = groupRates(parseRates(sim.ecoRates(0)), 1).find((x) => x.army);
     expect(g?.army?.kind).toBe(GNAWER);
+  });
+
+  it("partie des Anciens : la Cité produit son énergie, chaque collecteur coûte son entretien en énergie", async () => {
+    const sim = await Sim.load(wasm);
+    sim.init([7, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100, 0, 1, 3, 0]);
+    for (let t = 0; t < 40; t++) sim.step([]);
+    const e = parseRates(sim.ecoRates(0));
+    expect(e.every((r) => r.owner === 0)).toBe(true);
+    // le cœur de la Cité : un lieu qui produit de l'énergie
+    expect(e.some((r) => r.unit === -1 && r.items.some((v, k) => k % 3 === 0 && v === ENERGIE && r.items[k + 1] > 0))).toBe(true);
+    // les collecteurs de départ : leur entretien, en énergie, sur la ligne de l'armée
+    const fleet = e.filter((r) => r.unit >= 0);
+    expect(fleet.length).toBeGreaterThanOrEqual(3);
+    expect(fleet.every((r) => r.items[0] === ENERGIE && r.items[2] > 0)).toBe(true);
+    const g = groupRates(e, 512).find((x) => x.army)!;
+    expect(g.army!.item).toBe(ENERGIE);
+    expect(g.army!.n).toBe(fleet.length);
+    // la masse ne vient que des collecteurs, chacun à sa place : aucun lieu ne produit à la fois masse et énergie
+    const mass = e.filter((r) => r.unit === -1 && r.items.some((v, k) => k % 3 === 0 && v === MASSE && r.items[k + 1] > 0));
+    expect(mass.every((r) => !r.items.some((v, k) => k % 3 === 0 && v === ENERGIE && r.items[k + 1] > 0))).toBe(true);
+    expect(sim.ecoRates(1).length).toBe(0);
   });
 
   it("le carré couvre une étiquette à l'écran, et ne bascule pas à chaque cran de molette", () => {

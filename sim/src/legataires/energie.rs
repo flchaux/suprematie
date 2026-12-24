@@ -139,18 +139,21 @@ pub fn bubble_upkeep(w: &World, s: usize) -> i32 {
 pub fn upkeep_pm(w: &World, p: u8) -> i64 {
     let mut pm = UPKEEP_DALLE_PM * stage(w, p) as i64;
     for s in 0..w.units.alive.len() {
-        if !w.units.alive[s] || w.units.owner[s] != p {
-            continue;
+        if w.units.alive[s] && w.units.owner[s] == p {
+            pm += unit_upkeep_pm(w.units.kind[s]);
         }
-        let kind = w.units.kind[s];
-        let d = udef(kind);
-        if d.race != RACE_LEGAT || is_cite(kind) || kind == U_L_DALLE {
-            continue;
-        }
-        let price: i64 = d.cost.iter().map(|&(_, n)| n as i64).sum();
-        pm += UPKEEP_UNIT_PM * price;
     }
     pm
+}
+
+/// Entretien d'une unité de type `kind` (millièmes d'E par seconde) : son prix pour une unité des Anciens, rien pour
+/// la Cité, une dalle ou une unité d'une autre race.
+pub fn unit_upkeep_pm(kind: u16) -> i64 {
+    let d = udef(kind);
+    if d.race != RACE_LEGAT || is_cite(kind) || kind == U_L_DALLE {
+        return 0;
+    }
+    UPKEEP_UNIT_PM * d.cost.iter().map(|&(_, n)| n as i64).sum::<i64>()
 }
 
 /// Entretien à payer cette seconde (E entières, le reste des millièmes réparti d'une seconde à l'autre sans état).

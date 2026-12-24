@@ -131,7 +131,7 @@ fn industrial_units_gain_power_with_their_tier() {
         assert_eq!(d.hp, before * pct / 100, "{key} : points de vie au palier {}", TECHS[d.tech as usize].tier);
     }
     // inchangés : sans arme, commandant, faune, autres races
-    for (key, hp) in [("sonde", 150), ("mobile_shield", 400), ("eng3", 700), ("commander", 12000), ("tripod", 6600), ("beast_l", 1500), ("behemoth", 36400)] {
+    for (key, hp) in [("sonde", 150), ("mobile_shield", 400), ("eng3", 700), ("commander", 13000), ("tripod", 6600), ("beast_l", 1500), ("behemoth", 36400)] {
         let d = udef(kind(key));
         assert_eq!(tier_power_pct(d), 100, "{key}");
         assert_eq!(d.hp, hp, "{key}");

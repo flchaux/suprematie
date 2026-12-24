@@ -602,6 +602,31 @@ pub fn needs_deploy(kind: u16) -> bool {
     matches!(kind, U_HEAVY_ARTY | U_DEPLOY_TURRET | U_ROLL_DROID | U_T_ROLL_DROID | U_TOWED_GUN) || crate::ameliorations::is_turret(kind)
 }
 
+/// Mise en batterie (ticks) : une unité qui ne tire que déployée (`deployed`) se déploie seule après ce nombre de
+/// ticks à l'arrêt, quand elle a une cible ou un ordre d'attaque ; elle se replie dès qu'elle repart (units::steer_paced),
+/// et sa mise en batterie recommence au prochain arrêt (units::special). Artillerie : elle ne tire jamais en se
+/// déplaçant. Artillerie mobile et lance-roquettes à saturation 1,5 s ; grand cracheur 1 s (il se plante sur ses
+/// pattes) ; pilonneur 2 s ; artillerie lourde mobile et canon tracté 3 s (1,5 s avec la mise en batterie rapide du
+/// canon tracté) ; la tourelle mobile déployable, qui n'est pas de l'artillerie, se déploie de même en 3 s. 0 : unité
+/// qui tire en marchant.
+#[inline]
+pub fn battery_ticks(kind: u16) -> u16 {
+    match kind {
+        U_ARTILLERY | U_ROCKET_BATTERY => 30,
+        U_GREAT_SPITTER => 20,
+        U_POUNDER => 40,
+        U_HEAVY_ARTY | U_TOWED_GUN | U_DEPLOY_TURRET => 60,
+        _ => 0,
+    }
+}
+
+/// Mise en batterie de l'unité `s` (ticks) : `battery_ticks`, moitié moins avec une amélioration de déploiement rapide.
+#[inline]
+pub fn battery_delay(w: &World, s: usize) -> u16 {
+    let full = battery_ticks(w.units.kind[s]);
+    if crate::ameliorations::quick(w.units.cold[s].mods) { full / 2 } else { full }
+}
+
 /// Blindage : Gardien touché de face (dans un cône de ±60° autour de sa direction) : -45 % ;
 /// tourelle mobile déployée : -30 %.
 fn armor(w: &World, s: usize, dmg: i32) -> i32 {
@@ -763,7 +788,7 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
                 w.units.cold[s].turret = a;
             }
         }
-        if needs_deploy(kind) && !w.units.cold[s].deployed {
+        if (needs_deploy(kind) || battery_ticks(kind) > 0) && !w.units.cold[s].deployed {
             continue;
         }
         // ver-gouffre sous terre : il remonte pour mordre (sauf sur un simple ordre de déplacement, qu'il suit sans

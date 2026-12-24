@@ -482,7 +482,7 @@ macro_rules! w {
 /// (avant : petit mordeur 120 PV, 12 dégâts toutes les 15 ticks ; mordeur 450, 40 ; grand mordeur 1 600, 140 ;
 /// réplicateur 300, 26 ; tripode 7 000, rayon toutes les 70 ticks).
 pub const WEAPONS: [WeaponDef; 190] = [
-    w!(90, 22, 20, Bullet, 40, 0, M_SURF),                              // 0 canon du commandant
+    w!(100, 22, 20, Bullet, 40, 0, M_SURF),                             // 0 canon du commandant
     w!(220, 26, 20, Plasma, 40, 256, M_SURF),                           // 1 canon renforcé
     w!(14, 14, 20, Blaster, 35, 0, M_SURF),                             // 2 robot de ligne
     w!(7, 11, 10, Blaster, 35, 0, M_SURF),                              // 3 moto
@@ -2031,7 +2031,7 @@ pub const JAM_RADIUS: i32 = 12;
 pub const CARRIER_WING: u16 = 6;
 
 pub static UNITS: [UnitDef; 148] = tiered([
-    UnitDef { key: "commander", name: "Robot de commandement", hp: 12000, speed: 34, radius: 180, weapons: &[0], vision: 26, factory: FactoryKind::None, build_power: 20, drones: 4, supply: 30, hold: 100, tier: 0, commander: true, ..UD },
+    UnitDef { key: "commander", name: "Robot de commandement", hp: 13000, speed: 34, radius: 180, weapons: &[0], vision: 26, factory: FactoryKind::None, build_power: 20, drones: 4, supply: 30, hold: 100, tier: 0, commander: true, ..UD },
     UnitDef { key: "eng1", name: "Drone ingénieur", layer: Layer::Hover, hp: 300, speed: 40, radius: 100, cost: &[(IRON_PLATE, 6), (GEAR, 2), (CIRCUIT, 2)], build: 6, tech: 2, build_power: 10, drones: 2, supply: 25, hold: 40, altitude: 160, ..UD },
     UnitDef { key: "eng3", name: "Drone ingénieur avancé", layer: Layer::Hover, hp: 700, speed: 45, radius: 110, cost: &[(STEEL, 5), (CIRCUIT, 4), (ENGINE, 2)], build: 10, tech: 10, build_power: 25, drones: 3, supply: 35, hold: 80, tier: 3, altitude: 170, ..UD },
     UnitDef { key: "eng5", name: "Drone ingénieur suprême", layer: Layer::Hover, hp: 1400, speed: 50, radius: 120, cost: &[(STEEL, 8), (PROCESSOR, 4), (ENGINE, 4)], build: 14, tech: T_LOGISTICS3, build_power: 50, drones: 4, supply: 45, hold: 160, tier: 5, altitude: 180, ..UD },

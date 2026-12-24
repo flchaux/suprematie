@@ -32,13 +32,13 @@ fn hit(w: &mut World, dmg: i32) {
 fn the_commander_regains_hit_points_alone() {
     let (mut w, s) = game();
     let max = w.max_hp(s);
-    assert_eq!(max, 12000);
+    assert_eq!(max, 13000);
     steps(&mut w, 300);
     w.units.hp[s] = 6000;
-    // une minute : 0,5 % de 12 000 par seconde, soit 60 PV par seconde
+    // une minute : 0,5 % de 13 000 par seconde, soit 65 PV par seconde
     steps(&mut w, 1200);
     let got = hp(&w) - 6000;
-    assert!((60 * 59..=60 * 60).contains(&got), "60 PV par seconde pendant une minute : {got}");
+    assert!((65 * 59..=65 * 60).contains(&got), "65 PV par seconde pendant une minute : {got}");
 }
 
 #[test]
@@ -47,7 +47,7 @@ fn no_regeneration_for_ten_seconds_after_a_hit() {
     steps(&mut w, 300);
     hit(&mut w, 3000);
     let after = hp(&w);
-    assert!(after < 12000, "le coup a porté");
+    assert!(after < 13000, "le coup a porté");
     // sous le feu : un coup toutes les 5 s pendant 30 s, pas un point regagné
     for _ in 0..6 {
         steps(&mut w, 100);
@@ -65,11 +65,11 @@ fn no_regeneration_for_ten_seconds_after_a_hit() {
 fn regeneration_never_exceeds_max_hp() {
     let (mut w, s) = game();
     steps(&mut w, 300);
-    w.units.hp[s] = 12000 - 10;
+    w.units.hp[s] = 13000 - 10;
     steps(&mut w, 100);
-    assert_eq!(hp(&w), 12000, "remis à neuf, pas au-delà");
+    assert_eq!(hp(&w), 13000, "remis à neuf, pas au-delà");
     steps(&mut w, 100);
-    assert_eq!(hp(&w), 12000);
+    assert_eq!(hp(&w), 13000);
 }
 
 #[test]

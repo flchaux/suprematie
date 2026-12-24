@@ -1,6 +1,6 @@
-// Vue économique de la Souche : débits de ses bâtiments et eau bue par son armée (requête `soucheRates` au Worker,
-// deux par seconde au plus), regroupés selon le zoom et dessinés en étiquettes sur la vue (render/ecoRates.ts,
-// render/ecoLabels.ts).
+// Vue économique de la Souche et des Anciens : débits de leurs lieux (bâtiments, Cité, collecteurs) et ce que boit ou
+// coûte leur armée (requête `ecoRates` au Worker, deux par seconde au plus), regroupés selon le zoom et dessinés en
+// étiquettes sur la vue (render/ecoRates.ts, render/ecoLabels.ts).
 import type { GameClient } from "./client.ts";
 import type { GameScene } from "../render/scene.ts";
 import { ui } from "./state.svelte.ts";
@@ -11,10 +11,13 @@ import { worldPerPixel } from "../render/siteBars.ts";
 /** Intervalle entre deux demandes de débits (ms) : court, pour que les étiquettes suivent l'armée qui marche. */
 const EVERY = 500;
 
-/** À chaque image, après le rendu : étiquettes des débits si la vue économique est ouverte chez un joueur de la Souche
- * (tous les joueurs de la Souche pour un spectateur), sinon toile effacée. */
+/** Races qui ont des chiffres dans la vue économique : la Souche et les Anciens. */
+const RATE_RACES = [1, 3];
+
+/** À chaque image, après le rendu : étiquettes des débits si la vue économique est ouverte chez un joueur de la Souche ou
+ * des Anciens (tous les joueurs de ces races pour un spectateur), sinon toile effacée. */
 export function ecoRates(gc: GameClient, sc: GameScene, now: number): void {
-  const on = ui.layer === "economy" && !!gc.frame && !!gc.map && !!gc.data && (ui.spectator || ui.race === 1);
+  const on = ui.layer === "economy" && !!gc.frame && !!gc.map && !!gc.data && (ui.spectator || RATE_RACES.includes(ui.race));
   if (gc.ecoLabels && gc.ecoLabels.canvas.parentElement !== sc.canvasParent) {
     gc.ecoLabels.dispose();
     gc.ecoLabels = null;
@@ -27,7 +30,7 @@ export function ecoRates(gc: GameClient, sc: GameScene, now: number): void {
   if (now - gc.ecoAt > EVERY && !gc.ecoPending) {
     gc.ecoAt = now;
     gc.ecoPending = true;
-    void gc.query<Int32Array>("soucheRates", [ui.spectator ? -1 : ui.me]).then(
+    void gc.query<Int32Array>("ecoRates", [ui.spectator ? -1 : ui.me]).then(
       (a) => {
         gc.ecoPending = false;
         if (!a || ui.layer !== "economy") return;

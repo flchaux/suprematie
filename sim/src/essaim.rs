@@ -629,6 +629,10 @@ pub fn parasite_hatch(w: &mut World, kind: u16, until: u32, by: u8, x: i32, y: i
     }
 }
 
+/// Guérison de la Reine, en % de celle des organismes (21 décembre 2026 : « la reine heal un peu trop vite sur le
+/// terreau ») : 1,5 % de ses PV par seconde sur le terreau au lieu de 2 %, 3 % enracinée au lieu de 4 %.
+pub const QUEEN_HEAL: i32 = 75;
+
 /// Rayon (cases) autour d'une nourrice, d'une matrone, où les organismes guérissent comme sur le terreau.
 pub const NURSE_R: i32 = 5;
 pub const MATRON_R: i32 = 9;
@@ -705,17 +709,22 @@ pub fn update_units(w: &mut World) {
         let quick = has(w, owner, T_S_QUICK_SAP);
         let (x, y) = (w.units.x[s] / TILE, w.units.y[s] / TILE);
         let home = nursed.get(s).copied().unwrap_or(false) || buried(w, s) || net_at(w, owner, x, y) != 0;
-        let mut pct = match (home, quick) {
-            (true, true) => 4,
-            (true, false) => 2,
-            (false, true) => 1,
+        // ‰ des PV maximum par seconde
+        let mut permil = match (home, quick) {
+            (true, true) => 40,
+            (true, false) => 20,
+            (false, true) => 10,
             (false, false) => 0,
         };
         if root {
-            pct *= 2;
+            permil *= 2;
         }
-        if pct > 0 {
-            w.units.hp[s] = (w.units.hp[s] + (max * pct / 100).max(1)).min(max);
+        // la Reine guérit un quart moins vite que les organismes (QUEEN_HEAL)
+        if kind == U_QUEEN {
+            permil = permil * QUEEN_HEAL / 100;
+        }
+        if permil > 0 {
+            w.units.hp[s] = (w.units.hp[s] + (max * permil / 1000).max(1)).min(max);
         }
     }
 }
