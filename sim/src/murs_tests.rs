@@ -207,7 +207,9 @@ fn walls_and_gates_upgrade_in_place() {
     for (b, chain) in [(wall, [B_WALL, B_ARMORED_WALL, B_REACTIVE_WALL]), (gate, [B_WALL_GATE, B_ARMORED_GATE, B_REACTIVE_GATE])] {
         for k in 1..3 {
             let (cost, tech, ticks) = upgrade_spec(&w.buildings[b]).expect("amélioration possible");
-            assert_eq!((cost, tech), (bdef(chain[k]).cost, bdef(chain[k]).tech));
+            // coût : différence des prix des deux modèles (KIND_UPGRADES)
+            let (i, _, _) = kind_upgrade(chain[k - 1]).expect("modèle suivant");
+            assert_eq!((cost, tech), (kind_upgrade_cost(i), bdef(chain[k]).tech));
             for &(it, n) in cost {
                 w.set_stock(0, it, n as i32);
             }

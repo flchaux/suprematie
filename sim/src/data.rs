@@ -322,9 +322,6 @@ pub const BROOD_LEVELS: [BroodLevel; 3] = [
     BroodLevel { litters: 6, cost: &[(SEVE, 500), (SELS, 200)], tech: 0, time: 60 },
 ];
 
-/// Améliorations des assembleurs sur place : (type actuel, type visé, durée en secondes). Le coût et la
-/// recherche sont ceux du bâtiment visé ; la recette, le stock et la production en cours sont gardés.
-pub const ASSEMBLER_UPGRADES: [(u16, u16, u16); 2] = [(B_ASSEMBLER1, B_ASSEMBLER1 + 1, 20), (B_ASSEMBLER1 + 1, B_ASSEMBLER1 + 2, 30)];
 
 /// Recherches qui ouvrent les niveaux 2 et 3 des usines d'unités (voir FACTORY_LEVELS).
 pub const T_ASSAULT: u8 = 12;
@@ -481,7 +478,7 @@ macro_rules! w {
 /// Faune (bêtes, réplicateur, tripode) : points de vie et dégâts par seconde baissés de 6 % environ le 23 décembre 2026
 /// (avant : petit mordeur 120 PV, 12 dégâts toutes les 15 ticks ; mordeur 450, 40 ; grand mordeur 1 600, 140 ;
 /// réplicateur 300, 26 ; tripode 7 000, rayon toutes les 70 ticks).
-pub const WEAPONS: [WeaponDef; 190] = [
+pub const WEAPONS: [WeaponDef; 191] = [
     w!(100, 22, 20, Bullet, 40, 0, M_SURF),                             // 0 canon du commandant
     w!(220, 26, 20, Plasma, 40, 256, M_SURF),                           // 1 canon renforcé
     w!(14, 14, 20, Blaster, 35, 0, M_SURF),                             // 2 robot de ligne
@@ -701,6 +698,7 @@ pub const WEAPONS: [WeaponDef; 190] = [
     w!(30, 42, 15, Bullet, 60, 256, M_AIR),                             // 187 Cité : antiaérien central (186) avec Canons à longue portée
     w!(110, 30, 20, Plasma, 40, 128, M_SURF | M_AIR),                   // 188 Cité : tourelle de défense d'une dalle (110 dégâts/s, sol et air)
     w!(110, 38, 20, Plasma, 40, 128, M_SURF | M_AIR),                   // 189 Cité : tourelle de défense (188) avec Canons à longue portée
+    w!(70, 42, 12, Bullet, 70, 320, M_AIR),                             // 190 tourelle antiaérienne niveau 2 (34 : 45 dégâts, portée 34)
 ];
 /// Armes du colosse : laser de la lance, sulfateuse à lancée.
 pub const W_COLOSSUS_LASER: u8 = 171;
@@ -715,6 +713,8 @@ pub const W_CHIM_SPINES: u8 = 170;
 pub const W_MISSILE_LAUNCHER: u8 = 9;
 pub const W_MISSILE_CRUISER: u8 = 25;
 pub const W_TAC_MISSILE: u8 = 158;
+/// Tourelle antiaérienne niveau 2 : 70 dégâts toutes les 0,6 s, portée 42 (la tourelle antiaérienne : 45, portée 34).
+pub const W_AA_TURRET2: u8 = 190;
 
 /// Le tir de cette arme est-il un missile tactique, que la défense antimissile tactique peut abattre en vol ? Ni obus,
 /// ni roquettes à saturation, ni missiles antiaériens, ni le missile stratégique (qui n'est pas une arme de la table).
@@ -846,18 +846,18 @@ pub const TECHS: [TechDef; 189] = [
     t!("none", "Base", 0, 0, 0, [], ""),
     t!("automation", "Automatisation", 1, 10, 2, [], "Bras long, rail et gare, répartiteur ; améliorations : extracteur, générateur et dépôt"),
     t!("land_prod", "Production terrestre", 1, 15, 2, [], "Usine terrestre, drone ingénieur, robot de ligne, moto-glisseur, char léger"),
-    t!("light_defense", "Défense légère", 1, 10, 2, [], "Tourelle légère, mur, portail, radar"),
+    t!("light_defense", "Défense légère", 1, 10, 2, [], "Tourelle, mur, portail, radar"),
     t!("electronics", "Électronique", 2, 20, 3, [1], "Usine aérienne, avion éclaireur, intercepteur, planeur d'attaque, transport, héliport de fret ; extracteur et générateur niveau 3, zone du générateur principal +50 %"),
     t!("hydrocarbons", "Hydrocarbures", 2, 20, 3, [1], "Raffinerie, centrale d'appoint, centrale géothermique, tuyau de gaz"),
     t!("mobile_artillery", "Artillerie mobile", 2, 20, 3, [2], "Artillerie mobile, DCA mobile, sonde de détection"),
     t!("aa_turret", "Tourelle antiaérienne", 2, 15, 3, [3], "Tourelle antiaérienne"),
-    t!("logistics2", "Logistique rapide", 3, 30, 4, [4], "Tapis rapide, assembleur rapide, trieur, débordement"),
+    t!("logistics2", "Logistique rapide", 3, 30, 4, [4], "Tapis roulant et assembleur niveau 2, trieur, débordement"),
     t!("chemistry", "Chimie", 3, 30, 4, [5], "Usine chimique (composites)"),
     t!("engineer3", "Ingénierie avancée", 3, 25, 4, [4], "Drone ingénieur avancé, station de réparation"),
     t!("naval", "Marine", 3, 30, 4, [4], "Usine navale, frégate, sous-marin"),
     t!("assault", "Assaut", 3, 35, 4, [6], "Marcheur d'assaut, char glisseur, lance-missiles mobile, Gardien, lance-roquettes à saturation, disrupteur"),
     t!("heavy_air", "Aviation lourde", 3, 35, 4, [4], "Canonnière, bombardier, bombardier torpilleur, transport lourd"),
-    t!("heavy_turret", "Tourelle lourde", 3, 25, 4, [3], "Tourelle lourde, tourelle mobile déployable, mur et portail blindés ; amélioration des murs et portails, défense antimissile tactique"),
+    t!("heavy_turret", "Défense lourde", 3, 25, 4, [3], "Tourelle, tourelle antiaérienne, mur et portail niveau 2 (construits ou améliorés sur place), tourelle mobile déployable, défense antimissile tactique"),
     t!("shields", "Boucliers", 4, 40, 5, [9], "Générateur de bouclier mobile et fixe"),
     t!("ions", "Canons à ions", 4, 40, 5, [12], "Canon à ions mobile, tourelle à ions"),
     t!("drones", "Drones guidés", 4, 40, 5, [12], "Lanceur de drones guidés"),
@@ -866,7 +866,7 @@ pub const TECHS: [TechDef; 189] = [
     t!("crystal_refining", "Raffinage du cristal", 4, 40, 5, [9], "Cristal raffiné, cellules d'énergie, lots 5 et 6"),
     t!("superiority", "Supériorité aérienne", 4, 40, 5, [13], "Chasseur de supériorité"),
     t!("destroyer", "Escorte navale", 4, 40, 5, [11], "Destroyer, croiseur antiaérien"),
-    t!("fixed_artillery", "Artillerie fixe", 4, 45, 5, [14], "Artillerie fixe, mur et portail réactifs"),
+    t!("fixed_artillery", "Artillerie fixe", 4, 45, 5, [14], "Artillerie fixe, mur et portail niveau 3"),
     t!("cmd_shield", "Bouclier du commandant", 4, 30, 5, [15], "Bouclier personnel du robot de commandement"),
     t!("shock", "Assaut lourd", 5, 60, 6, [18], "Robot de choc, char lourd"),
     t!("heavy_artillery", "Artillerie lourde", 5, 60, 6, [6, 20], "Artillerie lourde mobile"),
@@ -874,7 +874,7 @@ pub const TECHS: [TechDef; 189] = [
     t!("area_shield", "Bouclier de zone", 5, 60, 6, [15, 20], "Bouclier de zone"),
     t!("strategic", "Missile stratégique", 5, 70, 6, [20], "Silo de missile stratégique, défense antimissile"),
     t!("crystal_reactor", "Réacteur à cristal", 5, 60, 6, [20], "Réacteur à cristal"),
-    t!("logistics3", "Logistique avancée", 5, 50, 6, [8, 20], "Tapis express, assembleur avancé, drone ingénieur suprême"),
+    t!("logistics3", "Logistique avancée", 5, 50, 6, [8, 20], "Tapis roulant et assembleur niveau 3, drone ingénieur suprême"),
     t!("strat_bomber", "Aviation stratégique", 5, 60, 6, [21], "Bombardier stratégique, avion espion, canonnière lourde"),
     t!("missile_cruiser", "Croiseur lance-missiles", 5, 60, 6, [22], "Croiseur lance-missiles"),
     t!("cmd_cannon", "Canon renforcé", 5, 40, 6, [24], "Canon renforcé du robot de commandement"),
@@ -906,7 +906,7 @@ pub const TECHS: [TechDef; 189] = [
     t!("t_heavy_shop", "Atelier lourd", 1, 10, 6, [], "Canon tracté, bélier", race: RACE_TRANSH),
     t!("t_refining", "Raffinage nomade", 1, 10, 6, [], "Chenillard raffinerie (carburant)", race: RACE_TRANSH),
     t!("t_electronics", "Électronique nomade", 2, 20, 8, [], "Plaquettes, moteurs, processeurs ; droïde roulant nomade, mine IEM", race: RACE_TRANSH, also: T_ELECTRONICS),
-    t!("t_bastion", "Bastion", 2, 15, 8, [58], "Chenillard bastion : tourelle lourde une fois déployé", race: RACE_TRANSH),
+    t!("t_bastion", "Bastion", 2, 15, 8, [58], "Chenillard bastion : tourelle niveau 2 une fois déployé", race: RACE_TRANSH),
     t!("t_armor", "Blindage", 3, 25, 10, [60], "Chenillards et Arche : +50 % de points de vie", race: RACE_TRANSH),
     t!("t_crystal", "Cristal nomade", 4, 30, 12, [60], "Cristal raffiné, cellules d'énergie", race: RACE_TRANSH, also: T_CRYSTAL_REFINING),
     // ----- Souche, suite (un prérequis à choix exclusif est satisfait par l'une des deux mutations : `has_prereq`) -----
@@ -1559,6 +1559,8 @@ pub const B_ART_LAST: u16 = 119;
 pub const B_L_RELAI: u16 = 120;
 pub const B_L_GARDE: u16 = 121;
 pub const B_L_AVANT_POSTE: u16 = 122;
+/// Tourelle antiaérienne niveau 2 (Industriels), amélioration sur place de la tourelle antiaérienne.
+pub const B_AA_TURRET2: u16 = 123;
 /// Type d'artefact des Anciens ?
 pub const fn is_artefact(kind: u16) -> bool {
     kind >= B_ART_FIRST && kind <= B_ART_LAST
@@ -1567,9 +1569,69 @@ pub const fn is_artefact(kind: u16) -> bool {
 pub const T_FIXED_ARTILLERY: u8 = 23;
 /// Mur ou portail réactif : part (%) des dégâts d'un tir direct reçu qui revient à l'unité qui a tiré.
 pub const REFLECT_PCT: i32 = 25;
-/// Améliorations des murs et des portails sur place : (type actuel, type visé, durée en secondes). Le coût et la
-/// recherche sont ceux du bâtiment visé ; les points de vie gardent leur proportion.
-pub const WALL_UPGRADES: [(u16, u16, u16); 4] = [(B_WALL, B_ARMORED_WALL, 3), (B_ARMORED_WALL, B_REACTIVE_WALL, 5), (B_WALL_GATE, B_ARMORED_GATE, 4), (B_ARMORED_GATE, B_REACTIVE_GATE, 6)];
+/// Améliorations sur place qui changent le bâtiment de modèle (« <nom> niveau N ») : (type actuel, type visé, durée
+/// en secondes). Une seule règle pour toutes (buildings/niveaux.rs) : la recherche est celle du modèle visé, le coût
+/// la différence des prix (`KIND_UPGRADE_COSTS` : ce que le modèle visé demande en plus, objet par objet, rien n'est
+/// rendu), payé aussitôt ; le bâtiment reste à sa place, garde sa recette, son stock, ses réglages et son orientation,
+/// et ses points de vie gardent leur proportion. Assembleurs, murs et portails, tourelles (24 décembre 2026, demandé :
+/// « tous les bâtiments qui ont un niveau supérieur doivent pouvoir être améliorés »).
+pub const KIND_UPGRADES: [(u16, u16, u16); 8] = [
+    (B_ASSEMBLER1, B_ASSEMBLER1 + 1, 20),
+    (B_ASSEMBLER1 + 1, B_ASSEMBLER1 + 2, 30),
+    (B_WALL, B_ARMORED_WALL, 3),
+    (B_ARMORED_WALL, B_REACTIVE_WALL, 5),
+    (B_WALL_GATE, B_ARMORED_GATE, 4),
+    (B_ARMORED_GATE, B_REACTIVE_GATE, 6),
+    (B_LIGHT_TURRET, B_HEAVY_TURRET, 15),
+    (B_AA_TURRET, B_AA_TURRET2, 12),
+];
+
+/// Amélioration sur place qui change ce type de bâtiment de modèle (indice dans KIND_UPGRADES, type visé, durée en
+/// secondes) ; None s'il n'y en a pas.
+pub fn kind_upgrade(kind: u16) -> Option<(usize, u16, u16)> {
+    KIND_UPGRADES.iter().position(|u| u.0 == kind).map(|i| (i, KIND_UPGRADES[i].1, KIND_UPGRADES[i].2))
+}
+
+/// Différence de deux prix, objet par objet : ce que `to` demande en plus de `from` (au plus 6 objets).
+const fn cost_diff(from: &[(u8, u16)], to: &[(u8, u16)]) -> ([(u8, u16); 6], usize) {
+    let mut out = [(0u8, 0u16); 6];
+    let mut n = 0;
+    let mut i = 0;
+    while i < to.len() {
+        let (it, q) = to[i];
+        let mut have = 0;
+        let mut j = 0;
+        while j < from.len() {
+            if from[j].0 == it {
+                have = from[j].1;
+            }
+            j += 1;
+        }
+        if q > have {
+            out[n] = (it, q - have);
+            n += 1;
+        }
+        i += 1;
+    }
+    (out, n)
+}
+
+/// Coût de chaque amélioration de KIND_UPGRADES : différence des prix des deux modèles.
+static KIND_UPGRADE_COSTS: [([(u8, u16); 6], usize); KIND_UPGRADES.len()] = {
+    let mut a = [([(0u8, 0u16); 6], 0usize); KIND_UPGRADES.len()];
+    let mut i = 0;
+    while i < KIND_UPGRADES.len() {
+        a[i] = cost_diff(BUILDINGS[KIND_UPGRADES[i].0 as usize].cost, BUILDINGS[KIND_UPGRADES[i].1 as usize].cost);
+        i += 1;
+    }
+    a
+};
+
+/// Coût de l'amélioration n° `i` de KIND_UPGRADES.
+pub fn kind_upgrade_cost(i: usize) -> &'static [(u8, u16)] {
+    let (items, n) = &KIND_UPGRADE_COSTS[i];
+    &items[..*n]
+}
 
 /// Portail (les trois niveaux) : un mur que franchissent les unités terrestres de l'équipe de son joueur.
 #[inline]
@@ -1585,16 +1647,16 @@ pub fn is_reactive_wall(kind: u16) -> bool {
 /// Station de réparation : rayon (cases) ; elle rend 1 % des points de vie par seconde (sans cumul entre stations).
 pub const REPAIR_RANGE: i32 = 10;
 
-pub const BUILDINGS: [BuildingDef; 123] = [
+pub const BUILDINGS: [BuildingDef; 124] = [
     BuildingDef { key: "extractor", name: "Extracteur", size: (2, 2), hp: 800, power_use: 90, cost: &[(IRON_PLATE, 10), (COPPER_PLATE, 5)], build: 4, class: BClass::Extractor, deposit: 255, ..BD },
     BuildingDef { key: "belt1", name: "Tapis roulant", hp: 60, cost: &[(IRON_PLATE, 1)], build: 1, power_use: 1, class: BClass::Belt, speed: 24, passable: true, vision: 0, ..BD },
-    BuildingDef { key: "belt2", name: "Tapis rapide", hp: 80, cost: &[(IRON_PLATE, 1), (GEAR, 1)], build: 1, tech: 8, power_use: 2, class: BClass::Belt, speed: 48, passable: true, vision: 0, ..BD },
-    BuildingDef { key: "belt3", name: "Tapis express", hp: 100, cost: &[(STEEL, 1), (GEAR, 1)], build: 1, tech: T_LOGISTICS3, power_use: 3, class: BClass::Belt, speed: 72, passable: true, vision: 0, ..BD },
+    BuildingDef { key: "belt2", name: "Tapis roulant niveau 2", hp: 80, cost: &[(IRON_PLATE, 1), (GEAR, 1)], build: 1, tech: 8, power_use: 2, class: BClass::Belt, speed: 48, passable: true, vision: 0, ..BD },
+    BuildingDef { key: "belt3", name: "Tapis roulant niveau 3", hp: 100, cost: &[(STEEL, 1), (GEAR, 1)], build: 1, tech: T_LOGISTICS3, power_use: 3, class: BClass::Belt, speed: 72, passable: true, vision: 0, ..BD },
     BuildingDef { key: "inserter", name: "Bras", hp: 80, power_use: 15, cost: &[(IRON_PLATE, 2), (COPPER_PLATE, 1)], build: 1, class: BClass::Inserter, passable: true, vision: 0, ..BD },
     BuildingDef { key: "furnace", name: "Fonderie", size: (2, 2), hp: 800, power_use: 90, cost: &[(IRON_PLATE, 8), (COPPER_PLATE, 2)], build: 3, class: BClass::Crafter, crafter: Crafter::Furnace, ..BD },
     BuildingDef { key: "assembler1", name: "Assembleur", size: (2, 2), hp: 800, power_use: 75, cost: &[(IRON_PLATE, 10), (COPPER_PLATE, 6)], build: 4, class: BClass::Crafter, speed: 75, ..BD },
-    BuildingDef { key: "assembler2", name: "Assembleur rapide", size: (2, 2), hp: 1200, power_use: 150, cost: &[(STEEL, 6), (GEAR, 5), (CIRCUIT, 3)], build: 6, tech: 8, class: BClass::Crafter, speed: 125, ..BD },
-    BuildingDef { key: "assembler3", name: "Assembleur avancé", size: (2, 2), hp: 1600, power_use: 250, cost: &[(STEEL, 8), (PROCESSOR, 3), (COMPOSITE, 2)], build: 8, tech: T_LOGISTICS3, class: BClass::Crafter, speed: 200, ..BD },
+    BuildingDef { key: "assembler2", name: "Assembleur niveau 2", size: (2, 2), hp: 1200, power_use: 150, cost: &[(STEEL, 6), (GEAR, 5), (CIRCUIT, 3)], build: 6, tech: 8, class: BClass::Crafter, speed: 125, ..BD },
+    BuildingDef { key: "assembler3", name: "Assembleur niveau 3", size: (2, 2), hp: 1600, power_use: 250, cost: &[(STEEL, 8), (PROCESSOR, 3), (COMPOSITE, 2)], build: 8, tech: T_LOGISTICS3, class: BClass::Crafter, speed: 200, ..BD },
     BuildingDef { key: "refinery", name: "Raffinerie", size: (2, 2), hp: 1200, power_use: 200, cost: &[(STEEL, 8), (GEAR, 5), (CIRCUIT, 4)], build: 8, tech: 5, class: BClass::Crafter, crafter: Crafter::Refinery, ..BD },
     BuildingDef { key: "chemical", name: "Usine chimique", size: (2, 2), hp: 1200, power_use: 200, cost: &[(STEEL, 8), (GEAR, 6), (CIRCUIT, 5)], build: 8, tech: 9, class: BClass::Crafter, crafter: Crafter::Chemical, ..BD },
     BuildingDef { key: "lab", name: "Laboratoire", size: (2, 2), hp: 800, power_use: 60, cost: &[(IRON_PLATE, 10), (COPPER_PLATE, 10)], build: 4, class: BClass::Lab, ..BD },
@@ -1609,9 +1671,9 @@ pub const BUILDINGS: [BuildingDef; 123] = [
     BuildingDef { key: "gantry", name: "Usine géante", size: (9, 9), hp: 15000, power_use: 1500, cost: &[(STEEL, 100), (PROCESSOR, 40), (COMPOSITE, 40)], build: 60, tech: 36, class: BClass::Factory, factory: FactoryKind::Exp, vision: 14, ..BD },
     BuildingDef { key: "radar", name: "Radar", size: (2, 2), hp: 600, power_use: 100, cost: &[(IRON_PLATE, 10), (CIRCUIT, 5)], build: 4, tech: 3, class: BClass::Radar, radar: 70, vision: 10, ..BD },
     BuildingDef { key: "wall", name: "Mur", hp: 1500, cost: &[(IRON_PLATE, 3)], build: 1, tech: 3, class: BClass::Wall, vision: 0, ..BD },
-    BuildingDef { key: "light_turret", name: "Tourelle légère", size: (2, 2), hp: 3500, cost: &[(IRON_PLATE, 12), (GEAR, 4), (CIRCUIT, 2)], build: 5, tech: 3, class: BClass::Turret, weapon: 33, vision: 24, ..BD },
+    BuildingDef { key: "light_turret", name: "Tourelle", size: (2, 2), hp: 3500, cost: &[(IRON_PLATE, 12), (GEAR, 4), (CIRCUIT, 2)], build: 5, tech: 3, class: BClass::Turret, weapon: 33, vision: 24, ..BD },
     BuildingDef { key: "aa_turret", name: "Tourelle antiaérienne", size: (2, 2), hp: 2000, cost: &[(STEEL, 8), (CIRCUIT, 4)], build: 6, tech: 7, class: BClass::Turret, weapon: 34, vision: 34, ..BD },
-    BuildingDef { key: "heavy_turret", name: "Tourelle lourde", size: (2, 2), hp: 8000, cost: &[(STEEL, 20), (AMMO, 10), (CIRCUIT, 5)], build: 10, tech: 14, class: BClass::Turret, weapon: 35, vision: 30, ..BD },
+    BuildingDef { key: "heavy_turret", name: "Tourelle niveau 2", size: (2, 2), hp: 8000, cost: &[(STEEL, 20), (AMMO, 10), (CIRCUIT, 5)], build: 10, tech: 14, class: BClass::Turret, weapon: 35, vision: 30, ..BD },
     BuildingDef { key: "fixed_artillery", name: "Artillerie fixe", size: (2, 2), hp: 4000, power_use: 100, cost: &[(STEEL, 40), (AMMO, 20), (PROCESSOR, 10)], build: 20, tech: 23, class: BClass::Turret, weapon: 36, vision: 20, ..BD },
     BuildingDef { key: "shield_gen", name: "Générateur de bouclier", size: (2, 2), hp: 1500, power_use: 400, cost: &[(STEEL, 15), (PROCESSOR, 8)], build: 10, tech: 15, class: BClass::Shield, shield_r: 14, shield_hp: 8000, ..BD },
     BuildingDef { key: "transfer", name: "Anneaux de transport", size: (2, 2), hp: 2000, power_use: 300, cost: &[(STEEL, 20), (PROCESSOR, 10)], build: 15, tech: 19, class: BClass::Transfer, passable: true, ..BD },
@@ -1700,12 +1762,12 @@ pub const BUILDINGS: [BuildingDef; 123] = [
     BuildingDef { key: "ion_turret", name: "Tourelle à ions", size: (2, 2), hp: 2500, power_use: 150, cost: &[(STEEL, 14), (PROCESSOR, 5), (CIRCUIT, 6)], build: 12, tech: T_IONS, class: BClass::Turret, weapon: W_ION_TURRET as i16, vision: 28, ..BD },
     BuildingDef { key: "laser_turret", name: "Tourelle laser", size: (2, 2), hp: 7000, power_use: 600, cost: &[(STEEL, 30), (COMPOSITE, 12), (PROCESSOR, 10), (REFINED_CRYSTAL, 8)], build: 24, tech: T_LASER_TURRET, class: BClass::Turret, weapon: W_LASER_TURRET as i16, vision: 38, ..BD },
     BuildingDef { key: "repair_station", name: "Station de réparation", size: (2, 2), hp: 1800, power_use: 200, cost: &[(STEEL, 12), (GEAR, 6), (CIRCUIT, 8)], build: 10, tech: T_ENGINEER3, class: BClass::Repair, vision: 12, ..BD },
-    BuildingDef { key: "armored_wall", name: "Mur blindé", hp: 5000, cost: &[(STEEL, 4)], build: 3, tech: T_HEAVY_TURRET, class: BClass::Wall, vision: 0, ..BD },
+    BuildingDef { key: "armored_wall", name: "Mur niveau 2", hp: 5000, cost: &[(STEEL, 4)], build: 3, tech: T_HEAVY_TURRET, class: BClass::Wall, vision: 0, ..BD },
     // ----- Industriels : portails (murs que l'équipe franchit, voir buildings/murs.rs) et troisième niveau des murs -----
     BuildingDef { key: "wall_gate", name: "Portail", hp: 1500, cost: &[(IRON_PLATE, 6), (GEAR, 2)], build: 2, tech: 3, class: BClass::Wall, vision: 0, ..BD },
-    BuildingDef { key: "armored_gate", name: "Portail blindé", hp: 5000, cost: &[(STEEL, 6), (GEAR, 2)], build: 4, tech: T_HEAVY_TURRET, class: BClass::Wall, vision: 0, ..BD },
-    BuildingDef { key: "reactive_wall", name: "Mur réactif", hp: 7000, cost: &[(STEEL, 6), (AMMO, 2)], build: 5, tech: T_FIXED_ARTILLERY, class: BClass::Wall, vision: 0, ..BD },
-    BuildingDef { key: "reactive_gate", name: "Portail réactif", hp: 7000, cost: &[(STEEL, 8), (AMMO, 2), (GEAR, 2)], build: 6, tech: T_FIXED_ARTILLERY, class: BClass::Wall, vision: 0, ..BD },
+    BuildingDef { key: "armored_gate", name: "Portail niveau 2", hp: 5000, cost: &[(STEEL, 6), (GEAR, 2)], build: 4, tech: T_HEAVY_TURRET, class: BClass::Wall, vision: 0, ..BD },
+    BuildingDef { key: "reactive_wall", name: "Mur niveau 3", hp: 7000, cost: &[(STEEL, 6), (AMMO, 2)], build: 5, tech: T_FIXED_ARTILLERY, class: BClass::Wall, vision: 0, ..BD },
+    BuildingDef { key: "reactive_gate", name: "Portail niveau 3", hp: 7000, cost: &[(STEEL, 8), (AMMO, 2), (GEAR, 2)], build: 6, tech: T_FIXED_ARTILLERY, class: BClass::Wall, vision: 0, ..BD },
     // ----- Industriels : missiles tactiques et leur parade (voir missiles.rs) -----
     BuildingDef { key: "tac_launcher", name: "Lanceur de missiles tactiques", size: (2, 2), hp: 3500, power_use: 150, cost: &[(STEEL, 30), (PROCESSOR, 12), (COMPOSITE, 10)], build: 25, tech: T_TACTICAL_MISSILES, class: BClass::TacLauncher, weapon: W_TAC_MISSILE as i16, vision: 20, ..BD },
     BuildingDef { key: "tac_defense", name: "Défense antimissile tactique", hp: 1200, power_use: 50, cost: &[(STEEL, 6), (CIRCUIT, 4)], build: 5, tech: T_HEAVY_TURRET, class: BClass::TacDefense, vision: 14, ..BD },
@@ -1747,6 +1809,9 @@ pub const BUILDINGS: [BuildingDef; 123] = [
     // de colonisation (legataires/avant_postes.rs), qui fabrique des collecteurs avec son Hangar à collecteurs
     BuildingDef { key: "l_garde", name: "Tourelle de garde", size: (2, 2), hp: 2000, cost: &[(MASSE, 80), (ENERGIE, 160)], build: 20, tech: T_L_GARDES, class: BClass::Turret, weapon: 182, vision: 20, shield_r: 3, shield_hp: 800, race: RACE_LEGAT, ..BD },
     BuildingDef { key: "l_avant_poste", name: "Avant-poste", size: (4, 4), hp: 5000, build: 60, tech: T_L_AVANT_POSTES, class: BClass::Factory, factory: FactoryKind::Air, vision: 24, radar: 50, race: RACE_LEGAT, ..BD },
+    // Industriels : tourelle antiaérienne niveau 2 (24 décembre 2026), amélioration sur place de la tourelle
+    // antiaérienne (KIND_UPGRADES) ou construite directement : plus de portée et de dégâts (arme W_AA_TURRET2)
+    BuildingDef { key: "aa_turret2", name: "Tourelle antiaérienne niveau 2", size: (2, 2), hp: 4000, cost: &[(STEEL, 18), (CIRCUIT, 8), (AMMO, 6)], build: 9, tech: T_HEAVY_TURRET, class: BClass::Turret, weapon: W_AA_TURRET2 as i16, vision: 42, ..BD },
 ];
 
 /// Rayon d'action d'une base de robots (cases) et nombre de robots par base.
@@ -2443,11 +2508,17 @@ pub fn data_json() -> String {
     let mains: Vec<String> = MAIN_GENERATOR_LEVELS.iter().map(|l| format!("{{\"supply\":{},\"connect\":{},\"cost\":{},\"tech\":{},\"time\":{}}}", l.supply, l.connect, cost_js(l.cost), l.tech, l.time)).collect();
     let broods: Vec<String> = BROOD_LEVELS.iter().map(|l| format!("{{\"litters\":{},\"cost\":{},\"tech\":{},\"time\":{}}}", l.litters, cost_js(l.cost), l.tech, l.time)).collect();
     let flv: Vec<String> = FACTORY_LEVELS.iter().map(|ls| format!("[{}]", ls.iter().map(|l| format!("{{\"speed\":{},\"cost\":{},\"tech\":{},\"time\":{}}}", l.speed, cost_js(l.cost), l.tech, l.time)).collect::<Vec<_>>().join(","))).collect();
-    let asm: Vec<String> = ASSEMBLER_UPGRADES.iter().map(|u| format!("[{},{},{}]", u.0, u.1, u.2)).collect();
-    let wup: Vec<String> = WALL_UPGRADES.iter().map(|u| format!("[{},{},{}]", u.0, u.1, u.2)).collect();
+    // améliorations qui changent le modèle : [type, type visé, durée (s), coût (différence des prix)] ; les listes des
+    // assembleurs et des murs en sont des extraits (client, bots)
+    let kup = |f: &dyn Fn(u16) -> bool| -> Vec<String> {
+        KIND_UPGRADES.iter().enumerate().filter(|(_, u)| f(u.0)).map(|(i, u)| format!("[{},{},{},{}]", u.0, u.1, u.2, cost_js(kind_upgrade_cost(i)))).collect()
+    };
+    let kinds = kup(&|_| true);
+    let asm = kup(&|k| bdef(k).class == BClass::Crafter);
+    let wup = kup(&|k| bdef(k).class == BClass::Wall);
     let wgates: Vec<String> = (0..BUILDINGS.len() as u16).filter(|&k| is_wall_gate(k)).map(|k| k.to_string()).collect();
     s.push_str(&format!(
-        "],\"missileCost\":{},\"interceptorCost\":{},\"tacMissile\":{{\"cost\":{},\"time\":{},\"stock\":{},\"drones\":{},\"defenseRange\":{},\"defenseCooldown\":{}}},\"carriers\":[{}],\"extractorLevels\":[{}],\"furnaceLevels\":[{}],\"generatorLevels\":[{}],\"mainGeneratorLevels\":[{}],\"broodLevels\":[{}],\"deepBrood\":{},\"assemblerUpgrades\":[{}],\"wallUpgrades\":[{}],\"wallGates\":[{}],\"reflectPct\":{},\"gateOpenTicks\":{},\"factoryLevels\":[[],{}],\"depot\":{{\"cap\":[{},{}],\"upgradeCost\":{},\"upgradeTech\":{},\"upgradeTime\":{},\"maxFilters\":{},\"droneCap\":{},\"droneSpeed\":{},\"factoryDrones\":{},\"factorySupply\":{},\"near\":{},\"relayRange\":{},\"relayLink\":{},\"relayDrones\":{}}},\"fuel\":{{\"hydrocarbon\":{},\"refined\":{},\"cell\":{},\"tankUnits\":{}}},\"prod\":{},\"chimera\":{},\"citeGuns\":{}}}",
+        "],\"missileCost\":{},\"interceptorCost\":{},\"tacMissile\":{{\"cost\":{},\"time\":{},\"stock\":{},\"drones\":{},\"defenseRange\":{},\"defenseCooldown\":{}}},\"carriers\":[{}],\"extractorLevels\":[{}],\"furnaceLevels\":[{}],\"generatorLevels\":[{}],\"mainGeneratorLevels\":[{}],\"broodLevels\":[{}],\"deepBrood\":{},\"kindUpgrades\":[{}],\"assemblerUpgrades\":[{}],\"wallUpgrades\":[{}],\"wallGates\":[{}],\"reflectPct\":{},\"gateOpenTicks\":{},\"factoryLevels\":[[],{}],\"depot\":{{\"cap\":[{},{}],\"upgradeCost\":{},\"upgradeTech\":{},\"upgradeTime\":{},\"maxFilters\":{},\"droneCap\":{},\"droneSpeed\":{},\"factoryDrones\":{},\"factorySupply\":{},\"near\":{},\"relayRange\":{},\"relayLink\":{},\"relayDrones\":{}}},\"fuel\":{{\"hydrocarbon\":{},\"refined\":{},\"cell\":{},\"tankUnits\":{}}},\"prod\":{},\"chimera\":{},\"citeGuns\":{}}}",
         cost_js(MISSILE_COST),
         cost_js(INTERCEPTOR_COST),
         cost_js(TAC_MISSILE_COST),
@@ -2463,6 +2534,7 @@ pub fn data_json() -> String {
         mains.join(","),
         broods.join(","),
         crate::ponte::DEEP_BROOD,
+        kinds.join(","),
         asm.join(","),
         wup.join(","),
         wgates.join(","),

@@ -44,7 +44,7 @@ import { analyse, frontRally } from "./strategy.ts";
 import { defenseProfile, type DefenseProfile } from "./counter.ts";
 import { engineers, builderUnits, type Project, type SpotState } from "./engineers.ts";
 import { engBuilders } from "./builders.ts";
-import { economy, mainGenUpgrade, crafterUpgrades, type Crafter } from "./economy.ts";
+import { economy, mainGenUpgrade, crafterUpgrades, turretUpgrades, type Crafter } from "./economy.ts";
 import { feedThink, type FeedState } from "./feed.ts";
 import { liftThink, newLift, type LiftState } from "./airlift.ts";
 import { factories, factoryUpgrades } from "./factories.ts";
@@ -477,6 +477,7 @@ export class SkirmishAI implements Bot {
     if (this.thinkN % 20 === 7) mainGenUpgrade(this, out);
     if (this.thinkN % 20 === 13) factoryUpgrades(this, out);
     if (this.thinkN % 20 === 17) crafterUpgrades(this, out);
+    if (this.thinkN % 20 === 3) turretUpgrades(this, out);
     // niveau normal : tactique deux fois moins réactive que le niveau difficile
     if (this.level !== "normal" || this.thinkN % 2 === 0) {
       this.army.think(this, this.ix, this.tick, out);

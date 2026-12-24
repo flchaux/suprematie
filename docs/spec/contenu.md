@@ -29,7 +29,7 @@ Six paliers de recherche, chacun avec son lot. Une recherche d'un palier demande
 
 | Palier | Lot de recherche | Ingrédients du lot | Débloque notamment |
 | --- | --- | --- | --- |
-| 1 | Données mécaniques | engrenages, plaques de cuivre | assembleurs, tourelle légère, radar, rail et gare |
+| 1 | Données mécaniques | engrenages, plaques de cuivre | assembleurs, tourelle, radar, rail et gare |
 | 2 | Données électroniques | circuits, bras | usine aérienne, centrale d'appoint, artillerie mobile, appareils légers, robot mitrailleur, tourelle lance-flammes |
 | 3 | Données militaires | munitions, acier | usine navale, marcheurs d'assaut, chars glisseurs, char incendiaire, canonnières, bombardiers, trains blindés, station de réparation, mur blindé, défense antimissile tactique |
 | 4 | Données avancées | processeurs, composites | boucliers, canons à ions (et tourelle à ions), marcheurs de siège, plateforme de transfert, raffinage du cristal, lanceur de missiles tactiques |
@@ -425,7 +425,7 @@ Demande du 24 décembre 2026 : l'artillerie ne tire pas en se déplaçant ; à l
 
 Demande du 24 décembre 2026 : « les tourelles déployables des industriels doivent être déployables et doubler en puissance une fois déployées ; le déploiement prend du temps » (`sim/src/tourelle_mobile.rs`).
 
-- Unité concernée : la tourelle mobile déployable (`U_DEPLOY_TURRET`, recherche Tourelle lourde), seule unité des Industriels qui devient une tourelle. Avant : elle ne tirait que déployée, se déployait seule en 3 s à l'arrêt devant une cible (comme l'artillerie lourde) et n'avait pas de bouton.
+- Unité concernée : la tourelle mobile déployable (`U_DEPLOY_TURRET`, recherche Défense lourde), seule unité des Industriels qui devient une tourelle. Avant : elle ne tirait que déployée, se déployait seule en 3 s à l'arrêt devant une cible (comme l'artillerie lourde) et n'avait pas de bouton.
 - Repliée : elle roule et tire comme une unité ordinaire, à sa puissance de base (arme 49 : 240 dégâts toutes les 2,5 s, soit 96 dégâts/s ; 115 avec le bonus de palier de 120 %). Elle prend part à l'entraide.
 - Ordre « Déployer » (`O_DEPLOY`, bouton de la fiche et touche de déploiement) : ses ordres sont effacés, elle se déploie en 4 s (80 ticks, `DEPLOY_TICKS`), immobile et sans tirer. Un ordre de déplacement pendant ce temps annule le déploiement : elle repart aussitôt, repliée.
 - Déployée : immobile (ni ordre de marche, ni poussée des voisins, ni entraide), dégâts doublés (`DEPLOYED_DMG_PCT` = 200 %, multiplié avec la vétérance et le bonus de palier : 192 dégâts/s, 230 au palier), et −30 % de dégâts subis (blindage, déjà là). Portée et points de vie inchangés : la portée (40 cases) dépasse déjà celle de l'artillerie mobile, et doubler les dégâts par seconde suffit à doubler sa puissance de feu ; le blindage la rend en plus deux fois plus dure à abattre qu'une unité ordinaire de mêmes points de vie, à 30 % près.
@@ -511,10 +511,10 @@ Les bâtiments de production viennent de Factorio, les bâtiments militaires de 
 | Bâtiment | Rôle | Palier |
 | --- | --- | --- |
 | Extracteur | Extrait une ressource brute sur un gisement | 0 |
-| Tapis roulant | Transporte les objets, trois vitesses | 0, 3, 5 |
+| Tapis roulant | Transporte les objets ; niveaux 2 et 3 deux et trois fois plus rapides, posés par-dessus un tapis pour le remplacer | 0, 3, 5 |
 | Bras | Prend et dépose les objets entre tapis et bâtiments | 0 |
 | Fonderie | Fond les minerais et le silicium | 0 |
-| Assembleur | Fabrique les produits intermédiaires, trois modèles de plus en plus rapides | 1, 3, 5 |
+| Assembleur | Fabrique les produits intermédiaires ; niveaux 2 et 3 de plus en plus rapides, construits ou améliorés sur place | 1, 3, 5 |
 | Raffinerie | Transforme l'hydrocarbure et le cristal | 2 |
 | Usine chimique | Fabrique les composites | 3 |
 | Laboratoire | Consomme les lots de recherche | 0 |
@@ -538,13 +538,14 @@ Les bâtiments de production viennent de Factorio, les bâtiments militaires de 
 | Radar | Détecte les unités dans un large rayon | 1 |
 | Mur | Bloque le passage et les tirs directs | 1 |
 | Portail | Pan de mur que franchissent les unités terrestres de son équipe, jamais l'ennemi | 1 |
-| Tourelle légère | Défense contre les unités terrestres légères | 1 |
+| Tourelle (`light_turret`) | Défense contre les unités terrestres légères | 1 |
 | Tourelle antiaérienne | Défense contre les appareils | 2 |
-| Mur blindé | Mur de 5 000 points de vie (le mur simple en a 1 500) | 3 |
-| Mur réactif, portail réactif | Troisième niveau des murs et des portails : renvoie au tireur un quart des tirs directs reçus | 4 |
+| Tourelle antiaérienne niveau 2 (`aa_turret2`) | Plus de portée et de dégâts contre les appareils ; construite ou améliorée sur place | 3 |
+| Mur niveau 2 (`armored_wall`) | Mur de 5 000 points de vie (le mur en a 1 500) | 3 |
+| Mur et portail niveau 3 (`reactive_wall`, `reactive_gate`) | Troisième niveau des murs et des portails : renvoie au tireur un quart des tirs directs reçus | 4 |
 | Défense antimissile tactique | Abat en vol les missiles tactiques ennemis | 3 |
 | Tourelle lance-flammes | Contre les essaims, de près : jet de flammes en zone, portée 15 | 2 |
-| Tourelle lourde | Défense contre les unités blindées | 3 |
+| Tourelle niveau 2 (`heavy_turret`) | Défense contre les unités blindées ; construite ou améliorée sur place depuis la tourelle | 3 |
 | Station de réparation | Répare les unités et bâtiments proches | 3 |
 | Artillerie fixe | Tir à longue portée sur les bases adverses | 4 |
 | Lanceur de missiles tactiques | Missiles lents à longue portée, contre les bâtiments ; ils s'abattent en vol | 4 |
@@ -554,37 +555,38 @@ Les bâtiments de production viennent de Factorio, les bâtiments militaires de 
 
 #### Murs et portails
 
-Les murs des Industriels ont trois niveaux, les portails les mêmes (décembre 2026). Tests : `sim/src/murs_tests.rs`, `packages/client/test/wallUpgrade.test.ts`.
+Les murs des Industriels ont trois niveaux, les portails les mêmes (décembre 2026). Tests : `sim/src/murs_tests.rs`, `packages/client/test/kindUpgrade.test.ts`.
 
 | Niveau | Mur | Portail | Recherche | Points de vie |
 | --- | --- | --- | --- | --- |
 | 1 | Mur : 3 plaques de fer, 1 s | Portail : 6 plaques de fer, 2 engrenages, 2 s | Défense légère (1) | 1 500 |
-| 2 | Mur blindé : 4 acier, 3 s | Portail blindé : 6 acier, 2 engrenages, 4 s | Tourelle lourde (3) | 5 000 |
-| 3 | Mur réactif : 6 acier, 2 munitions, 5 s | Portail réactif : 8 acier, 2 munitions, 2 engrenages, 6 s | Artillerie fixe (4) | 7 000 |
+| 2 | Mur niveau 2 : 4 acier, 3 s | Portail niveau 2 : 6 acier, 2 engrenages, 4 s | Défense lourde (3) | 5 000 |
+| 3 | Mur niveau 3 : 6 acier, 2 munitions, 5 s | Portail niveau 3 : 8 acier, 2 munitions, 2 engrenages, 6 s | Artillerie fixe (4) | 7 000 |
 
 - **Portail** (`wall_gate`, `armored_gate`, `reactive_gate` ; `data::is_wall_gate`, code dans `sim/src/buildings/murs.rs`) : idée des dépôts qu'on abaisse dans StarCraft. Un segment de mur (classe `Wall` : il arrête les tirs directs ennemis et compte comme un mur pour les pans dessinés entre voisins) que les unités terrestres et les glisseurs de l'équipe de son joueur (alliés compris) franchissent ; un ennemi ne passe jamais, portail ouvert ou fermé. Les navires et les avions ne sont pas concernés. Un chantier de portail bloque comme un mur ; le passage s'ouvre à la fin du chantier.
   - Pose : seul (clic) ou dans une ligne glissée, comme un mur ; posé par le joueur sur un pan de son propre mur des Industriels (pose avec remplacement, comme sur un tapis), il le remplace : le pan est démonté et son coût rendu. Ni un mur ni un autre bâtiment ne remplacent un mur. Le portail posé est du niveau 1, quel que soit le mur remplacé.
   - Ouverture (affichage) : le portail s'ouvre quand une unité terrestre de son équipe est à moins de 3 cases (`GATE_SENSE`), reste ouvert 1 s après son départ (`GATE_HOLD`), et ses battants s'ouvrent ou se ferment en 8 ticks (`GATE_OPEN_TICKS`) ; état gardé dans `Building::timer` et `phase` (champs existants, pas de changement de version), `working` vrai pendant l'ouverture. Image : mot auxiliaire (aux1) = ouverture (0 à 8), drapeau « en marche ». Sans unité de son équipe autour, il ne regarde que tous les 4 ticks. L'ouverture ne change rien au passage : il est réglé par l'équipe seule.
   - Tirs : ouvert ou fermé, le portail arrête les tirs directs ennemis comme un mur (les battants restent dans l'embrasure).
   - Recherche de chemin : voir « Portails » dans [architecture.md](architecture.md).
-- **Amélioration sur place** (`WALL_UPGRADES`, `sim/src/data.rs` ; ordre `O_UPGRADE` comme l'assembleur) : mur → mur blindé → mur réactif, portail → portail blindé → portail réactif. Le coût et la recherche sont ceux du modèle visé, payés aussitôt dans les dépôts à portée (paiements immédiats, voir [economie.md](economie.md)) ; le mur reste debout et bloque pendant le chantier, un portail reste franchissable par son équipe et s'ouvre toujours ; les points de vie gardent leur proportion. Le mur blindé se construit aussi directement (menu).
-  - Toute une ligne : plusieurs murs ou portails sélectionnés s'améliorent d'un coup (bouton de la fiche de sélection multiple ; ordre `O_UPGRADE_ALL` = 83 : n, références). Chacun est payé à son tour, dans l'ordre de la sélection, tant que les dépôts à sa portée suffisent ; les autres restent tels quels. Un mur déjà en amélioration est laissé tel quel (l'ordre n'annule jamais, contrairement à `O_UPGRADE`). La fiche donne le coût total, le nombre déjà en amélioration et celui qui attend une recherche.
-- **Mur réactif** (troisième niveau, plaques explosives) : 25 % (`REFLECT_PCT`) des dégâts de chaque tir direct ennemi qu'il reçoit (balles, plasma, ions, traits, rails, rayons instantanés ; ceux qu'il arrête sur la trajectoire comme ceux qui le visent) reviennent à l'unité qui a tiré. Obus, missiles, bombes, rayons prolongés et morsures : rien (l'artillerie reste la réponse aux murs). Choix : la régénération lente demandait un tick par mur endommagé et doublait la station de réparation ; le renvoi ne coûte rien hors des coups reçus et punit les tireurs au contact, qui sont ceux qu'un mur doit arrêter. Mesure (`a_reactive_wall_returns_a_quarter_of_direct_fire`) : un char léger qui tire 20 s sur un mur réactif perd un quart des dégâts qu'il lui fait ; sur un mur blindé, rien.
+- **Amélioration sur place** (`KIND_UPGRADES`, `sim/src/data.rs` ; ordre `O_UPGRADE` comme l'assembleur ; règle commune dans [economie.md](economie.md), « Amélioration au modèle suivant ») : mur → niveau 2 → niveau 3, portail de même. La recherche est celle du modèle visé, le coût la différence des prix des deux modèles (le prix entier avant le 24 décembre 2026), payé aussitôt dans les dépôts à portée (paiements immédiats, voir [economie.md](economie.md)) ; le mur reste debout et bloque pendant le chantier, un portail reste franchissable par son équipe et s'ouvre toujours ; les points de vie gardent leur proportion. Le mur niveau 2 se construit aussi directement (menu).
+  - Toute une ligne : plusieurs murs ou portails sélectionnés (ou tout bâtiment qui a un modèle suivant, voir economie.md) s'améliorent d'un coup (bouton de la fiche de sélection multiple ; ordre `O_UPGRADE_ALL` = 83 : n, références). Chacun est payé à son tour, dans l'ordre de la sélection, tant que les dépôts à sa portée suffisent ; les autres restent tels quels. Un mur déjà en amélioration est laissé tel quel (l'ordre n'annule jamais, contrairement à `O_UPGRADE`). La fiche donne le coût total, le nombre déjà en amélioration et celui qui attend une recherche.
+- **Mur niveau 3** (`reactive_wall`, mur réactif : plaques explosives) : 25 % (`REFLECT_PCT`) des dégâts de chaque tir direct ennemi qu'il reçoit (balles, plasma, ions, traits, rails, rayons instantanés ; ceux qu'il arrête sur la trajectoire comme ceux qui le visent) reviennent à l'unité qui a tiré. Obus, missiles, bombes, rayons prolongés et morsures : rien (l'artillerie reste la réponse aux murs). Choix : la régénération lente demandait un tick par mur endommagé et doublait la station de réparation ; le renvoi ne coûte rien hors des coups reçus et punit les tireurs au contact, qui sont ceux qu'un mur doit arrêter. Mesure (`a_reactive_wall_returns_a_quarter_of_direct_fire`) : un char léger qui tire 20 s sur un mur réactif perd un quart des dégâts qu'il lui fait ; sur un mur blindé, rien.
 - Races : la ronce de la Souche reste son mur vivant (ni portail ni amélioration) ; les Transhumants ne construisent pas de murs (pas de portail). Les bots ne construisent pas de murs : aucun portail à laisser.
-- Interface : menu Défense : mur, portail, mur blindé, puis les tourelles (le radar passe en dernier dans l'onglet Spécial). Le jeu tourne le modèle du portail le long de sa ligne (murs voisins du même camp) et fait pivoter ses deux battants (pivots « battant_g » et « battant_d », un quart de tour vers l'arrière) d'après l'ouverture, glissée entre deux ticks (`render/gateAnim.ts`). Modèles : `assets/models/murs.ts` (portails, mur réactif et son pan).
+- Interface : menu Défense : mur, portail, mur niveau 2, puis les tourelles (le radar passe en dernier dans l'onglet Spécial). Le jeu tourne le modèle du portail le long de sa ligne (murs voisins du même camp) et fait pivoter ses deux battants (pivots « battant_g » et « battant_d », un quart de tour vers l'arrière) d'après l'ouverture, glissée entre deux ticks (`render/gateAnim.ts`). Modèles : `assets/models/murs.ts` (portails, mur réactif et son pan).
 
 #### Défenses des paliers 2 à 5
 
-Chaque palier a sa défense, avec un rôle à elle : tourelle légère (1), antiaérienne et lance-flammes (2), lourde (3), artillerie fixe et tourelle à ions (4), tourelle laser (5). Le menu de construction range les tourelles et les murs dans l'onglet Défense, le générateur de bouclier, la station de réparation et l'antimissile dans l'onglet Spécial.
+Chaque palier a sa défense, avec un rôle à elle : tourelle (1), antiaérienne et lance-flammes (2), tourelle et antiaérienne niveau 2 (3), artillerie fixe et tourelle à ions (4), tourelle laser (5). Le menu de construction range les tourelles et les murs dans l'onglet Défense, le générateur de bouclier, la station de réparation et l'antimissile dans l'onglet Spécial.
 
 | Ajout | Palier, recherche | Coût | Chiffres |
 | --- | --- | --- | --- |
 | Robot mitrailleur | 2, Armes rotatives (après Production terrestre) | 3 acier, 3 engrenages, 2 munitions, 1 circuit ; 7 s | 650 PV, vitesse 24 ; 7 dégâts tous les 3 ticks (47 par seconde), portée 18 |
 | Tourelle lance-flammes | 2, Lance-flammes (après Hydrocarbures) | 10 acier, 6 carburant, 4 engrenages, 3 circuits | 2 400 PV, sans énergie ; jet de 2 s toutes les 3 s, 10 dégâts par tick en zone (1,5 case), portée 15 (plus que le robot de ligne, 14 ; moins que le char léger, 18) ; le feu fait 50 % de plus aux organismes |
 | Station de réparation | 3, Ingénierie avancée | 12 acier, 6 engrenages, 8 circuits | 1 800 PV, 200 d'énergie ; 1 % des PV par seconde, rayon 10 |
-| Mur blindé | 3, Tourelle lourde | 4 acier | 5 000 PV |
+| Mur niveau 2 | 3, Défense lourde | 4 acier | 5 000 PV |
+| Tourelle antiaérienne niveau 2 | 3, Défense lourde | 18 acier, 8 circuits, 6 munitions ; amélioration sur place : 10 acier, 4 circuits, 6 munitions, 12 s | 4 000 PV, sans énergie ; 70 dégâts toutes les 0,6 s (117 par seconde), éclats de 1,25 case, portée 42, vision 42 ; contre les avions seulement (tourelle antiaérienne : 2 000 PV, 45 dégâts, 75 par seconde, éclats d'une case, portée 34) |
 | Tourelle à ions | 4, Canons à ions | 14 acier, 5 processeurs, 6 circuits | 2 500 PV, 150 d'énergie ; décharge de 20 dégâts en zone (2 cases) toutes les 5 s qui paralyse 2,5 s, portée 26 |
-| Tourelle laser | 5, Tourelle laser (après Tourelle lourde et Raffinage du cristal) | 30 acier, 12 composites, 10 processeurs, 8 cristaux raffinés | 7 000 PV, 600 d'énergie ; double laser continu de 2 s toutes les 4 s, 40 dégâts par tick (400 par seconde en moyenne), portée 36 |
+| Tourelle laser | 5, Tourelle laser (après Défense lourde et Raffinage du cristal) | 30 acier, 12 composites, 10 processeurs, 8 cristaux raffinés | 7 000 PV, 600 d'énergie ; double laser continu de 2 s toutes les 4 s, 40 dégâts par tick (400 par seconde en moyenne), portée 36 |
 
 - **Arme antipersonnel** (mitrailleuse rotative du robot mitrailleur, `data::antipersonnel`) : demi-dégâts contre une unité d'au moins 500 points de vie de base (`ARMORED_HP` : char léger et plus lourd) et contre les bâtiments (les autres balles : 75 %, voir Familles d'armes) ; 125 % contre l'infanterie et les organismes. Le robot mitrailleur bat trois robots de ligne et perd contre un char léger.
 - **Station de réparation** (`BClass::Repair`, `buildings/speciaux.rs`) : alimentée, elle rend chaque seconde 1 % de leurs points de vie aux unités (hors transport) et aux bâtiments achevés de son joueur à moins de 10 cases (`REPAIR_RANGE`). Les stations ne se cumulent pas : une cible à portée de plusieurs stations n'est réparée que par celle de plus petit indice.
@@ -599,7 +601,7 @@ Outil de siège entre l'artillerie et le missile stratégique, qui se pare (Supr
 | Bâtiment | Palier, recherche | Coût | Chiffres |
 | --- | --- | --- | --- |
 | Lanceur de missiles tactiques (`tac_launcher`, 2 × 2) | 4, Missiles tactiques (après Assaut ; 45 unités, 12 s) | 30 acier, 12 processeurs, 10 composites ; 25 s | 3 500 PV, 150 d'énergie ; portée 30 à 100 ; 1 200 dégâts (explosifs : 1 500 contre un bâtiment) sur une case ; un missile par seconde au plus, stock de 4 |
-| Défense antimissile tactique (`tac_defense`, 1 × 1) | 3, Tourelle lourde | 6 acier, 4 circuits ; 5 s | 1 200 PV, 50 d'énergie ; rayon 12, un missile abattu toutes les 2 s |
+| Défense antimissile tactique (`tac_defense`, 1 × 1) | 3, Défense lourde | 6 acier, 4 circuits ; 5 s | 1 200 PV, 50 d'énergie ; rayon 12, un missile abattu toutes les 2 s |
 
 - **Missile** (arme 158, `W_TAC_MISSILE`, famille explosifs) : 15 cases par seconde, 2 à 7 s de vol de 30 à 100 cases, en cloche (flèche de 30 % de la distance, 24 cases au plus, `missiles::arc_peak`). Guidé sur une unité ou un bâtiment ; un tir au sol garde son point.
 - **Fabrication** (`BClass::TacLauncher`) : comme le silo, le lanceur fabrique ses missiles avec ce qu'on lui livre (3 acier, 4 munitions, 2 processeurs par missile ; 15 s à pleine énergie, `TAC_MISSILE_COST`, `TAC_MISSILE_TIME`) et en garde 4 au plus (`TAC_MISSILE_STOCK`). Deux drones à lui (`TAC_LAUNCHER_DRONES`) vont chercher les composants du missile suivant dans les dépôts à 20 cases, comme une usine ; bras, tapis, transfert direct et robots logistiques le servent aussi. Sans énergie, rien ne se fabrique ; les missiles prêts partent quand même.

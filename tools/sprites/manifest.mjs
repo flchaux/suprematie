@@ -73,6 +73,7 @@ export const BUILDINGS = {
   wall: "a section of a thick armored defensive wall",
   light_turret: "a small automated gun turret with a twin barrel on a round base",
   aa_turret: "an anti-aircraft turret with upward-angled flak cannons",
+  aa_turret2: "a heavy armored anti-aircraft turret with two pods of three long upward-angled flak cannons and twin radar panels",
   heavy_turret: "a heavy armored cannon turret with one large barrel",
   fixed_artillery: "a long-range fixed artillery emplacement with a very long barrel",
   shield_gen: "a shield generator emitting a translucent cyan energy dome",
