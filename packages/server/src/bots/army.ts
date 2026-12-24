@@ -33,6 +33,7 @@ import type { SkirmishAI } from "./ai.ts";
 import type { Persona } from "./personas.ts";
 import { waterCapped } from "./souche/water.ts";
 import { airDefenseAt } from "./counter.ts";
+import { deployTurrets } from "./tourelles.ts";
 
 /** Code de l'ordre de sacrifice dans la vue (Order::code, sim/src/world.rs) */
 const ORDER_SACRIFICE = 24;
@@ -530,6 +531,8 @@ export class Army {
       if (far.length) out.push(move(far, rx, ry, false, true));
       p.lastOrder = tick;
     }
+    // tourelles mobiles arrivées au rassemblement : elles s'y déploient en défense (bots/tourelles.ts)
+    deployTurrets(ai, us, rx, ry, out);
     const amphib = p.family === "amphib";
     // effectif voulu : la taille d'attaque, la moitié pour un peloton amphibie
     const size = launchSize(P, amphib, this.attackSize);

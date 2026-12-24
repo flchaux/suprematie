@@ -599,7 +599,7 @@ pub(crate) fn fire(w: &mut World, owner: u8, wi: usize, x: i32, y: i32, t: u32, 
 /// Unité qui ne tire que déployée (elle se déploie seule à l'arrêt quand elle a une cible).
 #[inline]
 pub fn needs_deploy(kind: u16) -> bool {
-    matches!(kind, U_HEAVY_ARTY | U_DEPLOY_TURRET | U_ROLL_DROID | U_T_ROLL_DROID | U_TOWED_GUN) || crate::ameliorations::is_turret(kind)
+    matches!(kind, U_HEAVY_ARTY | U_ROLL_DROID | U_T_ROLL_DROID | U_TOWED_GUN) || crate::ameliorations::is_turret(kind)
 }
 
 /// Mise en batterie (ticks) : une unité qui ne tire que déployée (`deployed`) se déploie seule après ce nombre de
@@ -607,15 +607,15 @@ pub fn needs_deploy(kind: u16) -> bool {
 /// et sa mise en batterie recommence au prochain arrêt (units::special). Artillerie : elle ne tire jamais en se
 /// déplaçant. Artillerie mobile et lance-roquettes à saturation 1,5 s ; grand cracheur 1 s (il se plante sur ses
 /// pattes) ; pilonneur 2 s ; artillerie lourde mobile et canon tracté 3 s (1,5 s avec la mise en batterie rapide du
-/// canon tracté) ; la tourelle mobile déployable, qui n'est pas de l'artillerie, se déploie de même en 3 s. 0 : unité
-/// qui tire en marchant.
+/// canon tracté). 0 : unité qui tire en marchant (la tourelle mobile déployable, elle, se déploie sur ordre : voir
+/// tourelle_mobile.rs).
 #[inline]
 pub fn battery_ticks(kind: u16) -> u16 {
     match kind {
         U_ARTILLERY | U_ROCKET_BATTERY => 30,
         U_GREAT_SPITTER => 20,
         U_POUNDER => 40,
-        U_HEAVY_ARTY | U_TOWED_GUN | U_DEPLOY_TURRET => 60,
+        U_HEAVY_ARTY | U_TOWED_GUN => 60,
         _ => 0,
     }
 }
@@ -844,6 +844,10 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
             }
             if kind == U_MASTIFF {
                 mult = mult * crate::troupeau::pack_mult(w, s) / 100;
+            }
+            // tourelle mobile déployée : dégâts doublés (tourelle_mobile.rs)
+            if kind == U_DEPLOY_TURRET && w.units.cold[s].deployed {
+                mult = mult * crate::tourelle_mobile::DEPLOYED_DMG_PCT / 100;
             }
             // Chimère : dégâts de sa fusion, et du trait qui donne l'arme
             if kind == U_CHIMERA {

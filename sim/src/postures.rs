@@ -235,6 +235,7 @@ pub fn helps(w: &World, s: usize) -> bool {
         && w.team_of(w.units.owner[s]) != crate::nature::NATURE_TEAM
         && !crate::essaim::underground(w, s)
         && !crate::essaim::rooted(w, s)
+        && !crate::tourelle_mobile::planted(w, s)
 }
 
 /// Portée (en cases) à laquelle l'unité `s` va se mettre pour tirer sur `prey` : `attack_range`, ou la plus longue de

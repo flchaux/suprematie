@@ -5,7 +5,7 @@
   import { UNIT_DESCS } from "../game/unitDescs.ts";
   import { BUILDING_DESCS } from "../game/buildingDescs.ts";
   import { client } from "../game/client.ts";
-  import { unitMatchup, BClass, Layer, RECIPE_NONE, ADN, SEVE, SELS, EAU, PACK1, HYDROCARBON, ENERGY_CELL, RACE_TRANSH, RACE_LEGAT, ANCHOR, LAST_RAW, pausableClass, recipeIn, carryOf } from "@supreme/shared";
+  import { unitMatchup, BClass, Layer, RECIPE_NONE, ADN, SEVE, SELS, EAU, PACK1, HYDROCARBON, ENERGY_CELL, RACE_TRANSH, RACE_LEGAT, ANCHOR, TOURELLE_DEPLOY, TOURELLE_FOLD, LAST_RAW, pausableClass, recipeIn, carryOf } from "@supreme/shared";
   import { recipeOfRace } from "../game/research.ts";
   import { GEYSER, gasOf, gasNetText, gasLost } from "../game/gas.ts";
   import { recipeSheet, type CrafterInfo } from "../game/recipeSheet.ts";
@@ -111,7 +111,10 @@
   /** Anciens : vaisseaux de la sélection qui emportent des drones (ils peuvent les retenir) */
   const carriers = $derived(d && ui.race === RACE_LEGAT ? droneCarriers(d.units, ui.selUnits) : null);
   const recall = $derived(d && hasTechUI(d.techs.findIndex((t) => t.key === "l_rappel")) ? recallList(d.units, ui.selUnits, Layer.Air) : null);
-  const deployable = $derived(queen || sylvanSel || arkSel || citeSel || ringsSel || has("sonde") || has("heavy_artillery") || has("towed_gun") || chenillards);
+  // tourelle mobile déployable des Industriels : « Déployer » (4 s) double ses dégâts, « Replier » (2 s), voir sim/src/tourelle_mobile.rs
+  const dturret = $derived(has("deploy_turret"));
+  const dturretUp = $derived(dturret && !!ui.unitInfo?.deployed);
+  const deployable = $derived(queen || sylvanSel || arkSel || citeSel || ringsSel || dturret || has("sonde") || has("heavy_artillery") || has("towed_gun") || chenillards);
   // Souche : organismes qui ont une forme supérieure (métamorphose, voir sim/src/metamorphose.rs)
   const morphs = $derived(!!d && kinds.some((k) => (d.units[k].evolves ?? -1) >= 0));
   /** Durée (ticks) lisible : « 1 min 30 », « 45 s ». */
@@ -1380,6 +1383,14 @@
           <span class="dim small">Ne tire pas en se déplaçant : mise en batterie de {(need / 20).toFixed(1).replace(".", ",").replace(",0", "")} s à l'arrêt</span>
         {/if}
       {/if}
+      {#if dturret && !ui.unitInfo.pack && d.units[ui.selUnits[0].kind].key === "deploy_turret"}
+        <!-- tourelle mobile : repliée ou déployée (le déploiement et le repli en cours ont leur barre plus bas) -->
+        {#if ui.unitInfo.deployed}
+          <div class="status good"><span class="led"></span>Déployée : immobile, dégâts doublés, −30 % de dégâts subis · un ordre de déplacement la replie (2 s)</div>
+        {:else}
+          <span class="dim small">Repliée : elle roule et tire · « Déployer » (4 s, immobile et sans tirer) double ses dégâts</span>
+        {/if}
+      {/if}
       {#if sylvanSel && (ui.unitInfo.pack === 3 || ui.unitInfo.pack === 4)}
         <!-- Sylve errante : enracinement (5 s, un ordre l'annule) ou déracinement (4 s) -->
         <div class="row small"><span class="kicker">{ui.unitInfo.pack === 3 ? "S'enracine" : "Se déracine"}</span> <span class="num">{Math.ceil((ui.unitInfo.packLeft ?? 0) / 20)} s</span>{#if ui.unitInfo.pack === 3}<span class="dim"> · un ordre l'annule</span>{/if}</div>
@@ -1404,7 +1415,7 @@
       {:else if ui.unitInfo.pack && !queen && !sylvanSel}
         <!-- chenillard des Transhumants : déploiement (15 s) ou repli (10 s) en cours, deux fois moins avec des vérins rapides -->
         {@const quick = (ui.unitInfo.mods?.mods ?? []).some((m) => d.mods[m]?.quick)}
-        {@const total = d.units[ui.selUnits[0].kind].turret ? (ui.unitInfo.pack === 1 ? 40 : 30) : (ui.unitInfo.pack === 1 ? 300 : 200) / (quick ? 2 : 1)}
+        {@const total = d.units[ui.selUnits[0].kind].key === "deploy_turret" ? (ui.unitInfo.pack === 1 ? TOURELLE_DEPLOY : TOURELLE_FOLD) : d.units[ui.selUnits[0].kind].turret ? (ui.unitInfo.pack === 1 ? 40 : 30) : (ui.unitInfo.pack === 1 ? 300 : 200) / (quick ? 2 : 1)}
         <div class="row small"><span class="kicker">{ui.unitInfo.pack === 1 ? "Déploiement" : "Repli"}</span> <span class="num">{Math.ceil((ui.unitInfo.packLeft ?? 0) / 20)} s</span>{#if ui.unitInfo.pack === 1}<span class="dim"> · un ordre de déplacement l'annule</span>{/if}</div>
         <div class="upbar"><span style="width: {100 - ((ui.unitInfo.packLeft ?? 0) / total) * 100}%"></span></div>
       {/if}
@@ -1594,7 +1605,7 @@
         <button class="cmd" onclick={() => client.setMode("assist")} title="Escorter / assister"><Icon name="assist" size={17} /><span class="key">{keyOf("assist")}</span></button>
         <button class="cmd" onclick={() => client.setMode("attackGround")} title="Tir au sol"><Icon name="ground" size={17} /></button>
         {#if anyEng}<button class="cmd" onclick={() => client.setMode("reclaim")} title="Recycler"><Icon name="reclaim" size={17} /><span class="key">{keyOf("reclaim")}</span></button>{/if}
-        {#if deployable}<button class="cmd" class:on={rooted || arkDeployed || citePhase === 1 || citePhase === 3} disabled={arkSel && arkDeployed && kinds.length === 1} onclick={() => client.deploySelected()} title={citeSel ? citeTitle : arkSel ? (arkDeployed ? "Camp déployé (Replier : il reprend la route)" : "Déployer le camp (15 s) : l'Arche devient un bâtiment, générateur, soute du camp, fonderie ou assembleur ; les modules se posent depuis sa fiche") : queen ? (rooted ? "Déraciner la Reine (3 s)" : "Enraciner (3 s) : immobile, nourrit son réseau, résiste et frappe mieux") : sylvanSel ? "S'enraciner (5 s) : elle devient une graine-mère provisoire, avec son terreau, son réseau et sa ponte (pas dans le désert, les terres volcaniques ni sur la lave)" : chenillards ? "Déployer : cliquez l'emplacement (R : tourner)" : ringsSel ? "Poser une plateforme d'anneaux sous l'éclaireur au sol (40 masse, 60 énergie) : reliée à la Cité, elle échange avec elle les unités au sol" : "Déployer"}><Icon name="deploy" size={17} /><span class="key">{keyOf("deploy")}</span></button>{/if}
+        {#if deployable}<button class="cmd" class:on={rooted || dturretUp || arkDeployed || citePhase === 1 || citePhase === 3} disabled={arkSel && arkDeployed && kinds.length === 1} onclick={() => client.deploySelected()} title={citeSel ? citeTitle : dturret ? (dturretUp ? "Replier (2 s, sans tirer) : elle peut rouler de nouveau, à sa puissance de base" : "Déployer (4 s, immobile et sans tirer) : dégâts doublés et −30 % de dégâts subis, immobile ; un ordre de déplacement la replie") : arkSel ? (arkDeployed ? "Camp déployé (Replier : il reprend la route)" : "Déployer le camp (15 s) : l'Arche devient un bâtiment, générateur, soute du camp, fonderie ou assembleur ; les modules se posent depuis sa fiche") : queen ? (rooted ? "Déraciner la Reine (3 s)" : "Enraciner (3 s) : immobile, nourrit son réseau, résiste et frappe mieux") : sylvanSel ? "S'enraciner (5 s) : elle devient une graine-mère provisoire, avec son terreau, son réseau et sa ponte (pas dans le désert, les terres volcaniques ni sur la lave)" : chenillards ? "Déployer : cliquez l'emplacement (R : tourner)" : ringsSel ? "Poser une plateforme d'anneaux sous l'éclaireur au sol (40 masse, 60 énergie) : reliée à la Cité, elle échange avec elle les unités au sol" : "Déployer"}><Icon name="deploy" size={17} /><span class="key">{keyOf("deploy")}</span></button>{/if}
         {#if arkSel && arkDeployed}<button class="cmd" onclick={() => client.arkAnchor(false)} title="Replier le camp (10 s) : tous les modules reliés à l'Arche se replient et la suivent en file, dans la même disposition au déploiement suivant"><Icon name="fold" size={17} />{#if keyOf("cancelBuilding")}<span class="key">{keyOf("cancelBuilding")}</span>{/if}</button>{/if}
         {#if chenillards && ui.race === 2}
           <!-- chenillards des Transhumants : s'atteler au convoi de l'Arche (aussi clic droit sur l'Arche), ou le quitter -->

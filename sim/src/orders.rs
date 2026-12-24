@@ -741,6 +741,9 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
                     } else if k == U_SYLVAN {
                         // Sylve errante de la Souche : elle s'enracine en graine-mère provisoire (voir sylve.rs)
                         crate::sylve::toggle(w, s);
+                    } else if k == U_DEPLOY_TURRET {
+                        // tourelle mobile des Industriels : elle se déploie (4 s) ou se replie (2 s), voir tourelle_mobile.rs
+                        crate::tourelle_mobile::toggle(w, s);
                     } else if k == U_SONDE || (crate::combat::needs_deploy(k) && !is_roll_droid(k)) {
                         // (le droïde roulant se déploie seul à l'arrêt)
                         clear_orders(w, s);

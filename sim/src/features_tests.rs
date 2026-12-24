@@ -1287,28 +1287,6 @@ fn guardian_front_armor_and_deployed_turret_armor() {
     assert_eq!(hit(&mut w, t, (120 * TILE, 115 * TILE)), 70);
 }
 
-/// Tourelle mobile : elle ne tire qu'une fois déployée (seule, à l'arrêt, avec une cible).
-#[test]
-fn deploy_turret_fires_only_when_deployed() {
-    let mut w = world(&[0, 1]);
-    flatten(&mut w, 80, 80, 150, 150);
-    let t = w.spawn_unit(U_DEPLOY_TURRET, 0, 100 * TILE, 110 * TILE);
-    // une cible sans arme dans son champ de vision (20 cases)
-    w.spawn_unit(U_JAMMER, 1, 118 * TILE, 110 * TILE);
-    let fired = |w: &World| w.projectiles.iter().any(|p| p.weapon == 49);
-    for _ in 0..30 {
-        w.step(&[]);
-        assert!(!fired(&w), "pas de tir avant le déploiement");
-    }
-    let mut ok = false;
-    for _ in 0..120 {
-        w.step(&[]);
-        ok |= fired(&w);
-    }
-    assert!(w.units.cold[w.unit(t).unwrap()].deployed, "déployée");
-    assert!(ok, "tire une fois déployée");
-}
-
 /// Lance-roquettes : 16 roquettes non guidées, dispersées autour du point visé.
 #[test]
 fn rocket_salvo_is_scattered() {

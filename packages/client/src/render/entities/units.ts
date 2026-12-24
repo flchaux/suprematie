@@ -4,7 +4,7 @@
 // rayons des ingénieurs ; puis les fantômes (unités qui viennent de passer une porte ou des anneaux) et
 // les coques vides des œufs éclos.
 import * as THREE from "three/webgpu";
-import { PARASITE_WORDS, UNIT_WORDS, UF, Layer } from "@supreme/shared";
+import { PARASITE_WORDS, UNIT_WORDS, UF, Layer, TOURELLE_DEPLOY, TOURELLE_FOLD } from "@supreme/shared";
 import { condShown, depMatrix, doorMatrix, recoilPhase, strikePhase, strikeRotation, strikeTime, unitSize, variantOf, wheelAngle, withTow, withVariant } from "../../models/generator.ts";
 import { BIRTH_TIME, birthScale, CHRYSALIS_STILL, chrysalisPose, eggPose, HUSK_LIFE, huskPose } from "../eggAnim.ts";
 import { footfalls, GAIT_STILL, gaitAmp, halfStride, KNEEL_TIME, legAngles, legFold, splayAngles, splayStride, stanceDrop, stepSurge, stepWeight, surgeCadence, type LegAngles, type SplayAngles } from "../gait.ts";
@@ -277,12 +277,14 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     const tripod = def.key === "tripod";
     // Arche : stabilisateurs, volets en auvent et mât sortent quand elle se déploie (pivots « dep|… »)
     const ark = def.key === "ark";
-    const packLen = queen ? 60 : worm ? (packing === 1 ? WORM_DIVE : WORM_RISE) : dune ? (packing === 1 ? DUNE_DIVE : DUNE_RISE) : tripod ? (packing === 1 ? TRIPOD_LEAVE : TRIPOD_UNFOLD) : def.turret ? (packing === 1 ? 40 : 30) : ark ? (packing === 1 ? ARK_DEPLOY : ARK_FOLD) : (packing === 1 ? 300 : 200) / (packing && e.quickKeys.some(has) ? 2 : 1);
+    // tourelle mobile des Industriels : bras stabilisateurs (pivots « dep|… »), déploiement 4 s, repli 2 s
+    const dturret = def.key === "deploy_turret";
+    const packLen = queen ? 60 : worm ? (packing === 1 ? WORM_DIVE : WORM_RISE) : dune ? (packing === 1 ? DUNE_DIVE : DUNE_RISE) : tripod ? (packing === 1 ? TRIPOD_LEAVE : TRIPOD_UNFOLD) : dturret ? (packing === 1 ? TOURELLE_DEPLOY : TOURELLE_FOLD) : def.turret ? (packing === 1 ? 40 : 30) : ark ? (packing === 1 ? ARK_DEPLOY : ARK_FOLD) : (packing === 1 ? 300 : 200) / (packing && e.quickKeys.some(has) ? 2 : 1);
     const packT = packing ? Math.min(1, (f.tick - (st.packTick ?? f.tick) + alpha) / packLen) : 0;
     // animations décrites dans le modèle (pivots « dep|… ») : avancement 0 replié, 1 déployé
     // (transport : sa porte suit sa pose, `st.dep`, pendant qu'il se pose aussi ; le bit 29, qui la signale, n'est pas
     // ici un déploiement de chenillard : avec `packT`, la rampe restait fermée puis s'ouvrait d'un coup une fois posé)
-    let depP = def.carry > 0 ? (st.dep ?? 0) : packing === 1 ? packT : packing === 2 ? 1 - packT : lands ? (st.dep ?? 0) : (def.turret || ark) && flags & UF.DEPLOYED ? 1 : 0;
+    let depP = def.carry > 0 ? (st.dep ?? 0) : packing === 1 ? packT : packing === 2 ? 1 - packT : lands ? (st.dep ?? 0) : (def.turret || ark || dturret) && flags & UF.DEPLOYED ? 1 : 0;
     // Porte-faix qui débarque : les jambes plient, le ventre descend jusqu'au sol (pieds posés, à plat), puis la rampe
     // de la soute s'abaisse (pivot « dep|… » du modèle, sur la fin de l'avancement)
     const kneel = km.kneel > 0 ? smooth(st.dep ?? 0) * km.kneel : 0;
