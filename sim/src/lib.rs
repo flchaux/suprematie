@@ -63,6 +63,7 @@ pub mod sorties;
 pub mod souche;
 pub mod sangsue;
 pub mod sylve;
+pub mod tourelle_mobile;
 pub mod transfert;
 pub mod trains;
 pub mod transhumants;
@@ -970,6 +971,8 @@ mod plans_tests;
 mod postures_tests;
 #[cfg(test)]
 mod batterie_tests;
+#[cfg(test)]
+mod tourelle_mobile_tests;
 #[cfg(test)]
 mod canons_tests;
 #[cfg(test)]

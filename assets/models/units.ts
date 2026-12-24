@@ -1941,6 +1941,23 @@ export const UNIT_MODELS: Record<string, Model> = {
       ]),
       { shape: "cylinder", sides: 6, radius: 0.21, height: 0.1, pos: [1.5, 0.64, 1.2], rot: [0, 0, 90], color: "hazard", mirror: true },
       { shape: "cylinder", sides: 6, radius: 0.21, height: 0.1, pos: [1.5, 0.64, -1.2], rot: [0, 0, 90], color: "hazard", mirror: true },
+      // déploiement (pivots « dep|… », avancement 0 repliée, 1 déployée ; 4 s, repli 2 s, sim/src/tourelle_mobile.rs) :
+      // quatre bras sortent des flancs (première moitié), puis leur vérin descend poser un patin au sol. Pièces décrites
+      // déployées ; chaque étape dit le décalage à l'état replié.
+      ...[1, -1].flatMap((s) =>
+        [1.2, -1.2].flatMap((z): Part[] => {
+          const nom = `${s > 0 ? "d" : "g"}${z > 0 ? "av" : "ar"}`;
+          const bras = `dep|t:${-s * 0.55},0,0:0:0.5#bras_${nom}`;
+          const verin = `dep|t:${-s * 0.55},0,0:0:0.5|t:0,0.3,0:0.5:1#verin_${nom}`;
+          return [
+            { shape: "box", size: [0.72, 0.12, 0.16], pos: [s * 1.84, 0.62, z], color: "metal", pivot: bras },
+            { shape: "box", size: [0.6, 0.02, 0.17], pos: [s * 1.86, 0.69, z], color: "hazard", fine: true, pivot: bras },
+            { shape: "cylinder", sides: 8, radius: 0.08, height: 0.14, pos: [s * 2.12, 0.62, z], color: "dark", fine: true, pivot: bras },
+            { shape: "cylinder", sides: 6, radius: 0.045, height: 0.58, pos: [s * 2.12, 0.33, z], color: "steel", pivot: verin },
+            { shape: "cylinder", sides: 8, radius: 0.2, radiusTop: 0.13, height: 0.06, pos: [s * 2.12, 0.03, z], color: "rust", pivot: verin },
+          ];
+        }),
+      ),
       // couronne d'acier (pivot) et tourelle à pans
       { shape: "cylinder", sides: 12, radius: 0.85, height: 0.18, bevel: 0.03, pos: [0, 1.01, -0.1], color: "steel", pivot: "tourelle" },
       { shape: "extrude", profile: [[-0.7, -0.85], [0.7, -0.85], [0.78, -0.5], [0.78, 0.5], [0.6, 0.85], [-0.6, 0.85], [-0.78, 0.5], [-0.78, -0.5]], depth: 0.62, bevel: 0.05, pos: [0, 1.4, -0.2], rot: [90, 0, 0], color: "faction", parent: "tourelle" },
