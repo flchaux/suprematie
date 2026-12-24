@@ -39,7 +39,7 @@ const ORDER_BUILD = 6;
 /** code de l'ordre de recyclage (Order::Reclaim) */
 const ORDER_RECLAIM = 8;
 /** Chantiers qui rallument une base à l'arrêt : en panne, le commandant ne travaille qu'à ceux-là (voir `engineers`). */
-const RESCUE = new Set(["fuel", "fueldepot", "rescuegen"]);
+const RESCUE = new Set(["fuel", "fuelpower", "rescuegen"]);
 
 export interface SpotState {
   kind: number;

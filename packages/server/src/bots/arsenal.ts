@@ -19,6 +19,7 @@ import { newProject } from "./engineers.ts";
 import { slotKind, slotRecipe, slotEst, slotAvailable, hasFactorySlot } from "./builders.ts";
 import { researchWants } from "./research.ts";
 import { oreOpen, dryAt } from "./mines.ts";
+import { planPowerGen } from "./power.ts";
 import type { SkirmishAI, EngBuilder } from "./ai.ts";
 
 /** Ateliers de la rangée centrale ; les câbles vont droit à l'atelier de circuits collé (voir planArsenal). */
@@ -290,7 +291,8 @@ export function arsenalBuilders(ai: SkirmishAI, L: EngBuilder[]): void {
       prio: mod.prod < mod.use * 0.6 ? 940 : 790,
       est: [10, 8],
       make: () => {
-        const g = ai.planner.planGenerator(mod);
+        // collé au dépôt d'une mine de combustible, relié au réseau (un générateur n'a plus de drone : 24 décembre 2026)
+        const g = planPowerGen(ai, mod);
         if (!g) return null;
         mod.prod += 400;
         return newProject(ai, "power" + ARSENAL_ID, g, {});
@@ -308,8 +310,9 @@ export function arsenalBuilders(ai: SkirmishAI, L: EngBuilder[]): void {
 }
 
 // ---------- Relais logistiques ----------
-// Les drones d'un générateur et d'une usine ne puisent qu'à 30 cases. Une chaîne de relais relie au dépôt de
-// l'arsenal les mines de combustible (ses générateurs) et les usines navales trop loin de lui.
+// Les drones d'une usine ne puisent qu'à 30 cases. Une chaîne de relais relie au dépôt de l'arsenal les mines de
+// combustible et les usines navales trop loin de lui (les générateurs n'ont plus de drone : ils puisent à leur dépôt
+// collé).
 
 function relaysAlive(ai: SkirmishAI): [number, number][] {
   return ai.arsenal.relays.filter(([x, y]) => {
@@ -703,7 +706,7 @@ function nextMine(ai: SkirmishAI, n: number): number {
   const want: [number, number][] = [[it.iron_ore, n >= 9 ? 3 : n >= 5 ? 2 : 1], [it.copper_ore, n >= 6 ? 1 : 0]];
   const plan = ai.arsenal.plan as ArsenalPlan;
   const ready = (type: string) => plan.slots.some((s) => s.type === type && built(ai, s.x, s.y, slotKind(ai, type)));
-  // hydrocarbure : d'abord le combustible des générateurs voisins (leurs drones puisent au dépôt), puis la raffinerie
+  // hydrocarbure : pour la raffinerie (et les relais qui le portent ailleurs)
   if (n >= 4) want.unshift([it.hydrocarbon, ready("R:fuel") && n >= 14 ? 2 : 1]);
   if (ready("F:wafer")) want.unshift([it.silicon, 1]);
   // cristal brut, pour la raffinerie de cristal (lots 5 et 6, cellules d'énergie)

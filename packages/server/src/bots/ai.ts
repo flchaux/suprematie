@@ -34,7 +34,7 @@ import { Planner, type Module, type Placement, type Slot } from "./layout.ts";
 import { PERSONA, type Persona } from "./personas.ts";
 import { Army } from "./army.ts";
 import { newArsenal, arsenalThink, type ArsenalState } from "./arsenal.ts";
-import { mineRefineThink } from "./fuel.ts";
+import { mineRefineThink, sampleMainGen } from "./fuel.ts";
 import { mineUpkeep } from "./mines.ts";
 import { newNavy, navyGoal, navyFactories, navyThink, type NavyState } from "./navy.ts";
 import { newLanding, landingGoal, landingFactories, landingThink, type LandingState } from "./landing.ts";
@@ -182,6 +182,15 @@ export class SkirmishAI implements Bot {
   prof = typeof process !== "undefined" && process.env?.BOTPROF === "1";
   /** mines de combustible (extracteur d'hydrocarbure + dépôt) : indices dans `spots` */
   fuelMines: number[] = [];
+  /** tapis de combustible des dépôts de mines au générateur principal (fuel.ts, `fuelBeltBuilder`) : gisement de chaque
+   * mine et placements du tapis prévu */
+  fuelBelts: { mine: number; places: Placement[] }[] = [];
+  /** pas de nouvel essai de tapis de combustible avant ce tick */
+  fuelBeltNext = 0;
+  /** relevés (toutes les 10 s) du réservoir du générateur principal : vrai s'il était presque vide */
+  mainGenDry: boolean[] = [];
+  fuelRepowerNext = 0;
+  fuelSampleNext = 0;
   /** charge électrique lissée (kW) : dimensionne les mines de combustible */
   loadAvg = 0;
   /** générateurs auxquels aucun dépôt ne peut être collé : pas de nouvel essai avant ce tick */
@@ -457,6 +466,7 @@ export class SkirmishAI implements Bot {
       t0 = t1;
     };
     mineUpkeep(this, out);
+    sampleMainGen(this);
     engineers(this, out);
     lap("ingénieurs");
     if (this.thinkN % 2 === 0) {

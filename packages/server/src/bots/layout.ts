@@ -207,6 +207,12 @@ export interface Module {
 
 /** Identifiant du faux module d'un arsenal (réseaux de tapis à part, voir `bnet`). */
 export const ARSENAL_ID = 100;
+/** Réseau des tapis de combustible (fuel.ts, `fuelBeltBuilder`) : ni un module ni l'arsenal. */
+export const FUEL_NET = 250;
+/** Coût d'une case de couloir pour un tapis de combustible (une case libre : 1). */
+const LANE_COST = 2;
+/** Coût d'une case de la zone de tête d'un module pour un tapis de combustible. */
+const KEEP_COST = 3;
 
 /** Emplacement d'un atelier de l'arsenal : le bâtiment (2 × 2) et ses bras. */
 export interface ArsenalSlot {
@@ -938,13 +944,11 @@ export class Planner {
     return x + w - 1 >= px - sup && x <= px + ps - 1 + sup && y + h - 1 >= py - sup && y <= py + ps - 1 + sup;
   }
 
-  /** Pylônes ou générateur nécessaires pour alimenter un rectangle. */
+  /** Pylônes nécessaires pour alimenter un rectangle. */
   ensurePower(x: number, y: number, w: number, h: number, prefer: [number, number][] = []): Placement[] {
     if (this.covered(x, y, w, h)) return [];
     const pyl = this.ids.b.pylon;
-    const gen = this.ids.b.generator;
     const pd = this.ids.data.buildings[pyl];
-    const gd = this.ids.data.buildings[gen];
     let lonely: [number, number] | null = null;
     for (const [px, py] of prefer) {
       if (!this.supplies(px, py, 1, pd.supply, x, y, w, h)) continue;
@@ -968,29 +972,15 @@ export class Planner {
       }
     }
     if (bestP) return [this.takePole(pyl, bestP[0], bestP[1])];
-    if (this.noGen) {
-      const pos = this.findFree(pyl, x + (w >> 1), y + (h >> 1), 1, pd.supply, 0);
-      return pos && this.supplies(pos[0], pos[1], 1, pd.supply, x, y, w, h) ? [this.takePole(pyl, pos[0], pos[1])] : [];
-    }
-    // générateur qui couvre directement le rectangle
-    const sup = gd.supply;
-    let bestG: [number, number] | null = null;
-    bestD = 1e9;
-    for (let gy = y - sup - 1; gy < y + h + sup; gy++) {
-      for (let gx = x - sup - 1; gx < x + w + sup; gx++) {
-        if (!this.supplies(gx, gy, 2, sup, x, y, w, h)) continue;
-        const d = Math.abs(gx - x) + Math.abs(gy - y);
-        if (d >= bestD || !this.genFits(gx, gy)) continue;
-        bestD = d;
-        bestG = [gx, gy];
-      }
-    }
-    if (bestG) return this.takeGen(bestG[0], bestG[1]);
-    // pylône isolé + générateur hors de la bande
-    if (lonely) {
+    // pylône isolé relié au réseau par des relais
+    if (lonely && !this.noGen) {
       const link = this.linkPylon(lonely[0], lonely[1]);
       if (link) return [...link, this.takePole(pyl, lonely[0], lonely[1])];
     }
+    // sinon un pylône isolé, que les relais de secours relieront (pas de générateur posé là : sans drone, rien ne lui
+    // apporterait son combustible ; 24 décembre 2026)
+    const pos = this.findFree(pyl, x + (w >> 1), y + (h >> 1), 1, pd.supply, 0);
+    if (pos && this.supplies(pos[0], pos[1], 1, pd.supply, x, y, w, h)) return [this.takePole(pyl, pos[0], pos[1])];
     if (process.env.BOTDEBUG) console.log("pas d'énergie pour", x, y, w, h);
     return [];
   }
@@ -1093,17 +1083,12 @@ export class Planner {
   }
 
   /**
-   * Relie au réseau un pylône prévu en (px, py) (pas encore dans la liste) : générateur proche, ou
-   * pylône relais vers le réseau existant ou vers un générateur.
+   * Relie au réseau un pylône prévu en (px, py) (pas encore dans la liste) : pylône relais vers le réseau existant.
+   * (Plus de générateur posé à côté : sans drone, rien ne lui apporterait son combustible ; 24 décembre 2026.)
    */
   linkPylon(px: number, py: number): Placement[] | null {
     const pyl = this.ids.b.pylon;
-    const gen = this.ids.b.generator;
     const pd = this.ids.data.buildings[pyl];
-    const gd = this.ids.data.buildings[gen];
-    const rg = Math.min(pd.connect, gd.connect) - 0.2;
-    const g = this.findGenNear(px, py, rg);
-    if (g) return this.takeGen(g[0], g[1]);
     const relays: [number, number, number][] = [];
     const R = pd.connect - 0.3;
     for (let ry = py - 9; ry <= py + 9; ry++) {
@@ -1121,13 +1106,6 @@ export class Planner {
       if (!this.connected(rx, ry, 1, pd.connect)) continue;
       if (!this.sim.canPlace(this.slot, pyl, rx, ry, 0)) continue;
       return [this.takePole(pyl, rx, ry)];
-    }
-    let n = 0;
-    for (const [rx, ry] of relays) {
-      if (n++ > 40) break;
-      if (!this.sim.canPlace(this.slot, pyl, rx, ry, 0)) continue;
-      const g2 = this.findGenNear(rx, ry, rg);
-      if (g2) return [...this.takeGen(g2[0], g2[1]), this.takePole(pyl, rx, ry)];
     }
     return null;
   }
@@ -1183,9 +1161,9 @@ export class Planner {
       const x = best % this.w;
       const y = (best / this.w) | 0;
       if (!bestLinked && !this.noGen) {
+        // (pas de relais vers le réseau : relais isolé quand même, que les relais de secours relieront)
         const link = this.linkPylon(x, y);
-        if (!link) break;
-        out.push(...link);
+        if (link) out.push(...link);
       }
       out.push(this.takePole(pyl, x, y));
       unc = unc.filter(([tx, ty]) => !this.covered(tx, ty, 1, 1));
@@ -1346,9 +1324,9 @@ export class Planner {
   }
 
   // ---------- Combustible ----------
-  // Un générateur ne produit rien sans combustible : chacun reçoit un dépôt collé, qui y verse
-  // l'hydrocarbure de la réserve ; la réserve est remplie par des extracteurs d'hydrocarbure collés à un
-  // dépôt (« mines de combustible », sans électricité).
+  // Un générateur ne produit rien sans combustible, et ne va pas le chercher par drone : il est collé au dépôt d'une
+  // « mine de combustible » (extracteur d'hydrocarbure collé à un dépôt, sans électricité), ou reçoit un tapis qui en
+  // part (générateur principal, `planFuelBelt`).
 
   /** Cases du plan acceptées pour un dépôt de combustible ou une mine de combustible. */
   fuelCellOk(x: number, y: number, keep: boolean): boolean {
@@ -1385,18 +1363,18 @@ export class Planner {
   }
 
   /**
-   * Emplacement d'un dépôt collé à une face du bâtiment carré (bx, by, s) : un dépôt collé à un
-   * générateur l'alimente depuis la réserve. `keep` : la zone de tête d'un module est permise.
+   * Emplacements d'un dépôt collé à une face du bâtiment carré (bx, by, s), le meilleur d'abord : un dépôt collé à un
+   * générateur l'alimente depuis son stock (dépôt d'arrivée des tapis de combustible, `planFuelBelt`). `keep` : la zone
+   * de tête d'un module est permise.
    */
-  depotSpotNear(bx: number, by: number, s: number, keep: boolean): [number, number] | null {
+  depotSpotsNear(bx: number, by: number, s: number, keep: boolean): [number, number][] {
     const dep = this.ids.b.depot;
     const cands: [number, number][] = [];
     for (let k = -1; k < s; k++) {
       cands.push([bx - 2, by + k], [bx + s, by + k], [bx + k, by - 2], [bx + k, by + s]);
     }
     // de préférence hors de la bande d'un module et de sa zone de tête (places des ateliers et tapis)
-    let best: [number, number] | null = null;
-    let bestCost = 1e9;
+    const out: { at: [number, number]; cost: number }[] = [];
     for (const [x, y] of cands) {
       let ok = true;
       let cost = 0;
@@ -1404,14 +1382,16 @@ export class Planner {
         if (!this.fuelCellOk(x + (t & 1), y + (t >> 1), keep)) ok = false;
         else if (this.plan[this.idx(x + (t & 1), y + (t >> 1))] !== P_FREE) cost += 3;
       }
-      if (!ok || cost >= bestCost) continue;
+      if (!ok) continue;
       for (const [tx, ty] of this.depotRing(x, y, bx, by, s)) if (this.inside(tx, ty) && this.plan[this.idx(tx, ty)] === P_RES) cost++;
-      if (cost >= bestCost || !this.sim.canPlace(this.slot, dep, x, y, 0) || !this.ringClear(x, y, bx, by, s)) continue;
-      bestCost = cost;
-      best = [x, y];
+      if (!this.sim.canPlace(this.slot, dep, x, y, 0) || !this.ringClear(x, y, bx, by, s)) continue;
+      out.push({ at: [x, y], cost });
     }
-    return best;
+    out.sort((a, b) => a.cost - b.cost);
+    return out.map((o) => o.at);
   }
+
+
 
   /**
    * Emplacement d'un bâtiment 2 × 2 (`kind`) collé à une face du bâtiment carré (bx, by, s) : générateur de secours
@@ -1460,19 +1440,6 @@ export class Planner {
     return spots.map(([x, y]) => this.takePole(pyl, x, y));
   }
 
-  /** Générateur (2 × 2) posable en (gx, gy), avec la place d'un dépôt collé pour son combustible. */
-  genFits(gx: number, gy: number): boolean {
-    return this.rectFree(this.ids.b.generator, gx, gy, 0, 2, false) && this.depotSpotNear(gx, gy, 2, false) !== null;
-  }
-
-  /** Générateur et son dépôt de combustible collé (voir genFits). */
-  takeGen(gx: number, gy: number): Placement[] {
-    const d = this.depotSpotNear(gx, gy, 2, false);
-    const out = [this.takePole(this.ids.b.generator, gx, gy)];
-    if (d) out.push(this.takeFuelDepot(d[0], d[1], gx, gy, 2));
-    return out;
-  }
-
   /** Dépôt de combustible collé au bâtiment (ex, ey, es) ; ses autres faces restent libres de bâtiments. */
   takeFuelDepot(x: number, y: number, ex: number, ey: number, es: number): Placement {
     this.mark(x, y, 2, P_BLD);
@@ -1517,6 +1484,155 @@ export class Planner {
     if (!best) return this.fail("pas de place pour le dépôt");
     this.mark(sx, sy, 2, P_BLD);
     return [{ kind: ext, x: sx, y: sy, dir: best.dir, tag: "extractor" }, this.takeFuelDepot(best.x, best.y, sx, sy, 2)];
+  }
+
+  /**
+   * Tapis de combustible : du dépôt (dx, dy) d'une mine de combustible au dépôt (tx, ty) collé au générateur principal,
+   * qui l'alimente (sim : un dépôt collé verse son combustible au générateur). Les générateurs ne vont pas chercher leur
+   * combustible par drone : le dépôt de la mine pose lui-même son stock sur un tapis qui part d'une de ses faces (sim
+   * `takes_from_face`). Seule la première case prend au dépôt : les suivantes sont alimentées par le tapis qui les
+   * précède, et ne prennent rien aux bâtiments qu'elles longent. Le tapis peut passer sur un couloir (`P_LANE` : bord
+   * d'une bande de module, abords d'un dépôt ; un tapis ne gêne pas la marche), à `LANE_COST` la case : autour du
+   * générateur principal, les bandes des modules et leurs couloirs prennent presque toute la place (graine 7102, dès
+   * la première minute, aucun chemin hors des couloirs pour deux joueurs sur quatre).
+   *
+   * Le tapis finit dans un dépôt, pas dans le générateur : un objet qui n'est pas du combustible (bras ou fonderie
+   * voisins, graine 7001 à la 17e minute) bloquait la file à l'entrée du générateur ; un dépôt prend tout. Il sert aussi
+   * de réserve.
+   *
+   * Un tapis s'arrête hors zone électrique : alimenté par le seul générateur principal, il s'arrêterait dès que ce
+   * générateur est à sec, et ne le remplirait plus jamais. Ses relais sont donc posés comme si le générateur principal
+   * (`main` : son coin et sa taille) ne couvrait rien ; ils se relient au reste du réseau.
+   *
+   * `avoid` : cases interdites, celles qui touchent un gisement autre que d'hydrocarbure. Un extracteur pose son minerai
+   * sur tout tapis devant lui, même en pleine ligne (sim `tick_extractor`) : une mine de fer posée plus tard contre le
+   * tapis y versait son minerai (graine 7001, 10e minute).
+   */
+  planFuelBelt(dx: number, dy: number, tx: number, ty: number, main: [number, number, number], avoid: Set<number>, maxNodes = 20000, maxCost = 120): Placement[] | null {
+    const W = this.w;
+    const ts = 2;
+    const inT = (x: number, y: number) => x >= tx && x < tx + ts && y >= ty && y < ty + ts;
+    // direction de la case (x, y) vers le dépôt d'arrivée, -1 si elle n'y touche pas par une face
+    const into = (x: number, y: number) => {
+      for (let d = 0; d < 4; d++) if (inT(x + DX[d], y + DY[d])) return d;
+      return -1;
+    };
+    // case libre ; couloir qui ne longe aucun bâtiment prévu (sortie d'usine), hors des abords des deux dépôts ; zone
+    // de tête d'un module (`P_KEEP`, gardée pour ses tapis d'amenée) en dernier recours, à `KEEP_COST` la case
+    // (graine 7405, J3 : module 0 bloqué dès la 3e minute quand elle coûtait comme une case libre ; graine 7001, J1 :
+    // sans elle, 63 cases au lieu de 10 et la base en panne à la 3e minute)
+    const nearEnds = (x: number, y: number) => (x >= dx - 1 && x <= dx + 2 && y >= dy - 1 && y <= dy + 2) || (x >= tx - 1 && x <= tx + ts && y >= ty - 1 && y <= ty + ts);
+    const touchesBld = (x: number, y: number) => {
+      for (let d = 0; d < 4; d++) {
+        const ax = x + DX[d];
+        const ay = y + DY[d];
+        if (this.inside(ax, ay) && this.plan[this.idx(ax, ay)] === P_BLD) return true;
+      }
+      return false;
+    };
+    const freeOk = (x: number, y: number) => this.inside(x, y) && this.plan[this.idx(x, y)] === P_FREE && this.sim.canPlace(this.slot, this.ids.b.belt1, x, y, 0);
+    const laneOk = (x: number, y: number) => this.inside(x, y) && this.plan[this.idx(x, y)] === P_LANE && (nearEnds(x, y) || !touchesBld(x, y)) && this.sim.canPlace(this.slot, this.ids.b.belt1, x, y, 0);
+    const keepOk = (x: number, y: number) => this.inside(x, y) && this.plan[this.idx(x, y)] === P_KEEP && this.sim.canPlace(this.slot, this.ids.b.belt1, x, y, 0);
+    const free = (x: number, y: number) => !avoid.has(y * W + x) && (freeOk(x, y) || laneOk(x, y) || keepOk(x, y));
+    // une face du dépôt d'arrivée au moins doit être libre (sinon l'A* parcourt toute sa zone pour rien)
+    let open = false;
+    for (let o = 0; o < ts && !open; o++) open = free(tx - 1, ty + o) || free(tx + ts, ty + o) || free(tx + o, ty - 1) || free(tx + o, ty + ts);
+    if (!open) return this.fail("dépôt du générateur sans face libre");
+    let best: number[] | null = null;
+    let bestCost = Infinity;
+    let bestEnd = 0;
+    for (let k = 0; k < 2; k++) {
+      for (const [sx, sy, d] of [[dx + 2, dy + k, 0], [dx + k, dy + 2, 1], [dx - 1, dy + k, 2], [dx + k, dy - 1, 3]] as [number, number, number][]) {
+        if (!free(sx, sy)) continue;
+        const s0 = sy * W + sx;
+        // tout de suite au dépôt d'arrivée
+        if (into(sx, sy) === d) {
+          best = [s0];
+          bestCost = 0;
+          bestEnd = d;
+          break;
+        }
+        const nx = sx + DX[d];
+        const ny = sy + DY[d];
+        if (!free(nx, ny)) continue;
+        // A* de la case suivante (le tapis de départ est tourné vers l'extérieur du dépôt) jusqu'à une case collée au
+        // dépôt d'arrivée ; la case de départ est hors du chemin
+        const st = ++this.stampN;
+        const heap = this.heap;
+        heap.clear();
+        const h = (x: number, y: number) => Math.max(0, Math.abs(x - (tx + ts / 2)) + Math.abs(y - (ty + ts / 2)) - ts / 2);
+        const n0 = ny * W + nx;
+        this.stamp[s0] = st;
+        this.gcost[s0] = 0;
+        this.from[s0] = -1;
+        this.stamp[n0] = st;
+        this.gcost[n0] = 1;
+        this.from[n0] = s0;
+        heap.push(1 + h(nx, ny), n0);
+        let n = 0;
+        let found = -1;
+        let fd = 0;
+        while (heap.size > 0 && n++ < maxNodes) {
+          const i = heap.pop();
+          const x = i % W;
+          const y = (i / W) | 0;
+          const g = this.gcost[i];
+          const e = into(x, y);
+          if (e >= 0) {
+            found = i;
+            fd = e;
+            break;
+          }
+          if (g >= maxCost || g + 1 >= bestCost) continue;
+          for (let q = 0; q < 4; q++) {
+            const ax = x + DX[q];
+            const ay = y + DY[q];
+            const j = ay * W + ax;
+            if (avoid.has(j)) continue;
+            // couloir (bord d'une bande de module, abords d'un dépôt) : permis, plus cher qu'une case libre
+            const c = freeOk(ax, ay) ? 1 : laneOk(ax, ay) ? LANE_COST : keepOk(ax, ay) ? KEEP_COST : 0;
+            if (c === 0) continue;
+            if (this.stamp[j] === st && this.gcost[j] <= g + c) continue;
+            this.stamp[j] = st;
+            this.gcost[j] = g + c;
+            this.from[j] = i;
+            heap.push(g + c + h(ax, ay), j);
+          }
+        }
+        if (found < 0) continue;
+        const path: number[] = [];
+        for (let c = found; c !== -1; c = this.from[c]) path.push(c);
+        path.reverse();
+        if (this.gcost[found] < bestCost) {
+          best = path;
+          bestCost = this.gcost[found];
+          bestEnd = fd;
+        }
+      }
+      if (best && best.length === 1) break;
+    }
+    if (!best) return this.fail("pas de chemin du dépôt de la mine au dépôt du générateur");
+    const belt = this.ids.b.belt1;
+    const out: Placement[] = [];
+    for (let k = 0; k < best.length; k++) {
+      const i = best[k];
+      const x = i % W;
+      const y = (i / W) | 0;
+      const d = k + 1 < best.length ? dirOf((best[k + 1] % W) - x, ((best[k + 1] / W) | 0) - y) : bestEnd;
+      this.plan[i] = P_BELT;
+      this.bdir[i] = d;
+      this.bnet[i] = FUEL_NET;
+      out.push({ kind: belt, x, y, dir: d, tag: "fuel" });
+    }
+    // relais du tapis sans compter la zone du générateur principal
+    const k = this.poles.findIndex((p) => p.x === main[0] && p.y === main[1] && p.s === main[2]);
+    const pole = k >= 0 ? this.poles.splice(k, 1)[0] : null;
+    try {
+      out.push(...this.powerBelts(this.pathTiles(best)));
+    } finally {
+      if (pole) this.poles.splice(k, 0, pole);
+    }
+    return out;
   }
 
   /**
@@ -1727,47 +1843,6 @@ export class Planner {
     const out: [number, number][] = [];
     for (let i = 0; i < this.plan.length; i++) if (this.bnet[i] === net && this.plan[i] === P_BELT) out.push([i % this.w, (i / this.w) | 0]);
     return out;
-  }
-
-  findGenNear(px: number, py: number, r: number): [number, number] | null {
-    let best: [number, number] | null = null;
-    let bestD = 1e9;
-    const R = Math.ceil(r) + 1;
-    for (let gy = py - R; gy <= py + R; gy++) {
-      for (let gx = px - R; gx <= px + R; gx++) {
-        const dx = gx + 1 - (px + 0.5);
-        const dy = gy + 1 - (py + 0.5);
-        const d = dx * dx + dy * dy;
-        if (d > r * r || d >= bestD) continue;
-        if (!this.genFits(gx, gy)) continue;
-        bestD = d;
-        best = [gx, gy];
-      }
-    }
-    return best;
-  }
-
-  /** Générateur supplémentaire relié au réseau d'un module (production d'énergie), avec son dépôt de combustible. */
-  planGenerator(m: Module): Placement[] | null {
-    const gen = this.ids.b.generator;
-    const gd = this.ids.data.buildings[gen];
-    let best: [number, number] | null = null;
-    let bestD = 1e9;
-    const R = m.L / 2 + BAND + 8;
-    for (let gy = m.cy - R; gy <= m.cy + R; gy++) {
-      for (let gx = m.cx - R; gx <= m.cx + R; gx++) {
-        const d = Math.abs(gx - m.cx) + Math.abs(gy - m.cy);
-        if (d >= bestD) continue;
-        if (!this.inside(gx, gy) || this.plan[this.idx(gx, gy)] !== P_FREE) continue;
-        if (!this.connected(gx, gy, 2, gd.connect - 0.5)) continue;
-        if (!this.genFits(gx, gy)) continue;
-        // ne pas coller les générateurs aux tapis d'amenée
-        bestD = d;
-        best = [gx, gy];
-      }
-    }
-    if (!best) return null;
-    return this.takeGen(best[0], best[1]);
   }
 
   // ---------- Extracteurs et tapis d'amenée ----------
