@@ -12,5 +12,4 @@ export function createBot(ctx: BotContext): Bot {
   if (race === RACE_TRANSH) return new TranshAI({ ...ctx, race });
   return new SkirmishAI(ctx);
 }
-export const PERSONALITIES = ["adaptive", "rush", "turtle", "tech"] as const;
 export type { Bot, BotContext, MapInfo } from "./types.ts";

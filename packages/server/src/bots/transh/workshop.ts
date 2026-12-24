@@ -427,10 +427,8 @@ export function kitsThink(ai: TranshAI, out: Cmd[]): void {
   const spare = ai.stock(rel) - researchReserve(ai);
   for (const [key, kit] of Object.entries(KITS)) {
     if (!ai.tp.troops[key] || !unitOk(ai, key)) continue;
-    // Rush : fumigènes plutôt que le bras de réparation sur ses cavaliers (il attaque tôt et se replie)
-    const set = key === "rider" && ai.tp.name === "rush" ? [kit[0], kit[1], "rider_smoke"] : kit;
     const kind = ai.ids.u[key];
-    const ids = set.map((k) => {
+    const ids = kit.map((k) => {
       const i = k ? modIx.get(k) : undefined;
       if (i === undefined) return 0;
       const t = mods[i].tech;

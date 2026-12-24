@@ -36,7 +36,6 @@ export function lobbyPlayersFromSave(meta: SaveMeta): LobbyPlayer[] {
     slot: i,
     name: p.name,
     bot: p.bot,
-    personality: p.personality,
     aix: p.aix,
     level: p.level,
     team: p.team,

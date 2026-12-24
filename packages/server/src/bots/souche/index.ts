@@ -10,7 +10,7 @@
 //   morph.ts     métamorphose en cocon sur le terreau
 //   queen.ts     Reine (enracinement, fuite)
 //   harass.ts    harcèlement (petit groupe rapide en mission « raid »)
-//   personas.ts  personnalités de la Souche
+//   personas.ts  réglages de la Souche
 import type { Cmd } from "@supreme/shared";
 import { rally, BUILD_FULL } from "@supreme/shared";
 import { TILE } from "../util.ts";
@@ -22,7 +22,7 @@ import { soucheResearch } from "./research.ts";
 import { fuseThink, morphThink } from "./morph.ts";
 import { queenThink } from "./queen.ts";
 import { harass } from "./harass.ts";
-import { armyPersona, souchePersona } from "./personas.ts";
+import { SOUCHE_ARMY, SOUCHE_PERSONA } from "./personas.ts";
 import { heartCenter } from "./growth.ts";
 import { feedHearts } from "./hearts.ts";
 import { newSouche, type SoucheState } from "./state.ts";
@@ -31,17 +31,15 @@ import { pickTarget, FRONT_GAIN } from "../strategy.ts";
 import { T as TL } from "../intel.ts";
 
 export type { SoucheState } from "./state.ts";
-export { souchePersona } from "./personas.ts";
 
 export function soucheThink(ai: SkirmishAI, out: Cmd[]): void {
   if (!ai.souche) {
     ai.souche = newSouche();
-    const P = souchePersona(ai.persona.name);
-    ai.army.attackSize = P.firstAttack;
-    ai.army.airSize = P.airAttack;
+    ai.army.attackSize = SOUCHE_PERSONA.firstAttack;
+    ai.army.airSize = SOUCHE_PERSONA.airAttack;
   }
-  // l'armée et la stratégie lisent la personnalité commune : réglages d'attaque de la Souche
-  ai.persona = armyPersona(ai.persona.name);
+  // l'armée et la stratégie lisent les réglages communs : ceux d'attaque de la Souche
+  ai.persona = SOUCHE_ARMY;
   const S = ai.souche;
   S.leafWater ??= [];
   const T = terrain(ai);

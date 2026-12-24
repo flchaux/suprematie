@@ -61,7 +61,7 @@ async function duel(seed: number) {
   sim.init([seed, 512, 1, 2, 0, 1, 100, 100, 1, 1, 100, 100, 0, 1, 2, 0]);
   const data: GameData = JSON.parse(sim.dataJson());
   const map = mapOf(sim);
-  const mk = (s: Sim, slot: number, m: MapInfo) => createBot({ slot, personality: "adaptive", aix: 100, level: "normal", sim: s, data, map: m, race: slot === 0 ? 2 : 0 });
+  const mk = (s: Sim, slot: number, m: MapInfo) => createBot({ slot, aix: 100, level: "normal", sim: s, data, map: m, race: slot === 0 ? 2 : 0 });
   return { sim, data, map, mk, run: new Run(sim, [mk(sim, 0, map), mk(sim, 1, map)]) };
 }
 
@@ -73,8 +73,8 @@ function mine(v: BotView, data: GameData, key: string): number {
 describe("bot des Transhumants", () => {
   it("le bot d'un joueur des Transhumants est celui de sa race", async () => {
     const { sim, data, map } = await duel(5);
-    expect(createBot({ slot: 0, personality: "rush", aix: 100, sim, data, map, race: 2 })).toBeInstanceOf(TranshAI);
-    const indus = createBot({ slot: 1, personality: "rush", aix: 100, sim, data, map, race: 0 });
+    expect(createBot({ slot: 0, aix: 100, sim, data, map, race: 2 })).toBeInstanceOf(TranshAI);
+    const indus = createBot({ slot: 1, aix: 100, sim, data, map, race: 0 });
     expect(indus).toBeInstanceOf(SkirmishAI);
     expect(indus).not.toBeInstanceOf(TranshAI);
   });
@@ -111,7 +111,7 @@ describe("bot des Transhumants", () => {
     const sim = await Sim.load(wasm);
     sim.init([7001, 512, 1, 2, 0, 1, 100, 100, 1, 1, 100, 100, 0, 1, 2, 0]);
     const data: GameData = JSON.parse(sim.dataJson());
-    const ai = new TranshAI({ slot: 0, personality: "adaptive", aix: 100, sim, data, map: mapOf(sim), race: 2 });
+    const ai = new TranshAI({ slot: 0, aix: 100, sim, data, map: mapOf(sim), race: 2 });
     ai.observe(parseBotDump(sim.botDump()));
     for (const k of ai.tp.techs) setTech(ai.me, ai.ids.t[k]);
     const rest = data.techs.filter((td, i) => td.race === 2 && !hasTech(ai.me, i));
@@ -129,7 +129,7 @@ describe("bot des Transhumants", () => {
     const sim = await Sim.load(wasm);
     sim.init([7001, 512, 1, 2, 0, 1, 100, 100, 1, 1, 100, 100, 0, 1, 2, 0]);
     const data: GameData = JSON.parse(sim.dataJson());
-    const ai = new TranshAI({ slot: 0, personality: "rush", aix: 100, sim, data, map: mapOf(sim), race: 2 });
+    const ai = new TranshAI({ slot: 0, aix: 100, sim, data, map: mapOf(sim), race: 2 });
     ai.observe(parseBotDump(sim.botDump()));
     // renseignement de la décision, comme dans la boucle (l'atelier pèse son armée selon l'adversaire : anticipation)
     ai.survey(ai.view);
@@ -182,7 +182,7 @@ describe("bot des Transhumants", () => {
     const sim = await Sim.load(wasm);
     sim.mecanoDemo();
     const data: GameData = JSON.parse(sim.dataJson());
-    const ai = new TranshAI({ slot: 0, personality: "adaptive", aix: 100, sim, data, map: mapOf(sim), race: 2 });
+    const ai = new TranshAI({ slot: 0, aix: 100, sim, data, map: mapOf(sim), race: 2 });
     const v = parseBotDump(sim.botDump());
     ai.observe(v);
     ai.survey(v);

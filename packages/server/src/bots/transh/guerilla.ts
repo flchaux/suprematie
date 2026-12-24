@@ -24,7 +24,7 @@ const ORDER_LAY = 27;
 export function mineCartsWanted(ai: TranshAI): number {
   const t = ai.ids.t.t_minefields;
   if (t === undefined || !ai.has(t) || !ai.camp || ai.tick < 10 * 1200) return 0;
-  return ai.tp.name === "turtle" ? 2 : 1;
+  return 1;
 }
 
 /** Soute du campement (référence et centre, sous-unités), ou null. */

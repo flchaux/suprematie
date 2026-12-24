@@ -1,6 +1,6 @@
 // IA d'escarmouche, organisée comme celle de Supreme Commander : des builders (tâches avec priorité
 // et conditions) choisis par des gestionnaires (ingénieurs, usines, recherche, pelotons), et des
-// personnalités qui changent les listes et les priorités.
+// réglages (personas.ts, une seule personnalité par race) qui fixent les listes et les priorités.
 //
 // Couche militaire inspirée de l'IA du mod LOUD : cartes de menace (intel.ts), rapports de force qui
 // orientent la production (antiaérien contre l'aviation, amphibies contre les îles), objectifs choisis
@@ -31,7 +31,7 @@ import type { BotView, Cmd, BotUnit, PlayerView } from "@supreme/shared";
 import { hasTech, isFauna, RACE_SOUCHE } from "@supreme/shared";
 import { Ids, indexView, TILE, unitsNear, type ViewIndex } from "./util.ts";
 import { Planner, type Module, type Placement, type Slot } from "./layout.ts";
-import { PERSONAS, type Persona } from "./personas.ts";
+import { PERSONA, type Persona } from "./personas.ts";
 import { Army } from "./army.ts";
 import { newArsenal, arsenalThink, type ArsenalState } from "./arsenal.ts";
 import { mineRefineThink } from "./fuel.ts";
@@ -241,7 +241,7 @@ export class SkirmishAI implements Bot {
   constructor(ctx: BotContext) {
     this.ctx = ctx;
     this.ids = new Ids(ctx.data);
-    this.persona = PERSONAS[ctx.personality] ?? PERSONAS.adaptive;
+    this.persona = PERSONA;
     this.level = ctx.level === "facile" || ctx.level === "difficile" ? ctx.level : "normal";
     this.planner = new Planner(ctx.sim, ctx.slot, this.ids, ctx.map.w, ctx.map.h);
     this.army = new Army(this.persona.firstAttack, this.persona.airAttack);

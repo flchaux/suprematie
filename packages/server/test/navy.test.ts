@@ -39,8 +39,8 @@ async function game(seed: number, water: number, np = 2): Promise<Game> {
   return { sim, data, map, view: parseBotDump(sim.botDump()), u: keyIndex(data.units) };
 }
 
-function mkAI(g: Game, slot: number, personality = "adaptive", level = "normal"): SkirmishAI {
-  return new SkirmishAI({ slot, personality, aix: 100, level, sim: g.sim, data: g.data, map: g.map });
+function mkAI(g: Game, slot: number, level = "normal"): SkirmishAI {
+  return new SkirmishAI({ slot, aix: 100, level, sim: g.sim, data: g.data, map: g.map });
 }
 
 /** Met l'IA devant une vue, comme au début de think(). */
@@ -106,35 +106,34 @@ describe("eau utile", () => {
 });
 
 describe("décision", () => {
-  const goals = (g: Game, personality: string, level: string, tick: number, units: BotUnit[] = []): SkirmishAI => {
-    const ai = mkAI(g, 0, personality, level);
+  const goals = (g: Game, level: string, tick: number, units: BotUnit[] = []): SkirmishAI => {
+    const ai = mkAI(g, 0, level);
     face(g, ai, tick, units);
     navyGoal(ai);
     landingGoal(ai);
     return ai;
   };
   it("carte sans eau : ni marine, ni transports, ni arsenal", () => {
-    const ai = goals(dry, "adaptive", "difficile", 24000);
+    const ai = goals(dry, "difficile", 24000);
     expect(ai.navy.wanted).toBe(false);
     expect(ai.landing.wanted).toBe(false);
     expect(arsenalWanted(ai)).toBe(false);
   });
-  it("île : marine et transports ; terre commune : marine selon la personnalité", () => {
-    const a = goals(isles, "rush", "normal", 9000);
+  it("île : marine et transports ; terre commune : marine sans transports", () => {
+    const a = goals(isles, "normal", 9000);
     expect(isolated(a)).toBe(true);
     expect(a.navy.wanted && a.landing.wanted).toBe(true);
-    expect(goals(lake, "adaptive", "normal", 9000).navy.wanted).toBe(true);
-    expect(goals(lake, "adaptive", "normal", 9000).landing.wanted).toBe(false);
-    expect(goals(lake, "rush", "normal", 9000).navy.wanted).toBe(false);
+    expect(goals(lake, "normal", 9000).navy.wanted).toBe(true);
+    expect(goals(lake, "normal", 9000).landing.wanted).toBe(false);
   });
-  it("une flotte ennemie fait réagir même une personnalité peu navale, et une défense forte fait voler", () => {
+  it("une flotte ennemie fait réagir la marine, et une défense forte fait voler", () => {
     const sea = usefulSea(lake.map, 0, [1]);
     const i = seaField(lake.map, sea).near[lake.map.starts[0][1] * lake.map.w + lake.map.starts[0][0]];
     const x = (i % lake.map.w) * TILE;
     const y = ((i / lake.map.w) | 0) * TILE;
-    const ai = goals(lake, "rush", "normal", 9000, [unit(lake, 900, "frigate", 1, x, y), unit(lake, 901, "frigate", 1, x, y)]);
+    const ai = goals(lake, "normal", 9000, [unit(lake, 900, "frigate", 1, x, y), unit(lake, 901, "frigate", 1, x, y)]);
     expect(ai.navy.wanted).toBe(true);
-    const b = mkAI(lake, 0, "rush");
+    const b = mkAI(lake, 0);
     face(lake, b, 20000, []);
     b.landTarget = 1;
     b.army.repelled[1] = 4;
@@ -142,9 +141,9 @@ describe("décision", () => {
     expect(b.landing.wanted).toBe(true);
   });
   it("niveau facile : rien sur une terre commune, plus tard et moins sur une île", () => {
-    expect(goals(lake, "adaptive", "facile", 60000).navy.wanted).toBe(false);
-    expect(goals(isles, "adaptive", "facile", 9000).navy.wanted).toBe(false);
-    expect(goals(isles, "adaptive", "facile", 30000).landing.wanted).toBe(true);
+    expect(goals(lake, "facile", 60000).navy.wanted).toBe(false);
+    expect(goals(isles, "facile", 9000).navy.wanted).toBe(false);
+    expect(goals(isles, "facile", 30000).landing.wanted).toBe(true);
   });
 });
 

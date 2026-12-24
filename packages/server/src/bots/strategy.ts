@@ -227,7 +227,7 @@ export function siegeRatio(ai: SkirmishAI): number {
  * - l'adversaire a des usines aériennes et son aviation ne domine pas encore (`airRatio` sous 0,5, au-delà les règles
  *   de chaque race prennent le relais) : l'antiaérien au sol de notre race pèse au moins `AA_FLOOR` ;
  * - les défenses fixes de l'adversaire visé pèsent plus que notre armée mobile : les poids de siège de notre race
- *   doublent, plus un (comme la poussée tardive de Turtle ; une clé déjà doublée, `done`, ne l'est pas deux fois).
+ *   doublent, plus un (une clé déjà doublée, `done`, ne l'est pas deux fois).
  */
 export function anticipate(ai: SkirmishAI, w: Record<string, number>, done: ReadonlySet<string> = new Set()): void {
   if (ai.level === "facile") return;

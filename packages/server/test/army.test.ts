@@ -71,7 +71,7 @@ beforeAll(async () => {
 
 /** IA des Industriels (place 0) devant la vue du départ, avec des unités de plus (cases) : les siennes et celles de l'adversaire. */
 function face(mine: [number, number][], foes: [number, number][]): { ai: SkirmishAI; us: BotUnit[]; ctx: { units: (p: { units: Set<number> }) => BotUnit[] } } {
-  const ai = new SkirmishAI({ slot: 0, personality: "adaptive", aix: 100, level: "normal", sim, data, map });
+  const ai = new SkirmishAI({ slot: 0, aix: 100, level: "normal", sim, data, map });
   const k = keyIndex(data.units).line_robot;
   const hp = data.units[k].hp;
   const mk = (id: number, owner: number, [x, y]: [number, number]) => ({ id, kind: k, owner, x: x * TILE, y: y * TILE, hp, lvl: 0, order: 0, nOrders: 0, carried: false, cargo: 0 }) as BotUnit;
@@ -436,7 +436,7 @@ describe("chemins sûrs, fusion des pelotons, frappes et anticipation (LOUD)", (
  * mordeurs aux cases `beasts`. `level` : niveau du bot.
  */
 function faceFauna(mine: [number, number][], beasts: [number, number][], level: string): { ai: SkirmishAI; us: BotUnit[]; fauna: number; ctx: { units: (p: { units: Set<number> }) => BotUnit[] } } {
-  const ai = new SkirmishAI({ slot: 0, personality: "adaptive", aix: 100, level, sim, data, map });
+  const ai = new SkirmishAI({ slot: 0, aix: 100, level, sim, data, map });
   const K = keyIndex(data.units);
   const mk = (id: number, kind: number, owner: number, [x, y]: [number, number]) => ({ id, kind, owner, x: x * TILE, y: y * TILE, hp: data.units[kind].hp, lvl: 0, order: 0, nOrders: 0, carried: false, cargo: 0 }) as BotUnit;
   const us = mine.map((p, i) => mk(9000 + i, K.line_robot, 0, p));

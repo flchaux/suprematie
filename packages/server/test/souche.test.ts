@@ -17,7 +17,7 @@ import { wantHeart, heartSite, feedHearts } from "../src/bots/souche/hearts.ts";
 import { thornPlan, heartSpokes, spokeTask, keepMask } from "../src/bots/souche/growth.ts";
 import { morphThink } from "../src/bots/souche/morph.ts";
 import { newSouche, type SoucheState } from "../src/bots/souche/state.ts";
-import { SOUCHE_PERSONAS } from "../src/bots/souche/personas.ts";
+import { SOUCHE_PERSONA } from "../src/bots/souche/personas.ts";
 
 const wasm = readFileSync(new URL("../../client/public/sim.wasm", import.meta.url));
 
@@ -75,7 +75,7 @@ class Run {
   }
 }
 
-const bot = (g: G, slot: number, personality = "adaptive", level = "normal") => createBot({ slot, personality, aix: 100, level, sim: g.sim, data: g.data, map: g.map }) as SkirmishAI;
+const bot = (g: G, slot: number, level = "normal") => createBot({ slot, aix: 100, level, sim: g.sim, data: g.data, map: g.map }) as SkirmishAI;
 
 /** Met l'IA devant la vue courante, comme au début de think(). */
 function face(g: G, ai: SkirmishAI, view: BotView): void {
@@ -182,7 +182,7 @@ describe("bot de la Souche", () => {
     g.sim.step([]);
     face(g, ai, parseBotDump(g.sim.botDump()));
     const techs = g.data.techs;
-    const P = SOUCHE_PERSONAS.adaptive;
+    const P = SOUCHE_PERSONA;
     for (const k of P.research) setTech(ai.me, ai.ids.t[k]);
     // partie du 6 décembre 2026 : liste Adaptive faite, onze recherches encore ouvertes
     const first = nextResearch(ai);
@@ -200,7 +200,7 @@ describe("bot de la Souche", () => {
 
   it("adapte sa ponte : des dards contre une aviation ennemie, des lourds contre une armée plus forte", async () => {
     const g = await game();
-    const ai = bot(g, 0, "rush");
+    const ai = bot(g, 0);
     g.sim.step([]);
     face(g, ai, parseBotDump(g.sim.botDump()));
     const calm = soucheWeights(ai);
@@ -250,7 +250,7 @@ describe("bot de la Souche", () => {
 
   it("fait ses géants en fin de partie : pilonneurs pondus, fouisseurs et matrones en cocon une fois la recherche faite", async () => {
     const g = await game();
-    const ai = bot(g, 0, "tech");
+    const ai = bot(g, 0);
     g.sim.step([]);
     const view = parseBotDump(g.sim.botDump());
     const u = keyIndex(g.data.units);
@@ -261,9 +261,8 @@ describe("bot de la Souche", () => {
     view.tick = 40 * 1200;
     face(g, ai, view);
     const set = (k: number) => setTech(ai.me, k);
-    // les recherches des géants sont dans la liste de la personnalité, après tout le reste (puis Chimères, la dernière)
-    expect(SOUCHE_PERSONAS.tech.research.slice(-11, -1)).toEqual(expect.arrayContaining(["s_pounders", "s_worms", "s_hives", "s_ichneumons", "s_medusas"]));
-    expect(SOUCHE_PERSONAS.tech.research.at(-1)).toBe("s_chimeras");
+    // les recherches des géants sont dans la liste, après tout le reste
+    expect(SOUCHE_PERSONA.research.slice(-3)).toEqual(["s_pounders", "s_burrowers", "s_worms"]);
     for (const k of ["s_pounders", "s_worms", "s_hives"]) expect(prereqOk(ai, t[k]), k).toBe(false);
     // poids d'armée : les pilonneurs ; fouisseurs et matrones seulement une fois leur forme géante recherchée
     const before = soucheWeights(ai);
@@ -296,7 +295,7 @@ describe("bot de la Souche", () => {
 
   it("reprend exactement d'une sauvegarde (simulation, état de la Souche, ordres)", async () => {
     const g = await game(11);
-    const mk = (s: Sim, slot: number, m: MapInfo) => createBot({ slot, personality: slot ? "rush" : "tech", aix: 100, level: "difficile", sim: s, data: g.data, map: m });
+    const mk = (s: Sim, slot: number, m: MapInfo) => createBot({ slot, aix: 100, level: "difficile", sim: s, data: g.data, map: m });
     const a = new Run(g.sim, [mk(g.sim, 0, g.map), mk(g.sim, 1, g.map)]);
     a.step(3000);
     const snap = g.sim.snapshot();
@@ -373,7 +372,7 @@ describe("bot de la Souche", () => {
 
   it("armée plafonnée par l'eau : la ponte va aux espèces les plus fortes par eau bue, et leur garde l'eau", async () => {
     const g = await game();
-    const ai = bot(g, 0, "adaptive");
+    const ai = bot(g, 0);
     g.sim.step([]);
     const view = parseBotDump(g.sim.botDump());
     view.tick = 40 * 1200;

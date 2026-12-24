@@ -23,7 +23,7 @@ const show = (l) => l.players.map((p) => `${p.slot}:${p.name}${p.host ? "*" : ""
 let fail = 0;
 const check = (ok, what) => { console.log(ok ? "ok  " : "ÉCHEC", what, "—", show(last)); if (!ok) fail++; };
 const A = await open("Hote", "tokenAAAAAAAA");
-A.send(JSON.stringify({ t: "lobby", action: "addBot", personality: "rush" }));
+A.send(JSON.stringify({ t: "lobby", action: "addBot" }));
 await sleep(200);
 const B = await open("Invite", "tokenBBBBBBBB");
 await sleep(200);

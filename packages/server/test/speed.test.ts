@@ -9,7 +9,7 @@ function game(humans: number): { g: Game; said: unknown[] } {
   const hooks: GameHooks = { broadcast: (m) => said.push(m), peers: () => [], onEnd: () => {}, log: () => {} };
   const players: LobbyState["players"] = [];
   for (let i = 0; i < humans; i++) players.push({ slot: i, name: "H" + i, bot: false, team: i, connected: true, host: i === 0 });
-  players.push({ slot: humans, name: "IA", bot: true, team: 9, connected: true, host: false, personality: "rush", level: "normal" });
+  players.push({ slot: humans, name: "IA", bot: true, team: 9, connected: true, host: false, level: "normal" });
   const lobby: LobbyState = { players, mapSize: 512, water: false, seed: 3, running: true, tick: 0, save: null };
   return { g: new Game(lobby, hooks, "", ""), said };
 }

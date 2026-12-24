@@ -42,7 +42,7 @@ beforeAll(async () => {
  * puissance : l'aviation adverse n'y fait pas pression, `aaPressure` reste sous le seuil).
  */
 function scene(level: string, race: number, foes: [string, number][], homeAA = 1e5): SkirmishAI {
-  const ai = new SkirmishAI({ slot: 0, personality: "adaptive", aix: 100, level, sim, data, map });
+  const ai = new SkirmishAI({ slot: 0, aix: 100, level, sim, data, map });
   const K = keyIndex(data.units);
   const [ex, ey] = map.starts[1];
   let id = 9500;

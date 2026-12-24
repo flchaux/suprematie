@@ -14,7 +14,6 @@ export interface MapInfo {
 
 export interface BotContext {
   slot: number;
-  personality: string; // "adaptive" | "rush" | "turtle" | "tech"
   aix: number; // multiplicateur AIx en % (100 = pas de triche)
   level?: string; // "facile" | "normal" | "difficile" (défaut : normal)
   race?: number; // race jouée (0 Industriels, 2 Transhumants ; défaut : Industriels)

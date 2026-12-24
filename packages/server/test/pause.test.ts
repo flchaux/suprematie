@@ -29,7 +29,7 @@ describe("pause d'une partie relayée", () => {
     };
     const players: LobbyState["players"] = [
       { slot: 0, name: "H", bot: false, team: 0, connected: true, host: true },
-      { slot: 1, name: "IA", bot: true, team: 1, connected: true, host: false, personality: "rush", level: "normal" },
+      { slot: 1, name: "IA", bot: true, team: 1, connected: true, host: false, level: "normal" },
     ];
     const lobby: LobbyState = { players, mapSize: 512, water: false, seed: 5, running: true, tick: 0, save: null };
     const g = new Game(lobby, hooks, wasmPath, dir);

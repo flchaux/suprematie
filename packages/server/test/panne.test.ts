@@ -35,7 +35,7 @@ beforeAll(async () => {
 
 /** IA du joueur 0 au tick `tick`, production et demande d'énergie données, réserve vide ; commandant dans l'état `order`. */
 function bot(tick: number, prod: number, use: number, order = 0): { ai: SkirmishAI; cmd: BotUnit } {
-  const ai = new SkirmishAI({ slot: 0, personality: "adaptive", aix: 100, level: "normal", sim, data, map });
+  const ai = new SkirmishAI({ slot: 0, aix: 100, level: "normal", sim, data, map });
   const players: PlayerView[] = view0.players.map((p) => ({ ...p, researched: [...p.researched], stock: new Int32Array(p.stock.length) }));
   players[0].powerProd = prod;
   players[0].powerUse = use;

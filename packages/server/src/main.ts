@@ -11,7 +11,6 @@ import type { LobbyState, LobbyPlayer, ClientMsg, SaveMeta, Fauna } from "@supre
 import { FAUNA_LEVELS, RACE_COUNT, RACE_RANDOM, BOT_RACES, startOrder, validMapId, mapName, setPlayerColor } from "@supreme/shared";
 import { Game, type Peer } from "./game.ts";
 import { listSaves, readSave, readSaveMeta, deleteSave, validSaveId, markRunning, clearRunning, readRunning, resumeSave, lobbyPlayersFromSave } from "./saves.ts";
-import { PERSONALITIES } from "./bots/index.ts";
 import { markAllowed, markPeers, markPoint, type MarkPeer } from "./mark.ts";
 import { publicPath } from "./public.ts";
 
@@ -511,15 +510,13 @@ wss.on("connection", (ws, req) => {
         if (lobby.save && msg.action !== "start") return;
         if (msg.action === "addBot" && lobby.players.length < 8) {
           const n = lobby.players.filter((p) => p.bot).length + 1;
-          const pers = PERSONALITIES.includes(msg.personality as (typeof PERSONALITIES)[number]) ? msg.personality! : "adaptive";
-          lobby.players.push({ slot: lobby.players.length, name: `IA ${n}`, bot: true, personality: pers, aix: 100, level: "normal", team: lobby.players.length, connected: true, host: false });
+          lobby.players.push({ slot: lobby.players.length, name: `IA ${n}`, bot: true, aix: 100, level: "normal", team: lobby.players.length, connected: true, host: false });
         } else if (msg.action === "removeSlot" && lobby.players[s]?.bot) {
           lobby.players.splice(s, 1);
           reindex();
         } else if (msg.action === "setTeam" && lobby.players[s]) {
           lobby.players[s].team = Math.max(0, Math.min(7, msg.team ?? 0));
         } else if (msg.action === "setBot" && lobby.players[s]?.bot) {
-          if (msg.personality && PERSONALITIES.includes(msg.personality as (typeof PERSONALITIES)[number])) lobby.players[s].personality = msg.personality;
           if (msg.aix) lobby.players[s].aix = Math.max(100, Math.min(300, msg.aix | 0));
           if (msg.level === "facile" || msg.level === "normal" || msg.level === "difficile") lobby.players[s].level = msg.level;
         } else if (msg.action === "setMap") {
