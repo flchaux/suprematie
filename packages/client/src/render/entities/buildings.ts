@@ -11,7 +11,7 @@ import { BUILDING_WORDS, BF, BClass, NATURE_TEAM, RACE_SOUCHE, depletedOf, pausa
 import { condShown, doorMatrix } from "../../models/generator.ts";
 import { doorAt } from "../sorties.ts";
 import { FLOOR_H, liftDash } from "../liftAnim.ts";
-import { gateAxis, gateOpen, leafAngle } from "../gateAnim.ts";
+import { gateDir, gateOpen, leafAngle } from "../gateAnim.ts";
 import { barInView, broodOf, pipLayout, PIPS_PER_ROW, prodOf, siteBarOf, tameOf } from "../siteBars.ts";
 import { setTeamColor, setAccentColor } from "../materials.ts";
 import { ASCENSEUR_MAT, USINE_GEANTE } from "../../../../../assets/models/buildings.ts";
@@ -208,7 +208,7 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
     const gate = def.cls === BClass.Wall && gateKinds.includes(kind);
     if (gate) {
       const team = teamOf(owner);
-      dir = gateAxis((dx, dz) => bx + dx >= 0 && bz + dz >= 0 && walls.get(((bx + dx) | ((bz + dz) << 16)) >>> 0) === team);
+      dir = gateDir((dx, dz) => bx + dx >= 0 && bz + dz >= 0 && walls.get(((bx + dx) | ((bz + dz) << 16)) >>> 0) === team);
     }
     // tapis surélevé (bits 28-29) ; montée ou descente vers le niveau des bits 3-4 du mot auxiliaire :
     // la case est un ascenseur, dessiné par son mât (du palier bas au palier haut) et ses quais à la place du tapis

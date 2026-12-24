@@ -756,3 +756,43 @@ pub fn rebuild_goal_refs(w: &mut World) {
         }
     }
 }
+
+/// Une unité au sol de masque `m` et d'équipe `team` peut-elle se tenir sur la case (x, y) : franchissable pour
+/// elle, ou portail terminé de son équipe (`buildings::gate_lets`, jamais pour un navire) ?
+#[inline]
+pub fn tile_ok(w: &World, m: u8, team: u8, x: i32, y: i32) -> bool {
+    w.map.passable(x, y, m) || (m != P_NAVAL && crate::buildings::gate_lets(w, x, y, team))
+}
+
+/// Au-delà de cette longueur (cases), `line_clear` ne regarde pas la ligne et la tient pour libre.
+pub const LINE_CHECK_TILES: i32 = 24;
+
+/// La ligne droite de (x, y) vers (tx, ty) (sous-unités), jusqu'à `stop` de ce point (là où l'unité s'arrête : une
+/// cible sur un bâtiment n'est pas sur une case libre), ne passe-t-elle que sur des cases où se tient l'unité
+/// (`tile_ok`) ? Points tous les demi-cases ; une ligne de plus de LINE_CHECK_TILES cases est tenue pour libre.
+/// Une unité près de sa place y va tout droit si la ligne est libre, et suit sinon le champ de flux (un mur, une
+/// rive entre elle et sa place : elle passe par le portail, contourne l'obstacle, au lieu de buter dessus).
+#[allow(clippy::too_many_arguments)]
+pub fn line_clear(w: &World, m: u8, team: u8, x: i32, y: i32, tx: i32, ty: i32, stop: i32) -> bool {
+    let d = crate::fixed::dist(x, y, tx, ty);
+    if d > LINE_CHECK_TILES * crate::fixed::TILE {
+        return true;
+    }
+    let len = d - stop.max(0);
+    if len <= 0 {
+        return true;
+    }
+    let n = len / (crate::fixed::TILE / 2) + 1;
+    (1..=n).all(|k| {
+        // point à k / n de la longueur `len` le long de la ligne
+        let (px, py) = (x + ((tx - x) as i64 * len as i64 * k as i64 / (n as i64 * d as i64)) as i32, y + ((ty - y) as i64 * len as i64 * k as i64 / (n as i64 * d as i64)) as i32);
+        tile_ok(w, m, team, px.div_euclid(crate::fixed::TILE), py.div_euclid(crate::fixed::TILE))
+    })
+}
+
+/// Le pas dans la direction `d` (0..7, celles du champ) depuis la case (x, y) est-il possible pour l'unité
+/// (`tile_ok`) ? En diagonale, les deux cases orthogonales doivent l'être aussi (comme dans `compute_field`).
+pub fn step_ok(w: &World, m: u8, team: u8, x: i32, y: i32, d: u8) -> bool {
+    let Some(&(dx, dy, _)) = DIR8.get(d as usize) else { return false };
+    tile_ok(w, m, team, x + dx, y + dy) && (dx == 0 || dy == 0 || (tile_ok(w, m, team, x + dx, y) && tile_ok(w, m, team, x, y + dy)))
+}

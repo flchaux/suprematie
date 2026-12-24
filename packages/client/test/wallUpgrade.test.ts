@@ -5,9 +5,11 @@ import { readFileSync } from "node:fs";
 import { Sim } from "@supreme/shared";
 import type { GameData } from "@supreme/shared";
 import { wallUpgradePlan, wallUpgradeOf, wallGain, isWallGate } from "../src/game/wallUpgrade.ts";
-import { gateAxis, gateOpen, leafAngle } from "../src/render/gateAnim.ts";
+import { gateDir, gateOpen, leafAngle } from "../src/render/gateAnim.ts";
 import { BUILDING_MODELS } from "../../../assets/models/buildings.ts";
 import { buildModel } from "../src/models/generator.ts";
+import * as THREE from "three/webgpu";
+import { dirQuat } from "../src/render/entities/common.ts";
 
 let d: GameData;
 beforeAll(async () => {
@@ -63,10 +65,17 @@ describe("battants des portails", () => {
     expect(leafAngle(1, 1)).toBeCloseTo(Math.PI / 2);
     expect(leafAngle(-1, 1)).toBeCloseTo(-Math.PI / 2);
   });
-  it("axe le long de la ligne de mur", () => {
-    expect(gateAxis((dx) => dx !== 0)).toBe(0);
-    expect(gateAxis((dx, dz) => dx === 0 && dz !== 0)).toBe(1);
-    expect(gateAxis(() => false)).toBe(0);
+  it("portail tourné le long de sa ligne de mur (axe x du modèle sur le mur, passage en travers)", () => {
+    // axe x du modèle une fois tourné par dirQuat : il doit suivre le mur
+    const xAxis = (dir: number) => new THREE.Vector3(1, 0, 0).applyQuaternion(dirQuat(new THREE.Quaternion(), dir));
+    const ew = xAxis(gateDir((dx) => dx !== 0));
+    expect(Math.abs(ew.x)).toBeCloseTo(1);
+    expect(Math.abs(ew.z)).toBeCloseTo(0);
+    const ns = xAxis(gateDir((dx, dz) => dx === 0 && dz !== 0));
+    expect(Math.abs(ns.z)).toBeCloseTo(1);
+    expect(Math.abs(ns.x)).toBeCloseTo(0);
+    // seul : comme un mur est-ouest
+    expect(gateDir(() => false)).toBe(gateDir((dx) => dx !== 0));
   });
   it("modèles : les trois portails ont leurs deux battants, le mur réactif a son pan", () => {
     for (const k of ["wall_gate", "armored_gate", "reactive_gate"]) {

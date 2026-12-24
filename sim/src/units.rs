@@ -403,6 +403,8 @@ pub fn steer_paced(w: &mut World, s: usize, tx: i32, ty: i32, gx: i32, gy: i32, 
     let mut heading = w.trig.atan2((ty - y) as i64, (tx - x) as i64);
     // l'unité suit un champ de flux valide (chemin connu, éventuellement un long détour)
     let mut following = false;
+    // la ligne droite vers sa place bute sur un obstacle (mur, portail à prendre) : l'unité suit le champ de flux
+    let mut detour = false;
     if legged(kind) && w.units.cold[s].wtarget[0] == NONE {
         // le haut du corps se tourne vers la destination pendant que les jambes suivent le chemin
         // (en combat, la visée de l'arme prend le relais : voir combat::unit_weapons)
@@ -417,17 +419,32 @@ pub fn steer_paced(w: &mut World, s: usize, tx: i32, ty: i32, gx: i32, gy: i32, 
         // centre du groupe, et le groupe garde sa disposition en route au lieu de se resserrer sur le
         // chemin le plus court. Bloquée (passage étroit) ou hors du champ, elle lit sa propre case.
         let far = d > 5 * TILE && (form || (tx == gx && ty == gy) || dist(x, y, gx, gy) > dist(tx, ty, gx, gy) + 5 * TILE);
-        if far {
+        // Près de sa place, elle y va tout droit si la ligne est libre ; sinon (sa place est derrière un mur, de
+        // l'autre côté d'un portail) elle suit le champ et ne compte pas ce détour comme une absence de progrès.
+        let m = unit_mask(w, s);
+        let team = w.team_of(w.units.owner[s]);
+        // (seulement vers une place sur une case libre : une cible sur un bâtiment, un chantier, garde la ligne droite)
+        if d > TILE / 2 && (!far || d <= stop + 6 * TILE) && flow::tile_ok(w, m, team, tx.div_euclid(TILE), ty.div_euclid(TILE)) {
+            detour = !flow::line_clear(w, m, team, x, y, tx, ty, stop);
+        }
+        if far || detour {
             if w.units.cold[s].goal == 0 {
-                let team = w.team_of(w.units.owner[s]);
                 let key = flow::acquire_goal(w, class, gx / TILE, gy / TILE, team);
                 w.units.cold[s].goal = key;
             }
             let key = w.units.cold[s].goal;
             let (vx, vy) = (x - (tx - gx), y - (ty - gy));
             let mut cell = (NO_DIR, 0);
-            if form && w.units.cold[s].stuck < 10 && (vx, vy) != (x, y) {
-                cell = flow::flow_cell(w, key, vx.div_euclid(TILE), vy.div_euclid(TILE));
+            if far && form && w.units.cold[s].stuck < 10 && (vx, vy) != (x, y) {
+                let c = flow::flow_cell(w, key, vx.div_euclid(TILE), vy.div_euclid(TILE));
+                // la direction lue à la place virtuelle doit être un pas possible d'ici, et l'unité ne doit longer aucun
+                // obstacle : sinon (le mur à côté du portail que prend le centre du groupe), elle suit sa propre case et
+                // longe le mur jusqu'au portail, au lieu d'aller et venir entre les deux lectures
+                let (ux, uy) = (x / TILE, y / TILE);
+                let open = || (0..8u8).all(|k| flow::step_ok(w, m, team, ux, uy, k));
+                if c.0 == AT_GOAL || (c.0 < 8 && open()) {
+                    cell = c;
+                }
             }
             if cell.0 == NO_DIR {
                 cell = flow::flow_cell(w, key, x / TILE, y / TILE);
@@ -440,16 +457,18 @@ pub fn steer_paced(w: &mut World, s: usize, tx: i32, ty: i32, gx: i32, gy: i32, 
                 let fh = (fd as u16).wrapping_mul(8192);
                 let diff = angle_diff(heading, fh);
                 let side = if diff > 0 { (fd + 1) & 7 } else { (fd + 7) & 7 };
-                if !(diff.abs() <= 8192 && fan & (1 << fd) != 0 && fan & (1 << side) != 0) {
+                // (en détour, la ligne droite bute sur l'obstacle : le champ seul)
+                if detour || !(diff.abs() <= 8192 && fan & (1 << fd) != 0 && fan & (1 << side) != 0) {
                     heading = fh;
                 }
                 following = true;
             }
         }
     }
-    // en formation, une unité qui bute sur un voisin déjà à sa place le contourne, d'un côté puis de l'autre
+    // en formation, une unité qui bute sur un voisin déjà à sa place le contourne, d'un côté puis de l'autre (pas
+    // celle qui suit le champ : elle longerait le mur de travers au lieu d'aller au portail)
     let blocked = w.units.cold[s].noprog;
-    if form && blocked > 6 && d > TILE / 2 {
+    if form && blocked > 6 && d > TILE / 2 && !following {
         let side = (blocked as usize / 25 + s) & 1 == 0;
         heading = if side { heading.wrapping_add(SIDESTEP) } else { heading.wrapping_sub(SIDESTEP) };
     }
@@ -509,7 +528,7 @@ pub fn steer_paced(w: &mut World, s: usize, tx: i32, ty: i32, gx: i32, gy: i32, 
     if nd + 16.min(speed / 2) < c.best_dist {
         c.best_dist = nd;
         c.noprog = 0;
-    } else if following && moved * 4 >= speed && nd > stop + 6 * TILE {
+    } else if following && moved * 4 >= speed && (nd > stop + 6 * TILE || detour) {
         // détour le long du champ de flux (contournement d'un lac, d'une falaise) : l'unité avance,
         // même si elle s'éloigne du but à vol d'oiseau ; ce n'est pas une absence de progrès
     } else {

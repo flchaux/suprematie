@@ -359,3 +359,75 @@ fn flow_fields_route_the_team_through_its_gate() {
     assert!(mine_max_y < 110, "tout droit par le portail, sans détour : y max {mine_max_y}");
     assert!(foe_max_y >= 158, "l'ennemi fait le détour par le bout du mur : y max {foe_max_y}");
 }
+
+/// Ordre de déplacement groupé comme le client le donne au clic droit (`move` de packages/shared/src/orders.ts) :
+/// chaque unité garde son écart au centre du groupe autour du but.
+fn group_move(w: &mut World, ids: &[u32], gx: i32, gy: i32) {
+    let n = ids.len() as i32;
+    let (cx, cy) = ids.iter().fold((0, 0), |(a, b), &id| {
+        let s = slot_of(id);
+        (a + w.units.x[s], b + w.units.y[s])
+    });
+    let (cx, cy) = (cx / n, cy / n);
+    let mut args = vec![0, gx, gy, n];
+    for &id in ids {
+        let s = slot_of(id);
+        args.extend_from_slice(&[id as i32, gx + w.units.x[s] - cx, gy + w.units.y[s] - cy]);
+    }
+    order(w, crate::orders::O_MOVE, 0, &args);
+}
+
+/// Ticks qu'il faut à tout le groupe pour vérifier `done` (au plus `max`).
+fn ticks_until(w: &mut World, ids: &[u32], max: u32, done: impl Fn((i32, i32)) -> bool) -> u32 {
+    for t in 0..max {
+        if ids.iter().all(|&id| done(tile_of(w, id))) {
+            return t;
+        }
+        w.step(&[]);
+    }
+    max
+}
+
+/// Formation orientée (clic droit glissé : `moveFormation`), face au nord (angle 16 bits).
+fn formation_move(w: &mut World, ids: &[u32], gx: i32, gy: i32, angle: i32) {
+    let mut args = vec![4 | 8, gx, gy, angle, ids.len() as i32];
+    for &id in ids {
+        args.extend_from_slice(&[id as i32, gx, gy]);
+    }
+    order(w, crate::orders::O_MOVE, 0, &args);
+}
+
+/// Un groupe de 16 unités sort de son enceinte par le portail puis y rentre, par un clic droit (chacun garde son
+/// écart au centre du groupe), en formation orientée (clic droit glissé), et vers un but tout proche de l'autre côté
+/// du mur. Avant : les unités dont la place était derrière le mur y allaient tout droit, butaient dessus et s'arrêtaient
+/// là (« arrivées »), et celles d'une formation lisaient le champ à côté du portail ; la moitié du groupe ne passait
+/// jamais. Maintenant, chaque trajet prend moins de 20 s (400 ticks).
+#[test]
+fn a_group_crosses_its_gate_both_ways() {
+    for key in ["light_tank", "assault_walker", "hover_tank"] {
+        for mode in 0..3 {
+            let mut w = world(false);
+            enclosure(&mut w);
+            w.step(&[]);
+            let mut ids = Vec::new();
+            for k in 0..16 {
+                let (x, y) = (106 + (k % 4) * 2, 108 + (k / 4) * 2);
+                ids.push(w.spawn_unit(unit(key), 0, x * TILE + TILE / 2, y * TILE + TILE / 2));
+            }
+            let mv = |w: &mut World, ids: &[u32], gx: i32, gy: i32, north: bool| match mode {
+                1 => formation_move(w, ids, gx, gy, if north { 49152 } else { 16384 }),
+                _ => group_move(w, ids, gx, gy),
+            };
+            let far = if mode == 2 { 95 } else { 85 };
+            mv(&mut w, &ids, 110 * TILE, far * TILE, true);
+            let out = ticks_until(&mut w, &ids, 400, |t| t.1 < 100);
+            let left: Vec<_> = ids.iter().map(|&id| tile_of(&w, id)).filter(|t| t.1 >= 100).collect();
+            assert!(out < 400, "{key}, mode {mode} : sortie en {out} ticks, restés dedans {left:?}");
+            ticks_until(&mut w, &ids, 200, |_| false);
+            mv(&mut w, &ids, 110 * TILE, 106 * TILE, false);
+            let back = ticks_until(&mut w, &ids, 400, inside);
+            let left: Vec<_> = ids.iter().map(|&id| tile_of(&w, id)).filter(|t| !inside(*t)).collect();
+            assert!(back < 400, "{key}, mode {mode} : retour en {back} ticks, restés dehors {left:?}");
+        }
+    }
+}

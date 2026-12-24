@@ -104,11 +104,26 @@ fn a_horde_that_lost_half_of_its_beasts_goes_home() {
         let hp = w.units.hp[s];
         crate::combat::damage_unit(&mut w, s, hp + 1, 0);
     }
-    for _ in 0..40 {
+    // (le repli se décide à l'assaut : on laisse d'abord finir le rassemblement, 160 ticks au plus, dont la durée
+    // dépend du trajet des bêtes autour du nid)
+    for _ in 0..200 {
+        if w.nature.raids.iter().find(|r| r.units.iter().any(|id| units.contains(id))).is_none_or(|r| r.state != RAID_GATHER) {
+            break;
+        }
         w.step(&[]);
     }
-    let raid = w.nature.raids.iter().find(|r| r.units.iter().any(|id| units.contains(id))).expect("horde disparue");
-    assert_eq!(raid.state, RAID_RETURN, "la horde décimée continue l'attaque");
+    // dans les 40 ticks, elle se replie (elle peut même être déjà rentrée au nid à la fin)
+    let mut state = RAID_GATHER;
+    for _ in 0..40 {
+        w.step(&[]);
+        if let Some(r) = w.nature.raids.iter().find(|r| r.units.iter().any(|id| units.contains(id))) {
+            state = r.state;
+        }
+        if state == RAID_RETURN {
+            break;
+        }
+    }
+    assert_eq!(state, RAID_RETURN, "la horde décimée continue l'attaque");
 }
 
 #[test]

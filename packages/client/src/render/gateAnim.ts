@@ -20,11 +20,14 @@ export function leafAngle(leaf: number, open: number): number {
 }
 
 /**
- * Axe d'un portail le long de sa ligne de mur : 1 (nord-sud) s'il n'a de mur voisin du même camp qu'au nord ou au
- * sud, 0 (est-ouest) sinon. `wallAt(dx, dz)` : la case voisine est un mur (ou un portail) du même camp.
+ * Direction (au sens de `dirQuat`, render/entities/common.ts) d'un portail, qui met l'axe x de son modèle (piliers,
+ * battants fermés) le long de sa ligne de mur, le passage en travers : 0 (quart de tour, mur nord-sud) s'il n'a de
+ * mur voisin du même camp qu'au nord ou au sud, 1 (sans rotation, mur est-ouest) sinon. `wallAt(dx, dz)` : la case
+ * voisine est un mur (ou un portail) du même camp. (Avant, 0 et 1 étaient inversés : le portail était dessiné en
+ * travers de son mur, battants dans l'axe du passage.)
  */
-export function gateAxis(wallAt: (dx: number, dz: number) => boolean): number {
+export function gateDir(wallAt: (dx: number, dz: number) => boolean): number {
   const ew = wallAt(1, 0) || wallAt(-1, 0);
   const ns = wallAt(0, 1) || wallAt(0, -1);
-  return ns && !ew ? 1 : 0;
+  return ns && !ew ? 0 : 1;
 }
