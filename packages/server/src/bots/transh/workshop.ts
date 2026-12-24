@@ -6,7 +6,7 @@
 import type { BotBuilding, Cmd } from "@supreme/shared";
 import { ANCHOR, BUILD_FULL, RECIPE_NONE, factoryQueue, kitActive, kitSet, setRecipe } from "@supreme/shared";
 import type { TranshAI } from "./ai.ts";
-import { assemblerRoles, buildSlot, chenillards, deploysOf, geyserFor, outposts, producible } from "./camp.ts";
+import { assemblerRoles, buildSlot, chenillards, deploysOf, geyserFor, madeInCamp, outposts, producible } from "./camp.ts";
 import { researchReserve } from "./research.ts";
 import { capTierFloor } from "../util.ts";
 import { anticipate, aaPressure, AA_RESPONSE } from "../strategy.ts";
@@ -182,8 +182,11 @@ function troopOrder(ai: TranshAI): string[] {
   const l: [string, number][] = [];
   for (const [key, wt] of Object.entries(weights)) {
     if (!wt || !unitOk(ai, key)) continue;
-    // un composant que rien ne fabrique (pas d'assembleur de munitions, de moteurs…) : l'atelier l'attendrait sans fin
-    if (!costOf(ai, key).every(([it]) => producible(ai, it))) continue;
+    // un composant que rien ne fabrique (pas d'assembleur de munitions, de moteurs…) : l'atelier l'attendrait sans fin.
+    // Un reste de stock ne suffit pas s'il est plus petit que le coût : le cavalier (acier, circuits) mis en file sur les
+    // 6 aciers du départ, sans fonderie d'acier, a bloqué l'atelier de 5 minutes à la fin de la partie (graine 7102, J2
+    // Adaptive, décembre 2026)
+    if (!costOf(ai, key).every(([it, n]) => madeInCamp(ai, it) || ai.core(it) >= n)) continue;
     const have = ai.unitsOf(key).length + pendingOf(ai, key);
     l.push([key, (have + 1) / wt]);
   }
@@ -208,11 +211,43 @@ function queue(ai: TranshAI, shop: BotBuilding, key: string, out: Cmd[]): void {
  * pendant que l'atelier fabrique la première. */
 const QUEUE = 2;
 
+/** Une tête de file qui attend depuis ce temps (ticks) un composant que rien ne fabrique ni n'apporte est retirée. */
+const JAM = MIN;
+
+/**
+ * Atelier arrêté sur une unité dont un composant manque, sans fabricant au campement et sans stock à portée (le camp a
+ * changé de fabricants depuis sa mise en file, ou elle a été mise en file sur un reste de stock) : au bout de `JAM`,
+ * elle quitte la file (sa réserve reste dans l'atelier pour la suivante). Sans cela, la file pleine ne recevait plus
+ * rien : aucune unité de 5 minutes à la fin de la partie, jamais d'attaque (graine 7102, J2 Adaptive, décembre 2026).
+ */
+export function unjam(ai: TranshAI, shop: BotBuilding, out: Cmd[]): boolean {
+  if (shop.queue === 0 || shop.working || shop.unpowered) {
+    ai.shopJam.delete(shop.ref);
+    return false;
+  }
+  const info = ai.ctx.sim.infoBuilding(shop.ref) as { queue?: [number, number][]; missing?: [number, number, number][] } | null;
+  const head = info?.queue?.[0]?.[0];
+  const stuck = head !== undefined && (info?.missing ?? []).some(([it, n, near]) => near < n && !madeInCamp(ai, it) && ai.core(it) < n);
+  if (!stuck) {
+    ai.shopJam.delete(shop.ref);
+    return false;
+  }
+  const since = ai.shopJam.get(shop.ref) ?? ai.tick;
+  ai.shopJam.set(shop.ref, since);
+  if (ai.tick - since < JAM) return false;
+  ai.shopJam.delete(shop.ref);
+  out.push(factoryQueue(shop.ref, head, -1));
+  ai.log("atelier : file débloquée,", ai.ctx.data.units[head].key, "retiré");
+  return true;
+}
+
 export function workshopThink(ai: TranshAI, out: Cmd[]): void {
   for (const ref of [...ai.shopQueued.keys()]) if (!ai.ix.bref.has(ref)) ai.shopQueued.delete(ref);
+  for (const ref of [...ai.shopJam.keys()]) if (!ai.ix.bref.has(ref)) ai.shopJam.delete(ref);
   if (ai.migrating()) return;
   const shops = ai.buildingsOf("t_workshop").filter((s) => s.build >= BUILD_FULL);
   for (const shop of shops) {
+    if (unjam(ai, shop, out)) continue;
     const l = ai.shopQueued.get(shop.ref) ?? [];
     // les unités sorties quittent la file par le début (celles envoyées à l'instant n'y sont pas encore)
     const fresh = l.filter((q) => ai.tick - q.tick < 30).length;

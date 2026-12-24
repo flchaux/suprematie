@@ -104,6 +104,9 @@ export class TranshAI extends SkirmishAI {
   cartHome = new Map<number, number>();
   /** dernière unité mise en file par atelier (réf. -> clé, tick) */
   shopQueued = new Map<number, { key: string; tick: number }[]>();
+  /** atelier dont la tête de file attend un composant que rien ne fabrique ni n'apporte : réf. -> tick depuis lequel
+   * (workshop.ts, `unjam`) */
+  shopJam = new Map<number, number>();
   shopToggle = 0;
   /** unité trop chère que l'atelier attend de pouvoir payer, depuis ce tick */
   saving: { key: string; since: number } | null = null;
