@@ -41,7 +41,8 @@ pub fn accepts(w: &World, b: usize, item: u8) -> bool {
             } else {
                 let r = &RECIPES[bb.recipe as usize];
                 if let Some(j) = r.inputs.iter().position(|x| x.0 == item) {
-                    (bb.inv[j] as u32) < input_need(bb.kind, r.inputs[j]) as u32 * 2 + 1
+                    // pleine : elle le prend encore si une jumelle a de la place (mise en commun, `pool_target`)
+                    (bb.inv[j] as u32) < input_need(bb.kind, r.inputs[j]) as u32 * 2 + 1 || pool_target(w, b, item).is_some()
                 } else {
                     // une fonderie vide peut changer de recette
                     // (sauf si la recette a été fixée par le joueur : `repeat` sert de verrou pour les fabricants)
@@ -49,12 +50,24 @@ pub fn accepts(w: &World, b: usize, item: u8) -> bool {
                 }
             }
         }
-        BClass::Lab => (PACK1..PACK1 + 6).contains(&item) && bb.inv[(item - PACK1) as usize] < LAB_HOLD,
+        BClass::Lab => (PACK1..PACK1 + 6).contains(&item) && (bb.inv[(item - PACK1) as usize] < LAB_HOLD || pool_target(w, b, item).is_some()),
         BClass::Factory => factory_room(bb, item) > 0,
         BClass::Silo => cost_slot(MISSILE_COST, item).is_some_and(|j| bb.inv[j] < MISSILE_COST[j].1),
         BClass::AntiMissile => cost_slot(INTERCEPTOR_COST, item).is_some_and(|j| bb.inv[j] < INTERCEPTOR_COST[j].1),
         BClass::TacLauncher => cost_slot(TAC_MISSILE_COST, item).is_some_and(|j| bb.inv[j] < TAC_MISSILE_COST[j].1),
         _ => false,
+    }
+}
+
+/// Ingrédient d'un fabricant, lot d'un laboratoire : rangé dans le tick chez la jumelle qui en a le moins
+/// (`pool_target`), ou chez `b` si tout le groupe est plein ou s'il n'a pas de jumelle.
+fn pool_put(w: &mut World, b: usize, item: u8) {
+    let Some((j, ..)) = pool_slot(&w.buildings[b], item) else { return };
+    let t = pool_target(w, b, item).unwrap_or(b);
+    w.buildings[t].inv[j] += 1;
+    if t != b {
+        // la jumelle qui le reçoit peut lancer une fabrication
+        w.buildings[t].wake = 0;
     }
 }
 
@@ -93,16 +106,9 @@ pub fn insert_item(w: &mut World, b: usize, item: u8) {
                 w.buildings[b].recipe = r;
                 w.buildings[b].inv = [0; 6];
             }
-            let bb = &mut w.buildings[b];
-            if bb.recipe != RECIPE_NONE {
-                if let Some(j) = RECIPES[bb.recipe as usize].inputs.iter().position(|x| x.0 == item) {
-                    bb.inv[j] += 1;
-                }
-            }
+            pool_put(w, b, item);
         }
-        BClass::Lab => {
-            w.buildings[b].inv[(item - PACK1) as usize] += 1;
-        }
+        BClass::Lab => pool_put(w, b, item),
         BClass::Factory => factory_put(&mut w.buildings[b], item, 1),
         BClass::Silo => {
             if let Some(j) = cost_slot(MISSILE_COST, item) {
