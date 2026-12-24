@@ -38,6 +38,22 @@ Six paliers de recherche, chacun avec son lot. Une recherche d'un palier demande
 
 Les quantités, les coûts et les durées de recherche sont fixés pendant l'équilibrage.
 
+Durées (24 décembre 2026 : recherches des Industriels 2,5 fois plus rapides, au même prix). Une recherche demande `count` unités (10 à 90) ; un laboratoire fait une unité en `time` secondes (`TechDef::time`) et consomme au début un lot de chaque palier jusqu'au sien. N laboratoires nourris finissent donc en `count × time ÷ N` secondes (module rapide : +50 %).
+
+| Palier | Durée d'une unité (avant) | Recette du lot (avant) | Exemple, 1 laboratoire nourri (avant) |
+| --- | --- | --- | --- |
+| 1 | 2 s (5 s) | lot 1 : 2 s (5 s) | Automatisation, 10 unités : 20 s (50 s) |
+| 2 | 3 s (8 s) | lot 2 : 2,4 s (6 s) | Électronique, 20 unités : 60 s (160 s) |
+| 3 | 4 s (10 s) | lot 3 : 4 s (10 s) | Logistique II, 30 unités : 120 s (300 s) |
+| 4 | 5 s (12 s) | 2 lots 4 : 5,6 s (14 s) | Boucliers, 40 unités : 200 s (480 s) |
+| 5 | 6 s (15 s) | 2 lots 5 : 5,6 s (14 s) | Choc, 60 unités : 360 s (900 s) |
+| 6 | 6 s (15 s) | 3 lots 6 : 8,4 s (21 s) | Expérimental, 80 unités : 480 s (1 200 s) |
+
+- Recettes des lots (`pack1` à `pack6`, en ticks, durées à vitesse 100 ; un assembleur simple va à 75 %) divisées par 2,5 en même temps : sans elles, des laboratoires plus rapides manquaient de lots et rien n'allait plus vite (parties de bots, graines 7001 et 7102 : laboratoires occupés 30 % du temps au lieu de 75 %, mêmes durées). Le rapport entre un laboratoire et les assembleurs qui le nourrissent ne change pas.
+- Même prix : nombre d'unités, lots par unité et ingrédients des lots inchangés. Seule l'énergie baisse : un laboratoire ou un assembleur consomme sa puissance moins longtemps.
+- Parties de bots (graines 7001 et 7102, un laboratoire le plus souvent) : palier 1 en 25 à 36 s (65 à 79 s avant) ; palier 2 en 75 à 150 s (135 à 280 s avant). Au palier 2, les circuits et les pièces de bras deviennent le goulot (laboratoires occupés à 40 à 60 %).
+- Test : `industrial_research_is_fast_at_the_same_cost` (`sim/src/tests.rs`).
+
 Forage profond I à V, une recherche par palier de 1 à 5 : chacune agrandit les gisements de minerai, même entamés (800 unités pour un gisement normal, puis 1 200, 1 700, 2 400, 3 300 et 4 500 ; le triple pour le fer). Voir « Gisements qui s'épuisent » dans [economie.md](economie.md).
 
 File de recherche (`Player::research`, `research_queue` ; ordre `O_RESEARCH_QUEUE` = 22, [recherche]) :

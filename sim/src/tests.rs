@@ -165,6 +165,58 @@ fn research_with_labs() {
     assert!(w.players[0].tech_progress[1] > 2, "la recherche n'avance pas");
 }
 
+/// Recherches des Industriels 2,5 fois plus rapides (24 décembre 2026), au même prix : un laboratoire nourri fait
+/// Électronique (palier 2, 20 unités) en un peu plus de 60 s (160 s avant : 8 s par unité, 3 s depuis) et y consomme toujours 20 lots 1
+/// et 20 lots 2 ; un assembleur simple fabrique 10 lots 1 en 27 s (67 s avant : 5 s de recette, 2 s depuis) avec
+/// toujours un engrenage et une plaque de cuivre chacun. Sans les lots plus rapides, le laboratoire en manquerait.
+#[test]
+fn industrial_research_is_fast_at_the_same_cost() {
+    let mut w = World::new(&params(1, 512));
+    w.infinite_grid = true;
+    flatten(&mut w, 95, 105, 140, 130);
+    let lab = put(&mut w, B_LAB, 110, 115, 0);
+    for x in [100, 103] {
+        put(&mut w, B_GENERATOR, x, 115, 0);
+    }
+    put(&mut w, B_PYLON, 107, 116, 0);
+    let elec = T_ELECTRONICS;
+    assert_eq!((TECHS[elec as usize].key, TECHS[elec as usize].tier, TECHS[elec as usize].count), ("electronics", 2, 20));
+    w.players[0].set_tech(T_AUTOMATION);
+    w.step(&[3, crate::orders::O_RESEARCH, 0, elec as i32]);
+    assert_eq!(w.players[0].research, elec);
+    let mut ticks = 0;
+    while !w.players[0].has_tech(elec) && ticks < 20 * 300 {
+        w.buildings[lab].inv[0] = 2;
+        w.buildings[lab].inv[1] = 2;
+        w.step(&[]);
+        ticks += 1;
+    }
+    assert!(w.players[0].has_tech(elec), "Électronique pas finie en 300 s");
+    assert!(ticks <= 20 * 65, "Électronique en {} s avec un laboratoire nourri (60 à 65 s attendues)", ticks / 20);
+    let p = &w.players[0];
+    assert_eq!((p.consumed[PACK1 as usize], p.consumed[PACK1 as usize + 1]), (20, 20), "même coût : 20 lots 1 et 20 lots 2");
+
+    // lots 1 : un assembleur simple, entrées toujours là
+    let a = put(&mut w, B_ASSEMBLER1, 120, 115, 0);
+    put(&mut w, B_PYLON, 118, 116, 0);
+    set_recipe(&mut w, a, "pack1");
+    let rec = RECIPES.iter().find(|r| r.key == "pack1").unwrap();
+    assert_eq!((rec.inputs, rec.output), (&[(GEAR, 1), (COPPER_PLATE, 1)][..], (PACK1, 1)), "même prix d'un lot 1");
+    let (gear0, cu0) = (w.players[0].consumed[GEAR as usize], w.players[0].consumed[COPPER_PLATE as usize]);
+    let mut ticks = 0;
+    while w.players[0].produced[PACK1 as usize] < 10 && ticks < 20 * 120 {
+        w.buildings[a].inv[0] = 5;
+        w.buildings[a].inv[1] = 5;
+        w.buildings[a].out = 0;
+        w.step(&[]);
+        ticks += 1;
+    }
+    let p = &w.players[0];
+    assert_eq!(p.produced[PACK1 as usize], 10, "pas 10 lots 1 en 120 s");
+    assert!(ticks <= 20 * 30, "10 lots 1 en {} s (27 à 30 s attendues)", ticks / 20);
+    assert_eq!((p.consumed[GEAR as usize] - gear0, p.consumed[COPPER_PLATE as usize] - cu0), (10, 10));
+}
+
 /// Annuler la recherche en cours (même ordre que pour retirer une recherche de la file) : sa progression repart
 /// de zéro, le cycle commencé au laboratoire s'arrête, rien n'est rendu (ni les lots des cycles comptés, ni celui
 /// du cycle interrompu, ni ceux qui attendent dans le laboratoire), la recherche qui en dépendait quitte la file
