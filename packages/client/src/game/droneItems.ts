@@ -44,3 +44,19 @@ export function droneChoices(d: GameData, race: number, send: number[], filters:
   for (const it of filters) used.add(it);
   return [...used].filter((it) => it > 0 && it < d.items.length).sort((a, b) => a - b);
 }
+
+export interface PadStock { item: number; n: number; full: boolean }
+
+/**
+ * Stock d'un côté de l'héliport (`recv` : « reçus », sinon « à envoyer »), ressource par ressource. Chaque ressource a
+ * son propre plafond `cap` (logistics::room_for) : une ressource pleine n'arrête qu'elle-même.
+ */
+export function padStock(stash: number[], numItems: number, recv: boolean, cap: number): PadStock[] {
+  const o = recv ? numItems : 0;
+  const out: PadStock[] = [];
+  for (let i = 1; i < numItems; i++) {
+    const n = stash[o + i] ?? 0;
+    if (n > 0) out.push({ item: i, n, full: cap > 0 && n >= cap });
+  }
+  return out;
+}

@@ -6,7 +6,8 @@
 //! - Gares et héliports de fret : deux tampons (à envoyer, reçus). Un véhicule fait la navette entre
 //!   deux gares (ou deux héliports), éventuellement chez un allié : à chaque arrêt il décharge dans
 //!   « reçus » puis charge depuis « à envoyer ». Trains : sur les rails de l'équipe, grande capacité.
-//!   Drones : en ligne droite, rapides, petite capacité.
+//!   Drones : en ligne droite, rapides, petite capacité. Héliport : un stock par ressource (une
+//!   ressource pleine n'empêche pas les autres d'entrer ni d'être livrées) ; gare : un stock global.
 
 use crate::data::*;
 use crate::fixed::{dist, TILE};
@@ -104,6 +105,19 @@ fn buffer_of(b: &Building) -> u32 {
     carrier_kind(b.def().class).map(|k| CARRIERS[k as usize].buffer as u32).unwrap_or(0)
 }
 
+/// Place pour `item` dans « à envoyer » (`recv` faux) ou « reçus » (vrai). Héliport : un stock par
+/// ressource (plafond `buffer` pour chacune), pour qu'aucune ressource ne bloque le transfert d'une autre ;
+/// gare : un stock global par côté.
+fn room_for(b: &Building, item: usize, recv: bool) -> u32 {
+    let cap = buffer_of(b);
+    if b.def().class == BClass::CargoPad {
+        let o = if recv { N } else { 0 };
+        cap.saturating_sub(b.stash[o + item] as u32)
+    } else {
+        cap.saturating_sub(stash_total(b, recv))
+    }
+}
+
 // ---------- échanges avec les bras et les tapis ----------
 
 /// Entrepôt, gare, héliport : acceptent-ils cet objet ?
@@ -111,7 +125,7 @@ pub fn accepts(w: &World, b: usize, item: u8) -> bool {
     let bb = &w.buildings[b];
     match bb.def().class {
         BClass::Warehouse => item != 0 && crate::drones::store_room(bb, item) > 0,
-        BClass::Station | BClass::CargoPad => bb.stash.len() >= 2 * N && stash_total(bb, false) < buffer_of(bb),
+        BClass::Station | BClass::CargoPad => bb.stash.len() >= 2 * N && (item as usize) < N && room_for(bb, item as usize, false) > 0,
         _ => false,
     }
 }
@@ -459,14 +473,20 @@ fn depart(w: &mut World, ci: usize, from_b: usize, to_b: usize) -> bool {
     true
 }
 
-/// Déchargement dans « reçus ». Vrai quand la cargaison est entièrement livrée.
+/// Déchargement dans « reçus » (héliport : dans la limite du stock de chaque ressource). Vrai quand la
+/// cargaison est entièrement livrée.
 fn unload(w: &mut World, ci: usize, b: usize) -> bool {
     if w.buildings[b].stash.len() < 2 * N {
         return false;
     }
-    let mut room = buffer_of(&w.buildings[b]).saturating_sub(stash_total(&w.buildings[b], true)) as u16;
+    // gare : une place commune à toutes les ressources ; héliport : celle de chaque ressource
+    let pad = w.buildings[b].def().class == BClass::CargoPad;
+    let mut room = if pad { 0 } else { room_for(&w.buildings[b], 0, true).min(u16::MAX as u32) as u16 };
     let mut moved = false;
     for i in 1..N {
+        if pad {
+            room = room_for(&w.buildings[b], i, true).min(u16::MAX as u32) as u16;
+        }
         let k = w.carriers[ci].cargo[i].min(room);
         if k > 0 {
             w.carriers[ci].cargo[i] -= k;

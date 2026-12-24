@@ -34,6 +34,7 @@
   import UnitStats from "./UnitStats.svelte";
   import Requests from "./Requests.svelte";
   import DronePlaces from "./DronePlaces.svelte";
+  import { padStock } from "../game/droneItems.ts";
   import { kindUpgradeOf, levelTitle, upgradeGain, wallUpgradeOf } from "../game/kindUpgrade.ts";
   import { PRIO_BUTTONS, priorityNote, prioritySummary } from "../game/priority.ts";
   import { SURPLUS_BUTTONS, SURPLUS_KEEPS, surplusKeepShown, surplusRule, surplusSame, surplusSummary } from "../game/surplus.ts";
@@ -1154,8 +1155,19 @@
           </div>
           <input type="range" min="0" max={capa} {step} value={info.lot ?? 0} disabled={!mine} title="0 : automatique" onchange={(e) => client.setLot(Number((e.target as HTMLInputElement).value))} />
         </div>
+        {#if air}
+          <!-- héliport : un stock par ressource, chacune plafonnée à part (une ressource pleine n'arrête qu'elle-même) -->
+          {@const padCap = d.carriers?.[1]?.buffer ?? 0}
+          {#each [false, true] as recv (recv)}
+            <div class="row wrap padstock" title="Stock par ressource : {padCap} au plus pour chacune">
+              <span class="kicker">{recv ? "Reçus" : "À envoyer"}</span>
+              {#each padStock(info.stash ?? [], NI, recv, padCap) as x (x.item)}<span class="tip" class:full={x.full}><Item id={x.item} n={x.n} size={16} />{#if x.full}<span class="small">plein</span>{/if}<span class="tt"><b>{d.items[x.item]?.name}</b><br /><span class="num">{x.n} / {padCap}</span>{x.full ? (recv ? " : plein, les drones qui en apportent attendent" : " : plein, n'entre plus") : ""}</span></span>{:else}<span class="dim small">vide</span>{/each}
+            </div>
+          {/each}
+        {:else}
         <div class="row wrap"><span class="kicker">À envoyer</span>{#each stashList(false) as x}<Item id={x.i} n={x.n} size={16} />{:else}<span class="dim small">vide</span>{/each}</div>
         <div class="row wrap"><span class="kicker">Reçus</span>{#each stashList(true) as x}<Item id={x.i} n={x.n} size={16} />{:else}<span class="dim small">vide</span>{/each}</div>
+        {/if}
         {#if mine && (stashList(false).length > 0 || stashList(true).length > 0)}
           <div class="row">
             <button class="ghost icon-btn" title="« À envoyer » et « Reçus » retournent à votre stock" onclick={() => client.emptyStash()}><Icon name="unload" size={14} /> {air ? "Vider l'héliport" : "Vider la gare"}</button>
@@ -1814,6 +1826,7 @@
   .brood { align-items: baseline; }
   .brood .count { font-size: 18px; color: var(--good); }
   .brood .full, .brood .count.full { color: var(--amber); }
+  .padstock .full { color: var(--amber); }
   .litters { display: grid; grid-template-columns: repeat(6, 34px); gap: 4px; }
   .place { position: relative; width: 34px; height: 34px; border: 1px solid rgba(150, 230, 90, 0.55); background: rgba(120, 200, 60, 0.1); display: flex; align-items: center; justify-content: center; }
   .place.empty { border: 1px dashed rgba(255, 255, 255, 0.28); background: transparent; }
