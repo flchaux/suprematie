@@ -138,7 +138,7 @@ Le ver des dunes (voir [faune.md](faune.md)) frappe les colonnes au sol qui trav
 
 ## Bot de la Souche
 
-Code : `packages/server/src/bots/souche/`. Tests : `packages/server/test/souche.test.ts`. La race du bot est lue dans sa vue (`PlayerView::race`) : `SkirmishAI.think` appelle `soucheThink` (`souche/index.ts`) à la place des gestionnaires des Industriels, après le renseignement, le tableau d'équipe et les rapports de force (`analyse`), qui sont communs. L'état propre (`SkirmishAI.souche`, `souche/state.ts`) est fait de données simples, sauvegardé avec le reste ; absent (Industriels), il vaut `null`.
+Code : `packages/server/src/bots/souche/`. Tests : `packages/server/test/souche.test.ts`. La race du bot est lue dans sa vue (`PlayerView::race`) : `SkirmishAI.think` appelle `soucheThink` (`souche/index.ts`) à la place des gestionnaires des Industriels, après le renseignement, le tableau d'équipe et les rapports de force (`analyse`), qui sont communs. L'état propre (`SkirmishAI.souche`, `souche/state.ts`) est fait de données simples, sauvegardé avec le reste ; absent (Industriels), il vaut `null`. Un cache d'une décision à l'autre va dans cet état, jamais dans un `WeakMap` du module : le compte des puits qui tirent encore, relu toutes les 30 s (`liveWells`), était gardé à part (24 décembre 2026) ; un bot repris d'une sauvegarde le relisait tout de suite, l'original 30 s plus tard, et la partie reprise ne suivait plus l'originale (test « reprend exactement d'une sauvegarde » de `souche.test.ts`, graine 11). Il est maintenant dans `SoucheState.live`.
 
 | Module | Thème |
 | --- | --- |
