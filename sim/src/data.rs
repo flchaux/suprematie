@@ -1825,7 +1825,8 @@ pub struct CarrierDef {
     pub speed: i32,
     /// durée d'un arrêt (chargement / déchargement), en ticks
     pub dock: u16,
-    /// tampon d'une gare / d'un héliport (objets à envoyer, objets reçus : chacun)
+    /// tampon d'une gare (objets à envoyer, objets reçus : chacun, toutes ressources ensemble) ; héliport :
+    /// plafond de chaque ressource, de chaque côté (un stock par ressource, voir logistics::room_for)
     pub buffer: u16,
     pub cost: &'static [(u8, u16)],
     /// véhicules au plus par gare / héliport de départ

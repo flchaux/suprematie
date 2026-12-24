@@ -126,3 +126,27 @@ fn a_replacement_drone_keeps_the_item_of_its_slot_and_waits_for_it() {
     olds.sort_unstable();
     assert_eq!(olds, vec![0, 1]);
 }
+
+/// Stock par ressource : 200 circuits qui ne partent pas ne bloquent ni l'entrée de l'acier au départ, ni
+/// la livraison de l'acier à l'arrivée (avant : un stock global de 200 par côté, plein de circuits).
+#[test]
+fn one_item_filling_the_pad_does_not_block_another() {
+    let mut w = world();
+    let (a, b) = pads(&mut w);
+    let cap = CARRIERS[1].buffer;
+    // départ : « à envoyer » plein de circuits, que le drone réglé sur l'acier ne prendra jamais
+    w.buildings[a].stash[CIRCUIT as usize] = cap;
+    set_item(&mut w, a, 0, STEEL);
+    assert!(crate::logistics::accepts(&w, a, STEEL), "l'acier entre encore");
+    assert!(!crate::logistics::accepts(&w, a, CIRCUIT), "les circuits sont à leur plafond");
+    // arrivée : « reçus » plein de circuits qu'aucun tapis n'emporte
+    w.buildings[b].stash[N + CIRCUIT as usize] = cap;
+    for _ in 0..30 {
+        crate::logistics::insert(&mut w, a, STEEL);
+    }
+    let rb = w.building_ref(b);
+    crate::logistics::link(&mut w, 0, a, rb);
+    run(&mut w, 1500);
+    assert_eq!(received(&w, b, STEEL), 30, "l'acier est livré malgré les circuits");
+    assert_eq!(received(&w, b, CIRCUIT), cap);
+}

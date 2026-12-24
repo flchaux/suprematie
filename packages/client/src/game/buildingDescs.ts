@@ -74,7 +74,7 @@ export const BUILDING_DESCS: Record<string, string> = {
   logistic_relay: "Prolonge la portée de vos dépôts : ses drones ravitaillent chantiers, usines et générateurs proches. Se relie à d'autres relais.",
   rail: "Voie des trains, commune à l'équipe. Les unités passent dessus.",
   station: "Échange des objets par train avec une autre gare de l'équipe reliée par rails. Sans énergie.",
-  cargo_pad: "Échange des objets par drone avec un autre héliport de l'équipe, sans rails. Chaque drone livre une seule ressource par voyage, choisie dans la fiche (ou automatique). Sans énergie.",
+  cargo_pad: "Échange des objets par drone avec un autre héliport de l'équipe, sans rails. Chaque drone livre une seule ressource par voyage, choisie dans la fiche (ou automatique). Un stock par ressource (200 de chaque, à envoyer comme reçus) : une ressource pleine ne bloque pas les autres. Sans énergie.",
   splitter: "Répartit les objets à tour de rôle entre ses sorties, en sautant celles qui sont bloquées.",
   sorter: "Envoie l'objet choisi à gauche, le reste devant. Si la sortie est bloquée, il attend.",
   overflow: "Envoie tout devant ; si l'avant est bloqué, à gauche puis à droite.",
