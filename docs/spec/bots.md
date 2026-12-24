@@ -128,7 +128,7 @@ Dossier `packages/server/src/bots/`. `ai.ts` ne garde que la classe `SkirmishAI`
 Autres modules : `army.ts` (pelotons), `intel.ts` (cartes de menace), `paths.ts` (chemins qui évitent la menace), `layout.ts` (tracé des modules et de l'arsenal), `personas.ts` (personnalités), ceux de la marine, des transports et de l'arsenal (plus bas), et les dossiers `souche/` et `transh/` (bots de la Souche et des Transhumants, plus bas). La fabrique (`index.ts`, `createBot`) donne le bot de la race du joueur (`BotContext.race`, à défaut lue dans la simulation) ; races qu'un bot sait jouer : `BOT_RACES` (`packages/shared/src/protocol.ts`), choisies par l'hôte au salon, ou au hasard (tirée au lancement, `resolveBotRaces`).
 
 - Un module de thème importe `SkirmishAI` avec `import type` : aucun import de `ai.ts` à l'exécution. `ai.ts` réexporte `landComponents` et `EngBuilder`.
-- Node exécute le TypeScript du serveur tel quel : un appel à une méthode ou à une fonction qui n'existe plus ne casse qu'à l'exécution. Après un déplacement de code ou une fusion de master, lancer `npx tsc --noEmit -p packages/server/tsconfig.json` (4 erreurs connues, aucune nouvelle).
+- Node exécute le TypeScript du serveur tel quel : un appel à une méthode ou à une fonction qui n'existe plus ne casse qu'à l'exécution. Après un déplacement de code ou une fusion de master, lancer `npx tsc --noEmit -p packages/server/tsconfig.json` (aucune erreur).
 
 ## Ver des dunes
 

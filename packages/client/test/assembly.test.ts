@@ -153,20 +153,27 @@ describe("chantiers montés pièce par pièce", () => {
       const n = a.geo.getAttribute("position").count;
       expect(piece.length, b.key).toBe(n * 4);
       expect(poff.length, b.key).toBe(n * 3);
+      // sommets en défaut (comparés comme toBe, par Object.is), relevés dans une boucle simple (un expect par sommet, sur les dizaines de milliers de
+      // sommets des modèles Sculta, prend à lui seul plus d'une minute)
+      const bad: string[] = [];
+      const check = (ok: boolean, v: number, what: string) => {
+        if (!ok && bad.length < 10) bad.push(`sommet ${v} : ${what}`);
+      };
       for (let v = 0; v < n; v++) {
         const s = piece[v * 4];
         const e = piece[v * 4 + 1];
-        expect(pieceDone(s, e, 0), b.key).toBe(0);
-        expect(pieceDone(s, e, 1), b.key).toBe(1);
-        expect(pieceArrival(pieceDone(s, e, 1))).toBe(1);
+        check(Object.is(pieceDone(s, e, 0), 0), v, "visible à 0 %");
+        check(Object.is(pieceDone(s, e, 1), 1), v, "pas fini à 100 %");
+        check(Object.is(pieceArrival(pieceDone(s, e, 1)), 1), v, "pas à sa place à 100 %");
         // Souche : la pièce sort du sol ; sinon elle descend d'au-dessus de sa place
-        expect(Math.sign(piece[v * 4 + 2]), b.key).toBe(organic ? -1 : 1);
-        expect(piece[v * 4 + 3]).toBe(organic ? 1 : 0);
+        check(Object.is(Math.sign(piece[v * 4 + 2]), organic ? -1 : 1), v, "sens d'arrivée");
+        check(Object.is(piece[v * 4 + 3], organic ? 1 : 0), v, "drapeau organique");
       }
       // à mi-chemin : les pièces d'avant la pièce en cours sont toutes à leur place, celles d'après cachées
       const st = pieceStage(a, 0.5, stage());
-      for (let v = 0; v < st.start; v++) expect(pieceArrival(pieceDone(piece[v * 4], piece[v * 4 + 1], 0.5)), b.key).toBe(1);
-      for (let v = st.end; v < st.total; v++) expect(pieceDone(piece[v * 4], piece[v * 4 + 1], 0.5), b.key).toBe(0);
+      for (let v = 0; v < st.start; v++) check(Object.is(pieceArrival(pieceDone(piece[v * 4], piece[v * 4 + 1], 0.5)), 1), v, "pas à sa place à 50 %");
+      for (let v = st.end; v < st.total; v++) check(Object.is(pieceDone(piece[v * 4], piece[v * 4 + 1], 0.5), 0), v, "visible trop tôt à 50 %");
+      expect(bad, b.key).toEqual([]);
       // le chantier a la taille du bâtiment (même boîte que son modèle)
       const built = buildModel(BUILDING_MODELS[b.key], buildingSize(b.w));
       expect(a.box.max.y - a.box.min.y, b.key).toBeCloseTo(built.box.max.y - built.box.min.y, 1);

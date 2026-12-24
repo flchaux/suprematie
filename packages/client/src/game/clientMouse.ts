@@ -30,15 +30,15 @@ export function attach(c: GameClient, el: HTMLElement, selBox: HTMLDivElement): 
   c.selBox = selBox;
   el.addEventListener("contextmenu", (e) => e.preventDefault());
   el.addEventListener("pointerdown", (e) => onDown(c, e));
-  addEventListener("pointermove", (e) => onMove(c, e));
-  addEventListener("pointerup", (e) => onUp(c, e));
+  window.addEventListener("pointermove", (e) => onMove(c, e));
+  window.addEventListener("pointerup", (e) => onUp(c, e));
   el.addEventListener("pointerenter", () => (c.mouse.inside = true));
   el.addEventListener("pointerleave", () => (c.mouse.inside = false));
   el.addEventListener("wheel", (e) => onWheel(c, e), { passive: false });
-  addEventListener("keydown", (e) => onKey(c, e, true));
-  addEventListener("keyup", (e) => onKey(c, e, false));
+  window.addEventListener("keydown", (e) => onKey(c, e, true));
+  window.addEventListener("keyup", (e) => onKey(c, e, false));
   // touches relâchées hors de la page (bascule de fenêtre, onglet caché) : plus rien n'est maintenu
-  addEventListener("blur", () => c.keys.clear());
+  window.addEventListener("blur", () => c.keys.clear());
   document.addEventListener("visibilitychange", () => document.hidden && c.keys.clear());
   // liste déroulante de la partie (filtre, recette) : rendre le clavier au jeu une fois le choix fait,
   // sinon ZQSD et les flèches changeraient l'option au lieu de faire défiler la caméra

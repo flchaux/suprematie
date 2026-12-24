@@ -3,7 +3,8 @@
 import * as THREE from "three/webgpu";
 import { texture, positionWorld, vec2, float, mix, uniform, vec3, dot } from "three/tsl";
 
-type N = ReturnType<typeof float>;
+type N = THREE.Node<"float">;
+type V3 = THREE.Node<"vec3">;
 
 const placeholder = new THREE.DataTexture(new Uint8Array([255]), 1, 1, THREE.RedFormat, THREE.UnsignedByteType);
 placeholder.needsUpdate = true;
@@ -30,11 +31,11 @@ export function fogFactor(): N {
 }
 
 /** Applique le brouillard à une couleur : assombrit et désature les zones non vues. */
-export function applyFog(color: N, f: N): N {
+export function applyFog(color: V3, f: N): V3 {
   const lum = dot(color, vec3(0.3, 0.55, 0.15));
   const grey = vec3(lum, lum, lum).mul(vec3(0.8, 0.88, 1.05));
   const desat = mix(grey, color, f.mul(f));
-  return desat.mul(f.mul(0.88).add(0.12)) as unknown as N;
+  return desat.mul(f.mul(0.88).add(0.12));
 }
 
 export function setFogTexture(tex: THREE.DataTexture, mapW: number, mapH: number): void {
