@@ -203,31 +203,32 @@ fn a_touching_depot_keeps_its_last_fuel_for_the_priority_generator() {
     assert_eq!(depot_split(PRIO_LOW, PRIO_NORMAL), (0, FUEL_HYDROCARBON), "priorité basse");
 }
 
-/// Deux générateurs à sec loin l'un de l'autre, un dépôt à moins de 30 cases avec 10 hydrocarbures (un voyage de
-/// drone) : générateur dont le drone part avec le chargement.
+/// Deux lanceurs de missiles tactiques vides loin l'un de l'autre, un dépôt à moins de 30 cases avec l'acier d'un seul
+/// missile (un voyage de drone) : lanceur dont le drone part avec le chargement. (Avant le 24 décembre 2026 : deux
+/// générateurs ; ils n'ont plus de drone.)
 fn drone_winner(prio_first: u8, prio_second: u8) -> usize {
     let mut w = world();
-    let g1 = put(&mut w, B_GENERATOR, 2, 2);
-    let g2 = put(&mut w, B_GENERATOR, 2, 30);
+    w.players[0].researched = crate::world::Techs([u64::MAX; TECH_WORDS]);
+    w.infinite_grid = true;
+    let l1 = put(&mut w, B_TAC_LAUNCHER, 2, 2);
+    let l2 = put(&mut w, B_TAC_LAUNCHER, 2, 30);
     let d = put(&mut w, B_DEPOT, 2, 16);
-    crate::drones::put(&mut w.buildings[d].stash, HYDROCARBON, 10);
-    for g in [g1, g2] {
-        w.buildings[g].fuel = 0;
-    }
-    w.buildings[g1].prio = prio_first;
-    w.buildings[g2].prio = prio_second;
+    let steel = TAC_MISSILE_COST.iter().find(|c| c.0 == STEEL).unwrap().1;
+    crate::drones::put(&mut w.buildings[d].stash, STEEL, steel);
+    w.buildings[l1].prio = prio_first;
+    w.buildings[l2].prio = prio_second;
     run(&mut w, 5);
     let loaded: Vec<u32> = w.carriers.iter().filter(|c| c.alive && c.kind == DRONE && c.load > 0).map(|c| c.a).collect();
     assert_eq!(loaded.len(), 1, "un seul voyage possible");
-    if loaded[0] == w.building_ref(g1) {
+    if loaded[0] == w.building_ref(l1) {
         1
     } else {
         2
     }
 }
 
-/// Drones : sans réglage, le premier générateur (plus petit identifiant) emporte le stock ; avec une priorité, le
-/// plus prioritaire, avant les normaux et les bas.
+/// Drones : sans réglage, le premier lanceur (plus petit identifiant) emporte le stock ; avec une priorité, le plus
+/// prioritaire, avant les normaux et les bas.
 #[test]
 fn drones_serve_high_priority_buildings_first() {
     assert_eq!(drone_winner(PRIO_NORMAL, PRIO_NORMAL), 1, "sans réglage : identifiant croissant");
