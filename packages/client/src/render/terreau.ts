@@ -15,8 +15,8 @@ import { BUILDING_WORDS } from "@supreme/shared";
 import type { Frame, GameData } from "@supreme/shared";
 import { terreauLayers } from "./ground.ts";
 
-type V3 = ReturnType<typeof vec3>;
-type N = ReturnType<typeof float>;
+type V3 = THREE.Node<"vec3">;
+type N = THREE.Node<"float">;
 
 /** Texels de la carte de couverture par case. */
 const RES = 2;

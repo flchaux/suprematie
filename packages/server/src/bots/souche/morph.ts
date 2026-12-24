@@ -5,7 +5,7 @@ import type { BotUnit, Cmd } from "@supreme/shared";
 import { O } from "@supreme/shared";
 import type { SkirmishAI } from "../ai.ts";
 import type { Terrain } from "./grid.ts";
-import { souchePersona } from "./personas.ts";
+import { SOUCHE_PERSONA } from "./personas.ts";
 import type { SoucheState } from "./state.ts";
 import { thirstOf, waterRoom } from "./water.ts";
 
@@ -18,7 +18,7 @@ export function metamorph(ids: number[]): Cmd {
 
 export function morphThink(ai: SkirmishAI, S: SoucheState, T: Terrain, out: Cmd[]): void {
   if (ai.tick - S.lastMorph < 200 || ai.underPressure || ai.level === "facile") return;
-  const P = souchePersona(ai.persona.name);
+  const P = SOUCHE_PERSONA;
   const data = ai.ctx.data;
   const mine = ai.ix.unitsBy[ai.ctx.slot];
   let chrysalis = 0;

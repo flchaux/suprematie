@@ -37,7 +37,7 @@ beforeAll(async () => {
 
 /** IA du joueur 0 à la 20e minute, Automatisation et Électronique faites, réserve pleine, module principal tracé. */
 function bot(level = "facile"): { ai: SkirmishAI; cmd: BotUnit } {
-  const ai = new SkirmishAI({ slot: 0, personality: "adaptive", aix: 100, level, sim, data, map });
+  const ai = new SkirmishAI({ slot: 0, aix: 100, level, sim, data, map });
   const players: PlayerView[] = view0.players.map((p) => ({ ...p, researched: [...p.researched], stock: new Int32Array(p.stock.length) }));
   for (const t of ["automation", "electronics"]) setTech(players[0], data.techs.findIndex((d) => d.key === t));
   players[0].stock.fill(5000);

@@ -111,16 +111,15 @@ export function engBuilders(ai: SkirmishAI, u: BotUnit): EngBuilder[] {
       if (k >= 0) {
         const type = pend[k];
         let prio = 800 - m.id * 50;
-        // module technologique : tous ses emplacements portent le goût de la personnalité pour la recherche (Tech : 850,
-        // au-dessus du seuil où les usines laissent les plaques aux chantiers, voir buildWaits)
-        // (lots 2 du module principal : jamais sous 800, le seuil où les usines épargnent pour lui, sans quoi Rush,
-        // -50, ne la posait qu'au bout de 8 minutes, ses usines prenant chaque plaque)
+        // module technologique : tous ses emplacements portent le goût des réglages pour la recherche (`techBias`)
+        // (lots 2 du module principal : jamais sous 800, le seuil où les usines épargnent pour lui, sans quoi un goût
+        // négatif, -50, ne la posait qu'au bout de 8 minutes, ses usines prenant chaque plaque)
         if (type === "lab" || type.startsWith("A:pack") || m.role === "tech") prio += P.techBias;
         else if (type === "cell:pack2gear") prio += Math.max(0, P.techBias);
         // aviation ennemie : la chaîne des lots 2 d'abord (sans elle, ni tourelle ni DCA antiaériennes : recherches du
         // palier 2, `aaResearch`)
         if ((type === "cell:pack2" || type === "cell:pack2gear" || type === "A:pack2" || type === "cell:sciencebus" || (m.role === "tech" && type === "lab")) && aaPressure(ai) > AA_RESPONSE) prio += 100;
-        if (type.startsWith("factory")) prio += P.name === "rush" ? 80 : 20;
+        if (type.startsWith("factory")) prio += 20;
         // première usine (et ses fournisseurs) : avant tout le reste (ingénieurs et armée en dépendent)
         if ((isFactoryEntry(ai, type) || pend.slice(0, 4).includes("factory:land_factory")) && !hasFactorySlot(ai)) prio = 985;
         L.push({ name: "slot" + m.id, prio, remote: m.id > 0, est: slotEst(ai, type), make: () => makeSlot(ai, m, type, k) });

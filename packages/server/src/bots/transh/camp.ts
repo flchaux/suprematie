@@ -471,13 +471,20 @@ function roleFor(ai: TranshAI, camp: Camp, bkind: number): string {
   if (airDef && bkind === b.t_furnace && same.filter((s) => s.recipe === "iron_plate").length >= 2 && !same.some((s) => s.recipe === "steel")) return "steel";
   if (airDef && bkind === b.t_assembler && same.some((s) => s.recipe === "gear") && same.some((s) => s.recipe === "circuit") && !same.some((s) => s.recipe === "ammo")) return "ammo";
   if (bkind === b.t_furnace) {
+    // l'acier de l'armée, une fois trois fonderies de fer en place (la place de la première dans FURNACE_ROLES) : sans
+    // cela, le minerai de fer qui attend faisait toujours passer le fer avant (règle suivante), et seuls les pisteurs,
+    // sans acier, sortaient de l'atelier (graine 7102, J2 Adaptive, décembre 2026 : aucune fonderie d'acier en 25 minutes)
+    if (!same.some((s) => s.recipe === "steel") && same.filter((s) => s.recipe === "iron_plate").length >= 3 && steelWanted(ai)) return "steel";
     // minerai qui attend dans la soute du campement (60 et plus) : la nouvelle fonderie le fond (sans cela, 218 minerais
     // de cuivre attendaient l'unique fonderie de cuivre pendant que les nouvelles faisaient du fer ou de l'acier sans
-    // minerai de fer ; graine 8304, 20 décembre 2026)
+    // minerai de fer ; graine 8304, 20 décembre 2026). Le cuivre, une fonderie sur quatre au plus : les modules
+    // réadoptés après une migration passent tous ici à la suite, et le cuivre qui attendait en prenait huit sur dix,
+    // plaques de cuivre au plafond et plaques de fer à 0 (graine 7102, J2 Adaptive, décembre 2026)
     const it = ai.ids.item;
     const fe = ai.core(it.iron_ore);
     const cu = ai.core(it.copper_ore);
-    if (cu >= 60 && cu > fe) return "copper_plate";
+    const copperF = same.filter((s) => s.recipe === "copper_plate").length;
+    if (cu >= 60 && cu > fe && copperF < 1 + Math.floor(same.length / 4)) return "copper_plate";
     if (fe >= 60) return "iron_plate";
     return FURNACE_ROLES[same.length % FURNACE_ROLES.length];
   }
@@ -494,6 +501,17 @@ function roleFor(ai: TranshAI, camp: Camp, bkind: number): string {
   return "";
 }
 
+/** La composition de l'armée compte-t-elle une unité permise qui coûte de l'acier ? */
+function steelWanted(ai: TranshAI): boolean {
+  const steel = ai.ids.item.steel;
+  return Object.entries(ai.tp.troops).some(([key, wt]) => {
+    const k = ai.ids.u[key];
+    if (!wt || k === undefined) return false;
+    const u = ai.ctx.data.units[k];
+    return (u.tech === 0 || ai.has(u.tech)) && u.cost.some(([i]) => i === steel);
+  });
+}
+
 /** Recettes voulues pour les assembleurs, dans l'ordre (les recettes pas encore permises sont sautées). */
 export function assemblerRoles(ai: TranshAI): string[] {
   const roles = ["gear", "cable", "circuit"];
@@ -504,8 +522,13 @@ export function assemblerRoles(ai: TranshAI): string[] {
 }
 /** Peut-on se procurer cet objet : en stock, ou un fabricant du campement en a la recette (plaques : toujours) ? */
 export function producible(ai: TranshAI, item: number): boolean {
+  return ai.core(item) > 0 || madeInCamp(ai, item);
+}
+
+/** Un fabricant du campement fait-il cet objet (plaques et relevés : toujours) ? */
+export function madeInCamp(ai: TranshAI, item: number): boolean {
   const it = ai.ids.item;
-  if (item === it.iron_plate || item === it.copper_plate || item === it.releves || ai.core(item) > 0) return true;
+  if (item === it.iron_plate || item === it.copper_plate || item === it.releves) return true;
   const camp = ai.camp;
   if (!camp) return false;
   const key = ai.ctx.data.items[item]?.key;

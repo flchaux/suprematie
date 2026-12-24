@@ -77,7 +77,7 @@ describe("relevés de partie", () => {
   it("calcule un relevé sur une petite partie entre IA", async () => {
     const { sim, data } = await gameData();
     const map = mapOf(sim);
-    const bots = [0, 1].map((slot) => createBot({ slot, personality: "rush", aix: 100, level: "normal", sim, data, map }));
+    const bots = [0, 1].map((slot) => createBot({ slot, aix: 100, level: "normal", sim, data, map }));
     const calc = new StatsCalc(data);
     const samples = [];
     let pending: { tick: number; player: number; cmd: number[] }[] = [];
@@ -147,9 +147,9 @@ describe("historique des relevés dans la partie", () => {
     const lobby: LobbyState = {
       players: [
         { slot: 0, name: "A", bot: false, team: 0, connected: true, host: true },
-        { slot: 1, name: "IA", bot: true, team: 1, connected: true, host: false, personality: "rush", level: "normal" },
+        { slot: 1, name: "IA", bot: true, team: 1, connected: true, host: false, level: "normal" },
       ],
-      mapSize: 512, water: false, seed: 3, running: true, tick: 0, save: null,
+      mapSize: 512, water: false, fauna: "none", fog: true, seed: 3, running: true, tick: 0, save: null,
     };
     const wasmPath = fileURLToPath(new URL("../../client/public/sim.wasm", import.meta.url));
     const games: Game[] = [];

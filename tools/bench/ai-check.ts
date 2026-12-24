@@ -70,7 +70,7 @@
 import { readFileSync } from "node:fs";
 import { Sim, pack, parseBotDump, hasTech, ORDER_DELAY, BUILD_FULL, O } from "../../packages/shared/src/index.ts";
 import type { GameData, Cmd } from "../../packages/shared/src/index.ts";
-import { createBot, PERSONALITIES, type MapInfo } from "../../packages/server/src/bots/index.ts";
+import { createBot, type MapInfo } from "../../packages/server/src/bots/index.ts";
 import { landComponents, type SkirmishAI } from "../../packages/server/src/bots/ai.ts";
 import type { TranshAI } from "../../packages/server/src/bots/transh/ai.ts";
 
@@ -101,76 +101,70 @@ const transhSeats = arg("transh", "").split(",").filter((v) => v !== "").map(Num
 const transhGames = Number(arg("transh-games", "0"));
 const faunaGames = Number(arg("fauna-games", "0"));
 
-/** Échéances (minutes) par jalon et par personnalité. */
+/** Échéances (minutes) par jalon. */
 // Calibrées sur des parties de contrôle : une IA saine les tient avec de la marge ; une IA bloquée
 // (usine jamais placée, commandant inactif, armée coincée) les dépasse de plusieurs minutes.
-const DEADLINES: Record<string, Record<string, number>> = {
-  ingénieur: { rush: 11, adaptive: 11, turtle: 11, tech: 11 },
-  usine: { rush: 11, adaptive: 11, turtle: 11, tech: 11 },
-  armée: { rush: 13, adaptive: 14, turtle: 14, tech: 15 },
-  attaque: { rush: 13, adaptive: 18, turtle: 21, tech: 19 },
-  // premier char léger entre 9 et 16 minutes sur 21 bots des graines de contrôle (8001…), 17,8 pour un Tech ; Rush :
-  // ses plaques partent en robots et en motos, ses fonderies d'acier ne sont posées que vers 12 minutes (20,8 min,
-  // graine 7001)
-  blindé: { rush: 24, adaptive: 16, turtle: 18, tech: 19 },
-  pertes: { rush: 22, adaptive: 21, turtle: 24, tech: 24 },
+const DEADLINES: Record<string, number> = {
+  ingénieur: 11,
+  usine: 11,
+  armée: 14,
+  attaque: 18,
+  // premier char léger entre 9 et 16 minutes sur 21 bots des graines de contrôle (8001…)
+  blindé: 16,
+  pertes: 21,
   // première recherche du palier 2 (Électronique, le plus souvent) : antiaérien, artillerie mobile, aviation en
   // dépendent. Avant le 23 décembre 2026, ses lots 2 ne venaient que du module technologique, fondé vers 8 minutes et
   // bâti vers 13 faute de fer : Électronique entre 18 et 29 minutes, ou jamais en 30 minutes (Rush sans module
   // technologique) ; depuis, une cellule de lots 2 dans le module principal (`mainPack2`) : 10,4 à 16,3 minutes
-  // (graines 7001 et 7102, cartes de test:ai). Rush : jamais avant que son deuxième module, un module d'armée, ne cesse
-  // de passer devant la fin de son module principal (`techFirst`), 14,7 et 16,3 minutes depuis
-  "palier 2": { rush: 20, adaptive: 18, turtle: 18, tech: 20 },
+  // (graines 7001 et 7102, cartes de test:ai)
+  "palier 2": 18,
 };
 const MILESTONES = Object.keys(DEADLINES);
 /** Duels avec faune contre un joueur passif : « arrivée » à la place de « pertes ». Échéances de tous les niveaux : le
  * niveau facile lance sa première attaque 1,6 fois plus tard (`attackDelay`), dans les échéances du niveau normal. */
-const DUEL_DEADLINES: Record<string, Record<string, number>> = {
+const DUEL_DEADLINES: Record<string, number> = {
   ingénieur: DEADLINES.ingénieur,
   usine: DEADLINES.usine,
   armée: DEADLINES.armée,
   attaque: DEADLINES.attaque,
   blindé: DEADLINES.blindé,
-  arrivée: { rush: 18, adaptive: 22, turtle: 25, tech: 23 },
+  arrivée: 22,
   // en vie à la fin du duel (la durée de la partie : 25 min par défaut)
-  faune: { rush: 99, adaptive: 99, turtle: 99, tech: 99 },
+  faune: 99,
 };
 const DUEL_MILESTONES = Object.keys(DUEL_DEADLINES);
 /** distance (cases) d'un bâtiment adverse à laquelle une unité de combat est « arrivée » */
 const ARRIVAL = 20;
-/** Duel avec faune : niveau et personnalité du bot (place 1), brouillard de guerre de la partie. */
+/** Duel avec faune : niveau du bot (place 1), brouillard de guerre de la partie. */
 interface Duel {
   level: string;
-  personality: string;
   fog: boolean;
-  /** jalons affichés mais non exigés (échéances calibrées au niveau normal ; graine 8506 : un Tech au niveau facile ne
-   * lance sa première attaque qu'avec une centaine d'unités, vers la 24e minute) */
+  /** jalons affichés mais non exigés (échéances calibrées au niveau normal ; graine 8506 : un bot au niveau facile y
+   * lance sa première attaque tard) */
   free?: string[];
 }
-/** Souche : échéances (minutes) par jalon et par personnalité ; « survie » : en vie à cette minute. */
-const SOUCHE_DEADLINES: Record<string, Record<string, number>> = {
-  organe: { rush: 3, adaptive: 3, turtle: 3, tech: 3 },
-  portée: { rush: 4, adaptive: 4, turtle: 4, tech: 4 },
-  armée: { rush: 10, adaptive: 12, turtle: 14, tech: 14 },
-  attaque: { rush: 12, adaptive: 16, turtle: 22, tech: 20 },
-  survie: { rush: 20, adaptive: 20, turtle: 20, tech: 20 },
+/** Souche : échéances (minutes) par jalon ; « survie » : en vie à cette minute. */
+const SOUCHE_DEADLINES: Record<string, number> = {
+  organe: 3,
+  portée: 4,
+  armée: 12,
+  attaque: 16,
+  survie: 20,
 };
 const SOUCHE_MILESTONES = Object.keys(SOUCHE_DEADLINES);
-/** Transhumants : échéances (minutes) par jalon et par personnalité. */
-const TRANSH_DEADLINES: Record<string, Record<string, number>> = {
-  campement: { rush: 4, adaptive: 4, turtle: 4, tech: 4 },
-  chariot: { rush: 6, adaptive: 6, turtle: 6, tech: 6 },
-  recherche: { rush: 8, adaptive: 8, turtle: 8, tech: 8 },
-  armée: { rush: 12, adaptive: 13, turtle: 14, tech: 14 },
-  attaque: { rush: 16, adaptive: 18, turtle: 22, tech: 20 },
-  pertes: { rush: 20, adaptive: 21, turtle: 24, tech: 24 },
-  migration: { rush: 25, adaptive: 25, turtle: 25, tech: 25 },
-  // rush : il perd son armée en attaquant et ne garde rien chez lui ; contre deux Industriels qui ont une armée
-  // dès 3 à 5 min, il tombe vers 21 min (comme la Souche, on exige 20 min). Les autres aussi depuis le 15 décembre
-  // 2026 (25 min avant) : les Industriels alignent des chars légers dès la 10e minute (`armyInputs`) et gagnent deux
+/** Transhumants : échéances (minutes) par jalon. */
+const TRANSH_DEADLINES: Record<string, number> = {
+  campement: 4,
+  chariot: 6,
+  recherche: 8,
+  armée: 13,
+  attaque: 18,
+  pertes: 21,
+  migration: 25,
+  // 20 minutes depuis le 15 décembre 2026 (25 min avant) : les Industriels alignent des chars légers dès la 10e minute (`armyInputs`) et gagnent deux
   // des six parties de contrôle (graines 8001…), où les Transhumants en gagnaient trois ; cinq Transhumants y tombent
   // entre 18 et 24,9 min, un seul avant
-  survie: { rush: 20, adaptive: 20, turtle: 20, tech: 20 },
+  survie: 20,
 };
 const TRANSH_MILESTONES = Object.keys(TRANSH_DEADLINES);
 const RACE_LABEL = ["IA           ", "Souche       ", "Transhumants "];
@@ -179,7 +173,8 @@ const root = new URL("../../", import.meta.url).pathname;
 const wasm = readFileSync(root + "packages/client/public/sim.wasm");
 
 interface Track {
-  personality: string;
+  /** « IA », ou « passif » (joueur sans bot des duels) */
+  label: string;
   souche: boolean;
   /** race jouée (0 Industriels, 1 Souche, 2 Transhumants) */
   race: number;
@@ -240,14 +235,12 @@ async function play(seed: number, races: number[], teams: boolean, duel?: Duel):
   for (let i = 0; i < ns; i++, o += 3) map.spots.push({ kind: info[o], x: info[o + 1], y: info[o + 2] });
   // pureté de chaque gisement, dans le même ordre (turbine à vapeur des Transhumants : geysers normaux ou purs)
   for (let i = 0; i < ns && o < info.length; i++) map.spots[i].purity = info[o++];
-  // personnalités décalées d'une partie à l'autre (chaque IA joue d'autres positions)
   // (duel : la place 0 est le joueur passif, sans bot)
   const bots = Array.from({ length: nPlayers }, (_, i) => {
     if (duel && i === 0) return null;
-    const personality = duel ? duel.personality : PERSONALITIES[(i + seed) % PERSONALITIES.length];
-    return { personality, bot: createBot({ slot: i, personality, aix, level: duel ? duel.level : level, sim, data, map, race: races[i] }) as SkirmishAI };
+    return { bot: createBot({ slot: i, aix, level: duel ? duel.level : level, sim, data, map, race: races[i] }) as SkirmishAI };
   });
-  const tracks: Track[] = bots.map((b, i) => ({ personality: b?.personality ?? "passif", passive: !b, souche: souche.includes(i), race: races[i], at: {}, produced: [], ruined: [], stalls: [], active: [], idle: [] }));
+  const tracks: Track[] = bots.map((b, i) => ({ label: b ? "IA" : "passif", passive: !b, souche: souche.includes(i), race: races[i], at: {}, produced: [], ruined: [], stalls: [], active: [], idle: [] }));
   const transhTechs = data.techs.map((t, i) => (t.race === 2 ? i : -1)).filter((i) => i >= 0);
   const transhModules = new Set(data.buildings.map((b, i) => (b.race === 2 && b.key !== "t_pole" && b.key !== "ark_dock" ? i : -1)).filter((i) => i >= 0));
   const cartKind = data.units.findIndex((u) => u.key === "t_cart");
@@ -427,8 +420,8 @@ for (let g = 0; g < transhGames; g++) runs.push({ seed: seed0 + g * 101, races: 
 // duels avec faune contre un joueur passif : la partie du 13 décembre 2026, puis les graines des parties des Industriels
 // (partie du 13 décembre 2026, puis graine 8506 au niveau facile, où la faune tuait le bot)
 const FAUNA_CASES: { seed: number; duel: Duel }[] = [
-  { seed: 205562593, duel: { level: "facile", personality: "adaptive", fog: false } },
-  { seed: 8506, duel: { level: "facile", personality: PERSONALITIES[(1 + 8506) % PERSONALITIES.length], fog: true, free: ["attaque", "arrivée"] } },
+  { seed: 205562593, duel: { level: "facile", fog: false } },
+  { seed: 8506, duel: { level: "facile", fog: true, free: ["attaque", "arrivée"] } },
 ];
 for (let g = 0; g < faunaGames; g++) {
   if (g < FAUNA_CASES.length) {
@@ -436,7 +429,7 @@ for (let g = 0; g < faunaGames; g++) {
     continue;
   }
   const seed = seed0 + (g - FAUNA_CASES.length) * 101;
-  runs.push({ seed, races: [0, 0], teams: true, duel: { level, personality: PERSONALITIES[(1 + seed) % PERSONALITIES.length], fog: true } });
+  runs.push({ seed, races: [0, 0], teams: true, duel: { level, fog: true } });
 }
 const RACE_NAME = ["Industriels", "Souche", "Transhumants"];
 for (const [g, run] of runs.entries()) {
@@ -459,7 +452,7 @@ for (const [g, run] of runs.entries()) {
     for (const [t, i] of group) {
       let fails = 0;
       const cells = ms.map((m) => {
-        const dl = dls[m][t.personality] ?? 20;
+        const dl = dls[m] ?? 20;
         if (m === "faune") {
           // duel : seule la faune peut éliminer le bot, à toute minute de la partie
           const killed = t.dead !== undefined;
@@ -481,7 +474,7 @@ for (const [g, run] of runs.entries()) {
       });
       if (t.stalls.length || t.idle.length || t.frozen) fails++;
       if (required) failures += fails;
-      console.log(`  J${i} ${t.personality.padEnd(9)} ${cells.join("")}   ${t.stalls.length || t.idle.length || t.frozen ? `✗${t.stalls.length ? " min " + t.stalls.join(",") : ""}${t.idle.length ? " inactif min " + t.idle.join(",") : ""}${t.frozen ? ` plan gelé (${t.frozen})` : ""}` : "aucun"}${t.dead !== undefined ? `   (éliminée vers ${t.dead.toFixed(0)} min)` : ""}${t.island ? "   (île : pas d'adversaire joignable à pied)" : ""}${run.duel?.free ? `   (non exigés : ${run.duel.free.join(", ")})` : ""}`);
+      console.log(`  J${i} ${t.label.padEnd(9)} ${cells.join("")}   ${t.stalls.length || t.idle.length || t.frozen ? `✗${t.stalls.length ? " min " + t.stalls.join(",") : ""}${t.idle.length ? " inactif min " + t.idle.join(",") : ""}${t.frozen ? ` plan gelé (${t.frozen})` : ""}` : "aucun"}${t.dead !== undefined ? `   (éliminée vers ${t.dead.toFixed(0)} min)` : ""}${t.island ? "   (île : pas d'adversaire joignable à pied)" : ""}${run.duel?.free ? `   (non exigés : ${run.duel.free.join(", ")})` : ""}`);
       if (t.extra) console.log(`      ${t.extra}`);
       if (t.counts) console.log(`      ${Object.entries(t.counts).map(([k, [n, on, m, bld]]) => `${k} ${n}${n > 0 && bld ? ` (alimentés ${on})` : ""}${m >= 0 ? ` dès ${m.toFixed(1)} min` : ""}`).join(", ")}`);
       if (verbose) console.log(`      production cumulée par tranche de 3 min : ${t.produced.join(" ")}`);

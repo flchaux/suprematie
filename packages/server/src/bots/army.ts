@@ -638,14 +638,9 @@ export class Army {
       ai.log("attaque", np.id, "sur", launchTgt, us.length, "unités, puissance", power.toFixed(0), "défense", defense.toFixed(0));
       return;
     }
-    if (!amphib && P.name === "rush" && this.attacks === 0 && us.length >= 6 && tick >= P.attackDelay * 0.6 && !this.platoons.some((q) => q.mission === "raid")) {
-      // raid de harcèlement : petit groupe sur les installations isolées
-      this.raid(ai, p, us, tgt, 6, tick);
-      return;
-    }
-    // second front (toutes les personnalités) : pendant que le gros se forme ou attaque, un petit groupe rapide va
-    // harceler les installations les moins défendues, toutes les 4 minutes (2 pour Rush)
-    const every = (P.name === "rush" ? 2 : 4) * 1200;
+    // second front : pendant que le gros se forme ou attaque, un petit groupe rapide va harceler les installations les
+    // moins défendues, toutes les 4 minutes
+    const every = 4 * 1200;
     if (!amphib && ai.level !== "facile" && tick >= delay && tick - this.lastRaid > every && us.length >= 14 && !this.platoons.some((q) => q.mission === "raid")) {
       this.raid(ai, p, us, tgt, Math.min(8, Math.max(5, us.length >> 2)), tick);
     }
@@ -730,8 +725,9 @@ export class Army {
     const back = Math.min(d * 0.5, 40 * TILE);
     p.sx = p.ox - (dx / d) * back;
     p.sy = p.oy - (dy / d) * back;
-    // regroupement sur la terre ferme reliée à l'objectif (la ligne droite peut traverser un lac)
-    if (p.family !== "amphib" && p.family !== "air") {
+    // regroupement sur la terre ferme reliée à l'objectif (la ligne droite peut traverser un lac) ; seuls les pelotons
+    // terrestres et amphibies passent ici (les pelotons aériens ont leur propre conduite, fighterThink et strikeThink)
+    if (p.family !== "amphib") {
       const pt = landNear(ai, p.sx, p.sy, p.ox, p.oy);
       p.sx = pt[0];
       p.sy = pt[1];

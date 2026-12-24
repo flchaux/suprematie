@@ -7,7 +7,7 @@ import { TILE, dist2 } from "../util.ts";
 import { T as IT } from "../intel.ts";
 import type { SkirmishAI } from "../ai.ts";
 import { count, isWater, lineCells, rootPath, ground, type Terrain } from "./grid.ts";
-import { souchePersona } from "./personas.ts";
+import { SOUCHE_PERSONA } from "./personas.ts";
 import type { Job, SoucheState } from "./state.ts";
 import { pendingThirst, terraDrink, thirstOf, waterRoom } from "./water.ts";
 import { heartSite, wantHeart } from "./hearts.ts";
@@ -181,7 +181,7 @@ export function heartSpokes(ai: SkirmishAI, S: SoucheState, T: Terrain): void {
 export function spokeTask(ai: SkirmishAI, S: SoucheState, T: Terrain, keep: Uint8Array): Task | null {
   if (!S.spokes.length) initSpokes(ai, S, T);
   heartSpokes(ai, S, T);
-  const P = souchePersona(ai.persona.name);
+  const P = SOUCHE_PERSONA;
   const [hx, hy] = heartCenter(ai, T);
   const reach = Math.min(P.reach, 24 + (ai.tick / MIN) * 4) + (S.reachBonus ?? 0);
   let sp = null;
@@ -272,7 +272,7 @@ function lineToRect(ai: SkirmishAI, S: SoucheState, T: Terrain, keep: Uint8Array
 
 /** Liste des builders de la Souche pour cette décision (priorités : plus haut d'abord). */
 export function soucheBuilders(ai: SkirmishAI, S: SoucheState, T: Terrain): SBuilder[] {
-  const P = souchePersona(ai.persona.name);
+  const P = SOUCHE_PERSONA;
   const b = ai.ids.b;
   const min = ai.tick / MIN;
   const keep = keepMask(ai, S, T);
@@ -342,7 +342,7 @@ export function soucheBuilders(ai: SkirmishAI, S: SoucheState, T: Terrain): SBui
     }
   }
   // matrice : la recherche
-  const wantMatrix = min > 0.8 ? (P.name === "tech" && min > 9 ? 2 : 1) : 0;
+  const wantMatrix = min > 0.8 ? 1 : 0;
   if (n(b.matrix) < wantMatrix && (organRoom || n(b.matrix) === 0) && affordable(ai, b.matrix, 0.8)) {
     L.push({ name: "matrice", prio: n(b.matrix) === 0 ? 115 : 100, make: () => organTask(ai, "matrice", b.matrix, placeNear(ai, S, T, keep, b.matrix, hx - ex * 4, hy - ey * 4, 12, 4, 3)) });
   }
@@ -379,7 +379,7 @@ export function soucheBuilders(ai: SkirmishAI, S: SoucheState, T: Terrain): SBui
   if (ai.has(ai.ids.t.s_sporangia) && n(b.sporangium) < P.sporangia && organRoom && affordable(ai, b.sporangium, 0.8)) {
     L.push({ name: "sporange", prio: 56, make: () => organTask(ai, "sporange", b.sporangium, placeNear(ai, S, T, keep, b.sporangium, hx + ex * 3, hy + ey * 3, 12, 6, 3)) });
   }
-  if (ai.has(ai.ids.t.s_ganglia) && n(b.ganglion) < (P.name === "tech" ? 3 : 1) && organRoom && affordable(ai, b.ganglion, 0.8) && ai.me.seve > 200) {
+  if (ai.has(ai.ids.t.s_ganglia) && n(b.ganglion) < 1 && organRoom && affordable(ai, b.ganglion, 0.8) && ai.me.seve > 200) {
     L.push({ name: "ganglion", prio: 70, make: () => organTask(ai, "ganglion", b.ganglion, placeNear(ai, S, T, keep, b.ganglion, hx - ex * 6, hy - ey * 6, 14, 4, 3)) });
   }
   if (ai.has(ai.ids.t.s_veils) && n(b.membrane_dome) < 1 && organRoom && affordable(ai, b.membrane_dome, 0.9)) {

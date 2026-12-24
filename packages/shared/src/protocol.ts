@@ -4,7 +4,6 @@ export interface LobbyPlayer {
   slot: number;
   name: string;
   bot: boolean;
-  personality?: string;
   aix?: number; // multiplicateur AIx en %, 100 = normal
   level?: string; // difficulté de l'IA : "facile" | "normal" | "difficile"
   team: number;
@@ -41,7 +40,7 @@ export interface SaveMeta {
   /** brouillard de guerre ; absent (sauvegardes d'avant le réglage) : activé */
   fog?: boolean;
   /** `color` : couleur jouée (indice dans PLAYER_COLORS) ; absente (sauvegardes d'avant le choix) : par défaut */
-  players: { name: string; bot: boolean; team: number; personality?: string; aix?: number; level?: string; race?: number; color?: number }[];
+  players: { name: string; bot: boolean; team: number; aix?: number; level?: string; race?: number; color?: number }[];
 }
 
 export interface LobbyState {
@@ -101,7 +100,7 @@ export interface StatSample {
 
 export type ClientMsg =
   | { t: "hello"; name: string; token: string; key: string }
-  | { t: "lobby"; action: "addBot" | "removeSlot" | "setTeam" | "setMap" | "start" | "setBot" | "loadSave" | "unloadSave" | "deleteSave" | "claimSlot" | "setRace" | "setStart" | "setColor"; slot?: number; team?: number; race?: number; start?: number; color?: number; mapSize?: number; mapId?: number; water?: boolean; seed?: number; fauna?: Fauna; fog?: boolean; personality?: string; aix?: number; level?: string; id?: string }
+  | { t: "lobby"; action: "addBot" | "removeSlot" | "setTeam" | "setMap" | "start" | "setBot" | "loadSave" | "unloadSave" | "deleteSave" | "claimSlot" | "setRace" | "setStart" | "setColor"; slot?: number; team?: number; race?: number; start?: number; color?: number; mapSize?: number; mapId?: number; water?: boolean; seed?: number; fauna?: Fauna; fog?: boolean; aix?: number; level?: string; id?: string }
   | { t: "save" }
   | { t: "cmd"; tick: number; cmd: number[] }
   | { t: "ack"; tick: number; hash?: number }

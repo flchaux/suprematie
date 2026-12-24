@@ -4,7 +4,7 @@ import type { Cmd } from "@supreme/shared";
 import { research, O, BUILD_FULL } from "@supreme/shared";
 import type { SkirmishAI } from "../ai.ts";
 import type { Terrain } from "./grid.ts";
-import { souchePersona } from "./personas.ts";
+import { SOUCHE_PERSONA } from "./personas.ts";
 import type { SoucheState } from "./state.ts";
 import { aaPressure, AA_RESPONSE } from "../strategy.ts";
 import { defenseAirRatio, DEF_AIR_RESPONSE } from "../counter.ts";
@@ -18,7 +18,7 @@ export function prereqOk(ai: SkirmishAI, t: number): boolean {
 /** Recherches voulues dans l'ordre : urgences (eau de mer seule à portée, aviation ennemie, armée plus forte), puis la
  * personnalité. */
 export function soucheResearchList(ai: SkirmishAI, S?: SoucheState): string[] {
-  const P = souchePersona(ai.persona.name);
+  const P = SOUCHE_PERSONA;
   const urgent: string[] = [];
   // un puits voulu, la mer seule à portée : sans la Désalinisation, son rivage ne donne rien (growth.ts, waterBuilders)
   if (S?.seaOnly) urgent.push("s_desalination");

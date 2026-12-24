@@ -40,8 +40,8 @@ beforeAll(async () => {
   view0 = parseBotDump(sim.botDump());
 });
 
-function bot(personality = "adaptive", iron = 0, copper = 0): SkirmishAI {
-  const ai = new SkirmishAI({ slot: 0, personality, aix: 100, level: "normal", sim, data, map });
+function bot(iron = 0, copper = 0): SkirmishAI {
+  const ai = new SkirmishAI({ slot: 0, aix: 100, level: "normal", sim, data, map });
   const players: PlayerView[] = view0.players.map((p) => ({ ...p, researched: [...p.researched], stock: new Int32Array(p.stock.length) }));
   const view: BotView = { ...view0, players };
   ai.view = view;
@@ -61,7 +61,7 @@ function bot(personality = "adaptive", iron = 0, copper = 0): SkirmishAI {
 
 describe("bots qui ne restent plus figés", () => {
   it("les usines laissent les plaques à un chantier important qui épargne, 3 minutes au plus", () => {
-    const ai = bot("tech", 50, 400);
+    const ai = bot(50, 400);
     expect(buildWaits(ai)).toBe(false);
     ai.buildSave = { name: "module", est: [150, 60], tick: ai.tick, since: ai.tick };
     expect(buildWaits(ai)).toBe(true);
@@ -78,7 +78,7 @@ describe("bots qui ne restent plus figés", () => {
   });
 
   it("une armée en formation qui ne grossit plus depuis 3 minutes part avec ce qu'elle a", () => {
-    const ai = bot("tech");
+    const ai = bot();
     const form = ai.army.forming("land");
     const t0 = 20 * MIN;
     expect(ai.army.stalled(ai, form, 19, t0)).toBe(false);
@@ -93,13 +93,13 @@ describe("bots qui ne restent plus figés", () => {
   });
 
   it("un peloton amphibie des Transhumants qui ne grossit plus part aussi, dès la moitié de la première attaque", async () => {
-    // Transhumants (place 0, personnalité Tech) contre les Industriels (place 1)
+    // Transhumants (place 0) contre les Industriels (place 1)
     const tsim = await Sim.load(wasm);
     tsim.init([7001, 512, 0, 2, 0, 1, 100, 100, 1, 1, 100, 100, 0, 1, 2, 0]);
     const tdata: GameData = JSON.parse(tsim.dataJson());
     const tmap = mapOf(tsim);
     const v = parseBotDump(tsim.botDump());
-    const ai = new TranshAI({ slot: 0, personality: "tech", aix: 100, level: "normal", sim: tsim, data: tdata, map: tmap, race: 2 });
+    const ai = new TranshAI({ slot: 0, aix: 100, level: "normal", sim: tsim, data: tdata, map: tmap, race: 2 });
     ai.view = v;
     ai.ix = indexView(v);
     ai.me = v.players[0];

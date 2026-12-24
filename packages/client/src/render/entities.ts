@@ -433,7 +433,7 @@ export class Entities {
     this.diagIcon.setUsage(THREE.DynamicDrawUsage);
     const dmat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthTest: false, depthWrite: false });
     const atlas = tslTexture(diagAtlas());
-    const icon = instancedBufferAttribute(this.diagIcon, "float");
+    const icon = instancedBufferAttribute(this.diagIcon, "float") as THREE.Node<"float">;
     const t = atlas.sample(vec2(uv().x.add(icon).div(DIAG_ICONS), uv().y));
     dmat.colorNode = t.rgb;
     dmat.opacityNode = t.a;

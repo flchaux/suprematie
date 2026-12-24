@@ -249,15 +249,11 @@ export function saving(ai: SkirmishAI, kind: number): boolean {
 }
 
 /**
- * Composition voulue de l'armée : poids de la personnalité, corrigés par les rapports de force
+ * Composition voulue de l'armée : poids des réglages (personas.ts), corrigés par les rapports de force
  * (LOUD : la production répond à ce que fait l'adversaire).
  */
 export function armyWeights(ai: SkirmishAI): Record<string, number> {
   const w: Record<string, number> = { ...ai.persona.army };
-  // Turtle : passé 28 minutes, l'armée tourne à l'artillerie pour une poussée tardive (sa personnalité se voit au
-  // comportement : lente, puis un siège)
-  const late = new Set(ai.persona.name === "turtle" && ai.tick > 28 * 1200 ? ["artillery", "rocket_battery", "siege_walker", "heavy_artillery"] : []);
-  for (const k of late) w[k] = (w[k] ?? 0) * 2 + 1;
   // antiaérien mobile, d'autant plus que l'aviation ennemie domine (à tous les niveaux : le niveau facile n'en faisait
   // aucun, même devant 40 appareils ; `aaPressure` tient compte du niveau)
   const p = Math.min(2.5, aaPressure(ai));
@@ -307,7 +303,7 @@ export function armyWeights(ai: SkirmishAI): Record<string, number> {
     w.missile_launcher = (w.missile_launcher ?? 0) + 1;
   }
   // LOUD, l'anticipation : antiaérien avant le premier avion, siège devant des défenses fixes plus fortes que l'armée
-  anticipate(ai, w, late);
+  anticipate(ai, w);
   // attaque adaptée à la défense de l'adversaire visé : antiaérien, siège, antiblindage, moins d'aviation d'attaque
   counterDefense(ai, w);
   // forces et faiblesses (sim/src/familles.rs) : un type pèse plus s'il est efficace contre ce que l'ennemi aligne

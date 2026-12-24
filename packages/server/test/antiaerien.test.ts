@@ -42,7 +42,7 @@ beforeAll(async () => {
 /** IA (place 0) au niveau `level`, à la minute `minute`, l'adversaire (place 1) avec `n` appareils `flyer` (planeurs
  * d'attaque par défaut : 125 chacun) au-dessus de sa base. */
 function facing(level: string, n: number, minute = 12, flyer = "glider"): SkirmishAI {
-  const ai = new SkirmishAI({ slot: 0, personality: "adaptive", aix: 100, level, sim, data, map });
+  const ai = new SkirmishAI({ slot: 0, aix: 100, level, sim, data, map });
   const k = keyIndex(data.units)[flyer];
   const [ex, ey] = map.starts[1];
   const mk = (id: number): BotUnit => ({ id, kind: k, owner: 1, x: (ex + (id % 5)) * TILE, y: (ey + 4) * TILE, hp: data.units[k].hp, lvl: 0, order: 0, nOrders: 0, carried: false, cargo: 0 }) as BotUnit;

@@ -35,7 +35,7 @@ beforeAll(async () => {
 
 describe("dépôt de module plein (Industriels)", () => {
   it("met en pause les mines de la plaque qui déborde sans arsenal, puis les relance quand le dépôt se vide", () => {
-    const ai = new SkirmishAI({ slot: 0, personality: "tech", aix: 100, level: "normal", sim, data, map });
+    const ai = new SkirmishAI({ slot: 0, aix: 100, level: "normal", sim, data, map });
     ai.view = view0;
     ai.ix = indexView(view0);
     ai.me = view0.players[0];

@@ -4,7 +4,7 @@ import type { Cmd } from "@supreme/shared";
 import { factoryQueue, rally, upgrade, BUILD_FULL } from "@supreme/shared";
 import type { SkirmishAI } from "../ai.ts";
 import type { Terrain } from "./grid.ts";
-import { souchePersona } from "./personas.ts";
+import { SOUCHE_PERSONA } from "./personas.ts";
 import type { SoucheState } from "./state.ts";
 import { thirstOf, waterLimited, waterRoom } from "./water.ts";
 import { fodderLaid, fodderValue, fodderWanted } from "./hearts.ts";
@@ -16,7 +16,7 @@ const MIN = 1200;
 
 /** Poids de l'armée, corrigés par la menace (antiaérien contre l'aviation, lourds contre une armée forte). */
 export function soucheWeights(ai: SkirmishAI): Record<string, number> {
-  const P = souchePersona(ai.persona.name);
+  const P = SOUCHE_PERSONA;
   const w: Record<string, number> = { ...P.army };
   // aviation ennemie (à tous les niveaux, `aaPressure` tient compte du niveau) : dards, frelons
   const p = aaPressure(ai);
@@ -143,7 +143,7 @@ function canPay(ai: SkirmishAI, kind: number, floor: number): boolean {
 }
 
 export function broodThink(ai: SkirmishAI, S: SoucheState, T: Terrain, out: Cmd[]): void {
-  const P = souchePersona(ai.persona.name);
+  const P = SOUCHE_PERSONA;
   const data = ai.ctx.data;
   const u = ai.ids.u;
   const min = ai.tick / MIN;

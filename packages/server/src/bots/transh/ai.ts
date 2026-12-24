@@ -23,7 +23,7 @@ import { analyse } from "../strategy.ts";
 import { defenseProfile } from "../counter.ts";
 import { TILE } from "../util.ts";
 import type { BotContext } from "../types.ts";
-import { TRANSH_PERSONAS, type TranshPersona } from "./personas.ts";
+import { TRANSH_PERSONA, type TranshPersona } from "./personas.ts";
 import { campThink, coreStash, type Camp } from "./camp.ts";
 import { cartsThink } from "./carts.ts";
 import { arkCraftThink, arkQueueThink, workshopThink, kitsThink } from "./workshop.ts";
@@ -104,6 +104,9 @@ export class TranshAI extends SkirmishAI {
   cartHome = new Map<number, number>();
   /** dernière unité mise en file par atelier (réf. -> clé, tick) */
   shopQueued = new Map<number, { key: string; tick: number }[]>();
+  /** atelier dont la tête de file attend un composant que rien ne fabrique ni n'apporte : réf. -> tick depuis lequel
+   * (workshop.ts, `unjam`) */
+  shopJam = new Map<number, number>();
   shopToggle = 0;
   /** unité trop chère que l'atelier attend de pouvoir payer, depuis ce tick */
   saving: { key: string; since: number } | null = null;
@@ -143,7 +146,7 @@ export class TranshAI extends SkirmishAI {
 
   constructor(ctx: BotContext) {
     super(ctx);
-    this.tp = TRANSH_PERSONAS[ctx.personality] ?? TRANSH_PERSONAS.adaptive;
+    this.tp = TRANSH_PERSONA;
     this.persona = this.tp;
     this.army = new Army(this.tp.firstAttack, this.tp.airAttack);
     const u = ctx.data.units;

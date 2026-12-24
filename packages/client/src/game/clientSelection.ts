@@ -6,7 +6,7 @@
 import * as THREE from "three/webgpu";
 import * as Ord from "@supreme/shared/orders.ts";
 import { UNIT_WORDS, BUILDING_WORDS, BClass } from "@supreme/shared";
-import { groundHeight, HSCALE } from "../render/terrain.ts";
+import { groundHeight, HSCALE, type MapData } from "../render/terrain.ts";
 import { ui, pushMessage } from "./state.svelte.ts";
 import { sfx } from "../audio/sound.ts";
 import type { GameClient } from "./client.ts";
@@ -449,6 +449,6 @@ export function engineers(c: GameClient): number[] {
 }
 
 /** Gisement (2 x 2 cases) qui couvre la case (tx, tz), s'il y en a un. */
-export function spotAt(c: GameClient, tx: number, tz: number): { kind: number; x: number; y: number } | null {
+export function spotAt(c: GameClient, tx: number, tz: number): MapData["spots"][number] | null {
   return c.map?.spots.find((p) => tx >= p.x && tx < p.x + 2 && tz >= p.y && tz < p.y + 2) ?? null;
 }
