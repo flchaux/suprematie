@@ -164,7 +164,9 @@ export function engBuilders(ai: SkirmishAI, u: BotUnit): EngBuilder[] {
     // décembre 2026 : partie où le bot, la recherche faite, n'en posait aucune sous 40 appareils)
     const aaWant = aaTurretsWanted(ai, island);
     const aaKind = ai.ids.b.aa_turret;
-    const aaHave = (ai.ix.buildingsBy[ai.ctx.slot] ?? []).filter((b) => b.kind === aaKind).length + ai.projects.filter((p) => p.name === "aa_turret").length;
+    // (une tourelle améliorée sur place au niveau 2 compte toujours : economy.ts `turretUpgrades`)
+    const aaKind2 = ai.ids.b.aa_turret2;
+    const aaHave = (ai.ix.buildingsBy[ai.ctx.slot] ?? []).filter((b) => b.kind === aaKind || b.kind === aaKind2).length + ai.projects.filter((p) => p.name === "aa_turret").length;
     if (ai.has(ai.ids.t.aa_turret) && aaHave < aaWant.n && ai.stock(it.steel) > 8) {
       const airRaid = ai.army.threat && ai.army.threat.air > 0 && ai.tick - ai.army.threat.tick < 200;
       L.push({ name: "aa_turret", prio: (threatened || airRaid ? 870 : aaWant.p > AA_RESPONSE ? 760 : 600) + P.defenseBias, est: [0, 0, 8, 0, 4], make: () => makeTurret(ai, aaKind) });

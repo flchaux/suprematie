@@ -10,7 +10,7 @@ export const BUILD_CATS: [string, string, string[]][] = [
   ["Transport", "unload", ["warehouse", "logistic_relay", "rail", "station", "cargo_pad", "roboport", "gift_portal"]],
   ["Énergie", "energy", ["main_generator", "generator", "pylon", "hydro_plant", "crystal_reactor", "geothermal", "gas_pipe", "eppz_socket"]],
   ["Usines", "factory", ["land_factory", "air_factory", "naval_factory", "gantry"]],
-  ["Défense", "defense", ["wall", "wall_gate", "armored_wall", "light_turret", "flame_turret", "aa_turret", "heavy_turret", "ion_turret", "laser_turret", "fixed_artillery", "tac_launcher"]],
+  ["Défense", "defense", ["wall", "wall_gate", "armored_wall", "light_turret", "flame_turret", "aa_turret", "aa_turret2", "heavy_turret", "ion_turret", "laser_turret", "fixed_artillery", "tac_launcher"]],
   ["Spécial", "special", ["shield_gen", "repair_station", "antimissile", "transfer", "gate", "area_shield", "missile_silo", "beacon", "orbital", "radar", "tac_defense"]],
 ];
 

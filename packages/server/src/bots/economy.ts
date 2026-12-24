@@ -82,7 +82,8 @@ export function crafterUpgrades(ai: SkirmishAI, out: Cmd[]): void {
     if (b.upgrading) return;
     if ((ai.upgradeNext.get(b.ref) ?? 0) > ai.tick) continue;
     const next = data.buildings[u[1]];
-    if (!ai.has(next.tech) || !next.cost.every(([i, n]) => ai.stock(i) >= 2 * n)) continue;
+    // coût : la différence des prix des deux modèles (u[3])
+    if (!ai.has(next.tech) || !(u[3] ?? next.cost).every(([i, n]) => ai.stock(i) >= 2 * n)) continue;
     const r = b.recipe >= 0 ? data.recipes[b.recipe] : undefined;
     if (!r) continue;
     const o = r.output[0];
@@ -95,6 +96,35 @@ export function crafterUpgrades(ai: SkirmishAI, out: Cmd[]): void {
   // bâtiment avant 3 minutes)
   ai.upgradeNext.set(best.ref, ai.tick + 3600);
   ai.log("amélioration d'assembleur", best.ref);
+  out.push(upgrade(best.ref));
+}
+
+/**
+ * Tourelles améliorées sur place (24 décembre 2026) : antiaérienne → antiaérienne niveau 2 d'abord, puis tourelle →
+ * tourelle niveau 2, une à la fois, après la recherche Défense lourde ; payé par ce qui est en trop (deux fois la
+ * différence des prix en réserve, et de l'acier et des munitions en plus pour la tourelle au sol), hors menace (la
+ * tourelle ne tire pas pendant son chantier). Pas au niveau facile.
+ */
+export function turretUpgrades(ai: SkirmishAI, out: Cmd[]): void {
+  const ups = ai.ctx.data.kindUpgrades;
+  if (!ups || ai.level === "facile" || ai.underPressure) return;
+  const b = ai.ids.b;
+  const it = ai.ids.item;
+  const rich = ai.stock(it.steel) > 80 && ai.stock(it.ammo) > 30;
+  let best: { ref: number; score: number } | null = null;
+  for (const bb of ai.ix.buildingsBy[ai.ctx.slot]) {
+    if (bb.build < BUILD_FULL || (bb.kind !== b.aa_turret && bb.kind !== b.light_turret)) continue;
+    if (bb.upgrading) return;
+    if (bb.kind === b.light_turret && !rich) continue;
+    if ((ai.upgradeNext.get(bb.ref) ?? 0) > ai.tick) continue;
+    const u = ups.find((x) => x[0] === bb.kind);
+    if (!u || !ai.has(ai.ctx.data.buildings[u[1]].tech) || !u[3].every(([i, n]) => ai.stock(i) >= 2 * n)) continue;
+    const score = (bb.kind === b.aa_turret ? 0 : 10) + bb.ref / 1e10;
+    if (!best || score < best.score) best = { ref: bb.ref, score };
+  }
+  if (!best) return;
+  ai.upgradeNext.set(best.ref, ai.tick + 3600);
+  ai.log("amélioration de tourelle", best.ref);
   out.push(upgrade(best.ref));
 }
 

@@ -197,10 +197,14 @@ export interface GameData {
   broodLevels?: { litters: number; cost: [number, number][]; tech: number; time: number }[];
   /** Portées de plus par graine-mère avec la mutation Couvée profonde (bit 30 du mot 5 d'une couveuse). */
   deepBrood?: number;
-  assemblerUpgrades?: [number, number, number][];
-  /** améliorations des murs et des portails sur place (mur → blindé → réactif) : [type actuel, type visé, durée (s)] ;
-   * coût et recherche du type visé */
-  wallUpgrades?: [number, number, number][];
+  /** améliorations sur place qui changent le modèle (assembleurs, murs et portails, tourelles : « <nom> niveau N ») :
+   * [type actuel, type visé, durée (s), coût] ; le coût est la différence des prix des deux modèles, la recherche
+   * celle du type visé */
+  kindUpgrades?: [number, number, number, [number, number][]][];
+  /** extrait de `kindUpgrades` : les assembleurs */
+  assemblerUpgrades?: [number, number, number, [number, number][]][];
+  /** extrait de `kindUpgrades` : les murs et les portails (niveaux 1 à 3) */
+  wallUpgrades?: [number, number, number, [number, number][]][];
   /** types des portails (murs que franchit l'équipe de leur joueur) */
   wallGates?: number[];
   /** mur ou portail réactif : part (%) des dégâts d'un tir direct renvoyée au tireur */

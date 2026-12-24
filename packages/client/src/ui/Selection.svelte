@@ -34,7 +34,7 @@
   import UnitStats from "./UnitStats.svelte";
   import Requests from "./Requests.svelte";
   import DronePlaces from "./DronePlaces.svelte";
-  import { wallGain, wallUpgradeOf } from "../game/wallUpgrade.ts";
+  import { kindUpgradeOf, levelTitle, upgradeGain, wallUpgradeOf } from "../game/kindUpgrade.ts";
   import { PRIO_BUTTONS, priorityNote, prioritySummary } from "../game/priority.ts";
   import { SURPLUS_BUTTONS, SURPLUS_KEEPS, surplusKeepShown, surplusRule, surplusSame, surplusSummary } from "../game/surplus.ts";
   import { STANCES, STANCE_HOLD, stanceBuilding, stanceTitle, stanceUnit } from "../game/stances.ts";
@@ -205,16 +205,11 @@
       if (!n) return null;
       return { label: `Améliorer au niveau ${l + 2}`, cost: n.cost, tech: n.tech, time: n.time, gain: `vitesse ×${(n.speed / 100).toFixed(1)}, ${Math.round((bdef.powerUse * n.power) / 100)} kW` };
     }
-    // mur, portail : modèle suivant (blindé, puis réactif)
-    const wu = sb ? wallUpgradeOf(d, sb.kind) : null;
-    if (wu) {
-      const to = d.buildings[wu[0]];
-      return { label: `Améliorer en ${to.name}`, cost: to.cost, tech: to.tech, time: wu[1], gain: wallGain(d, sb!.kind, wu[0]) };
-    }
-    const u = (d.assemblerUpgrades ?? []).find((x) => x[0] === sb?.kind);
-    if (!u) return null;
-    const to = d.buildings[u[1]];
-    return { label: `Améliorer en ${to.name}`, cost: to.cost, tech: to.tech, time: u[2], gain: `vitesse ×${(to.speed / Math.max(1, bdef.speed)).toFixed(2)}, ${to.powerUse} kW` };
+    // assembleur, mur, portail, tourelle : modèle suivant (« <nom> niveau N »), au prix de la différence
+    const ku = sb ? kindUpgradeOf(d, sb.kind) : null;
+    if (!ku) return null;
+    const to = d.buildings[ku[0]];
+    return { label: `Améliorer en ${to.name}`, cost: ku[2], tech: to.tech, time: ku[1], gain: upgradeGain(d, sb!.kind, ku[0]) };
   });
   /** usine d'unités des Industriels : ses niveaux (vide pour les autres bâtiments) */
   const factoryLevels = $derived(bdef && d && bdef.cls === BClass.Factory && !bdef.race ? (d.factoryLevels?.[bdef.factory] ?? []) : []);
@@ -269,7 +264,7 @@
   /** sélection de plusieurs bâtiments : nos machines et usines terminées, et leur état de pause */
   const pausables = $derived(client.pausableSelection());
   // murs et portails de la sélection à améliorer d'un coup
-  const wallPlan = $derived(ui.selBuildings.length > 1 ? client.wallPlan() : null);
+  const upPlan = $derived(ui.selBuildings.length > 1 ? client.upgradePlan() : null);
   // postures de combat (game/stances.ts) : unités armées ; nos défenses et nos usines parmi les bâtiments choisis
   const armedSel = $derived(!!d && kinds.some((k) => stanceUnit(d.units[k])));
   const stanceBs = $derived(d && ui.me >= 0 ? ui.selBuildings.filter((b) => b.owner === ui.me && !!d.buildings[b.kind] && stanceBuilding(d.buildings[b.kind])) : []);
@@ -393,6 +388,13 @@
     const lvl = bdef.key === "furnace" ? d.furnaceLevels?.[lv] : bdef.cls === BClass.Extractor ? d.extractorLevels?.[lv] : null;
     return { speed: (lvl?.speed ?? 100) / 100, power: (lvl?.power ?? 100) / 100, purity: (info.purity || 100) / 100, clock: (info.clock ?? 100) / 100, clockPower: (info.clockPower ?? 1000) / 1000, lv: lvl ? lv + 1 : 0 };
   });
+  /** Nom affiché : « <nom> niveau N » pour un bâtiment qui garde son type en s'améliorant (le modèle suivant d'un
+   * assembleur, d'un mur ou d'une tourelle a son propre nom). */
+  const title = $derived.by(() => {
+    if (!bdef) return "";
+    const levelled = layer || factoryLevels.length > 0 || ((bdef.race ?? 0) === 0 && (bdef.cls === BClass.Extractor || bdef.cls === BClass.Depot || bdef.cls === BClass.Power || bdef.key === "furnace"));
+    return levelled ? levelTitle(bdef.name, info?.level ?? 0) : bdef.name;
+  });
   /** Niveau actuel, pour la carte d'amélioration. */
   const upgCur = $derived.by(() => {
     if (!info || !bdef || !d) return "";
@@ -403,6 +405,7 @@
     if (factoryLevels[lv]) return `niveau ${lv + 1} sur ${factoryLevels.length} : production ×${fmtX(factoryLevels[lv].speed / 100)}`;
     if (bdef.key === "generator" && d.generatorLevels?.[lv]) return `niveau ${lv + 1} sur ${d.generatorLevels.length} : ${d.generatorLevels[lv].prod} kW`;
     if (bdef.cls === BClass.Wall && sb && wallUpgradeOf(d, sb.kind)) return `${bdef.name}, ${bdef.hp} points de vie`;
+    if (bdef.cls === BClass.Turret && sb && kindUpgradeOf(d, sb.kind)) return `${bdef.name}, ${bdef.hp} points de vie`;
     return "";
   });
   /** cadence possible : de 10 à 250 %, avec assez de fragments (ceux de la machine et ceux en réserve) */
@@ -483,7 +486,7 @@
       <div class="thumb">{#if sprite("buildings", bdef.key)}<img src={sprite("buildings", bdef.key)} alt="" />{/if}</div>
       <div class="ht">
         <div class="kicker">{ownerName(sb.owner)}</div>
-        <b class="title">{bdef.name}</b>
+        <b class="title">{title}</b>
         {#if info}
           <div class="hpline"><span class="hp" class:mid={hpf < 0.6} class:low={hpf < 0.3}><span style:width={hpf * 100 + "%"}></span></span><span class="num small">{info.hp}/{bdef.hp}</span></div>
         {/if}
@@ -1233,15 +1236,17 @@
       {/each}
     </div>
     {#if ui.groupMods}<Upgrades mi={ui.groupMods.info} refs={ui.groupMods.refs} />{/if}
-    {#if wallPlan}
-      {@const wp = wallPlan}
-      <!-- murs et portails : toute la ligne s'améliore d'un coup (ordre UPGRADE_ALL, jamais d'annulation) -->
+    {#if upPlan}
+      {@const wp = upPlan}
+      {@const what = wp.walls ? ["le mur", "murs"] : ["le bâtiment", "bâtiments"]}
+      <!-- tourelles, assembleurs, murs et portails : toute la sélection passe d'un coup au modèle suivant (ordre
+           UPGRADE_ALL, jamais d'annulation) -->
       <div class="upgrade">
         <div class="tip upcard">
-          <button class="icon-btn" disabled={!wp.refs.length} onclick={() => client.upgradeSelectedWalls()}><Icon name={wp.refs.length ? "plus" : "lock"} size={14} /> {wp.refs.length ? `Améliorer ${wp.refs.length > 1 ? `les ${wp.refs.length} murs` : "le mur"} (${wp.targets.join(", ")})` : "Améliorer les murs"}</button>
+          <button class="icon-btn" disabled={!wp.refs.length} onclick={() => client.upgradeSelected()}><Icon name={wp.refs.length ? "plus" : "lock"} size={14} /> {wp.refs.length ? `Améliorer ${wp.refs.length > 1 ? `les ${wp.refs.length} ${what[1]}` : what[0]} (${wp.targets.join(", ")})` : `Améliorer les ${what[1]}`}</button>
           <div class="tt">
-            <b>Amélioration des murs sélectionnés</b><br />
-            {#if wp.refs.length}<span class="dim">En :</span> {wp.targets.join(", ")}<br /><span class="dim">Chantier :</span> <span class="num">{wp.time}</span> s chacun, les murs restent debout<br /><span class="dim">Coût total (pris pour chacun dans les dépôts à 30 cases, le réseau des relais et les bases de robots qui le couvrent ; ceux qui ne trouvent pas de quoi payer restent tels quels) :</span> <Cost cost={wp.cost} have={ui.stock} /><br />{/if}
+            <b>Amélioration des {what[1]} sélectionnés</b><br />
+            {#if wp.refs.length}<span class="dim">En :</span> {wp.targets.join(", ")}<br /><span class="dim">Chantier :</span> <span class="num">{wp.time}</span> s chacun, {wp.walls ? "les murs restent debout" : "chacun reste à sa place, à l'arrêt"}<br /><span class="dim">Coût total, différence des prix (pris pour chacun dans les dépôts à 30 cases, le réseau des relais et les bases de robots qui le couvrent ; ceux qui ne trouvent pas de quoi payer restent tels quels) :</span> <Cost cost={wp.cost} have={ui.stock} /><br />{/if}
             {#if wp.busy}<span class="dim"><span class="num">{wp.busy}</span> déjà en amélioration</span><br />{/if}
             {#if wp.locked}<span class="bad"><Icon name="lock" size={12} /> <span class="num">{wp.locked}</span> en attente de la recherche {d.techs[wp.tech]?.name}</span>{/if}
           </div>
