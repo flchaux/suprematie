@@ -533,9 +533,10 @@ pub fn steer_paced(w: &mut World, s: usize, tx: i32, ty: i32, gx: i32, gy: i32, 
     if nd + 16.min(speed / 2) < c.best_dist {
         c.best_dist = nd;
         c.noprog = 0;
-    } else if following && moved * 4 >= speed && (nd > stop + 6 * TILE || detour) {
+    } else if following && moved * 4 >= speed && (nd > stop + 6 * TILE || (detour && dist(x, y, gx, gy) > stop + 4 * TILE)) {
         // détour le long du champ de flux (contournement d'un lac, d'une falaise) : l'unité avance,
-        // même si elle s'éloigne du but à vol d'oiseau ; ce n'est pas une absence de progrès
+        // même si elle s'éloigne du but à vol d'oiseau ; ce n'est pas une absence de progrès (de même pour une place
+        // derrière un mur, `detour`, tant que l'unité n'est pas dans la foule autour du but du groupe)
     } else {
         c.noprog = c.noprog.saturating_add(1);
     }
