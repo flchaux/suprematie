@@ -11,7 +11,7 @@
 import { readFileSync } from "node:fs";
 import { Sim, pack, parseBotDump, ORDER_DELAY } from "../../packages/shared/src/index.ts";
 import type { GameData, Cmd } from "../../packages/shared/src/index.ts";
-import { createBot, PERSONALITIES, type MapInfo } from "../../packages/server/src/bots/index.ts";
+import { createBot, type MapInfo } from "../../packages/server/src/bots/index.ts";
 import { landComponents, type SkirmishAI } from "../../packages/server/src/bots/ai.ts";
 
 const BOT_EVERY = 10;
@@ -60,8 +60,7 @@ async function play(seed: number, races: number[]) {
   const comp = landComponents(map);
   const [[x0, y0], [x1, y1]] = map.starts;
   if (comp[y0 * map.w + x0] !== comp[y1 * map.w + x1]) return null;
-  const pers = [0, 1].map((i) => PERSONALITIES[(i + seed) % PERSONALITIES.length]);
-  const bots = [0, 1].map((i) => createBot({ slot: i, personality: pers[i], aix: 100, level, sim, data, map, race: races[i] }) as SkirmishAI);
+  const bots = [0, 1].map((i) => createBot({ slot: i, aix: 100, level, sim, data, map, race: races[i] }) as SkirmishAI);
   // unités de combat (hors commandant et ingénieurs) : leur nombre et leurs points de vie, comparables d'une race à l'autre
   // Souche : terraformeurs (désert, terres volcaniques ; absent d'une simulation plus ancienne)
   const tfKind = data.buildings.findIndex((b) => b.key === "terraformer");
@@ -100,7 +99,7 @@ async function play(seed: number, races: number[]) {
     sim.step(orders);
     if (tick % 20 === 0 && sim.winner() !== -1) break;
   }
-  return { winner: sim.winner(), end: sim.tick() / MIN, pers, samples };
+  return { winner: sim.winner(), end: sim.tick() / MIN, samples };
 }
 
 const wins = [0, 0, 0];
@@ -122,7 +121,7 @@ for (let g = 0; g < games; g++) {
   wins[w]++;
   if (r.winner >= 0) ends.push(r.end);
   const who = w === 2 ? "aucun gagnant" : `${w === 0 ? "A" : "B"} ${NAME[w === 0 ? raceA : raceB]} gagne à ${r.end.toFixed(1)} min`;
-  console.log(`partie ${g + 1} (graine ${seed}, J0 ${NAME[races[0]]} ${r.pers[0]}, J1 ${NAME[races[1]]} ${r.pers[1]}, ${((performance.now() - t0) / 1000).toFixed(0)} s) : ${who}`);
+  console.log(`partie ${g + 1} (graine ${seed}, J0 ${NAME[races[0]]}, J1 ${NAME[races[1]]}, ${((performance.now() - t0) / 1000).toFixed(0)} s) : ${who}`);
   if (!quiet) console.log(`  armée J0/J1 : ${r.samples.join(" · ")}`);
 }
 console.log(`bilan : A ${wins[0]}, B ${wins[1]}, sans gagnant ${wins[2]}${ends.length ? ` ; fin moyenne ${(ends.reduce((a, b) => a + b, 0) / ends.length).toFixed(1)} min` : ""}`);

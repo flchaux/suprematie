@@ -32,7 +32,8 @@ describe("budget de triangles", () => {
     expect(buildingBudget(12, 0, "art_ver")).toEqual([60000, 15000]);
   });
 
-  it("chaque unité, à sa taille en jeu, reste sous son plafond de près et de loin", () => {
+  // tous les modèles du jeu construits : 35 à 50 s quand les fichiers de tests tournent en parallèle (60 s par défaut)
+  it("chaque unité, à sa taille en jeu, reste sous son plafond de près et de loin", { timeout: 120000 }, () => {
     const over: string[] = [];
     for (const u of data.units) {
       const m = UNIT_MODELS[u.key];

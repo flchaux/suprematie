@@ -16,7 +16,8 @@ const INSTANCE_BUFFERS = 3; // matrice d'instance, couleur d'équipe, teinte de 
 const WEBGPU_MAX_VERTEX_BUFFERS = 8;
 
 describe("modèles", () => {
-  it("restent sous la limite de tampons de sommets de WebGPU", () => {
+  // tous les modèles du jeu construits : 35 à 50 s quand les fichiers de tests tournent en parallèle (60 s par défaut)
+  it("restent sous la limite de tampons de sommets de WebGPU", { timeout: 120000 }, () => {
     for (const [key, model] of [...Object.entries(UNIT_MODELS), ...Object.entries(BUILDING_MODELS)]) {
       const built = buildModel(model);
       for (const g of [built.body, ...built.pivots.map((p) => p.geometry)]) {

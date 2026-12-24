@@ -106,7 +106,7 @@ export class Game {
     for (const p of this.lobby.players) {
       if (p.bot) {
         const race = racesFromParams(this.params)[p.slot] ?? 0;
-        const bot = createBot({ slot: p.slot, personality: p.personality ?? "adaptive", aix: p.aix ?? 100, level: p.level ?? "normal", sim: this.sim, data: this.data, map, race });
+        const bot = createBot({ slot: p.slot, aix: p.aix ?? 100, level: p.level ?? "normal", sim: this.sim, data: this.data, map, race });
         const st = save?.bots.find((b) => b.slot === p.slot);
         if (st && bot.load) {
           try {
@@ -344,7 +344,7 @@ export class Game {
         mapId: validMapId(this.lobby.mapId),
         fauna: this.lobby.fauna,
         fog: this.lobby.fog,
-        players: this.lobby.players.map((p, i) => ({ name: p.name, bot: p.bot, team: p.team, personality: p.personality, aix: p.aix, level: p.level, race: p.race ?? 0, color: this.colors[i] })),
+        players: this.lobby.players.map((p, i) => ({ name: p.name, bot: p.bot, team: p.team, aix: p.aix, level: p.level, race: p.race ?? 0, color: this.colors[i] })),
       };
       const bots = this.bots.filter((b) => b.bot.save).map((b) => ({ slot: b.slot, state: Buffer.from(b.bot.save!()).toString("base64") }));
       const data: SaveData = { version: 1, meta, params: this.params, snapshot: Buffer.from(this.sim.snapshot()).toString("base64"), bots, pending: this.pending, replay: this.replay, stats: this.history };

@@ -104,7 +104,8 @@ describe("matières des modèles", () => {
     }
   });
 
-  it("seuls les modèles de la Souche portent ses matières, et ils n'ont plus de plaques ni de grilles", async () => {
+  // tous les modèles du jeu construits : 35 à 50 s quand les fichiers de tests tournent en parallèle (60 s par défaut)
+  it("seuls les modèles de la Souche portent ses matières, et ils n'ont plus de plaques ni de grilles", { timeout: 120000 }, async () => {
     const data = await loadData();
     const souche = { ...SOUCHE_BUILDING_MODELS, ...SOUCHE_ORGAN_MODELS, ...SOUCHE_UNIT_MODELS, ...SOUCHE_SWARM_MODELS, ...SOUCHE_EGG_MODELS, ...SOUCHE_CHRYSALIS_MODELS, ...SOUCHE_TIER_UNIT_MODELS, ...SOUCHE_TIER_BUILDING_MODELS };
     // chaque bâtiment et chaque unité de la race a son modèle parmi eux

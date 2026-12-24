@@ -11,7 +11,7 @@ import { indexView } from "../src/bots/util.ts";
 import { intelOf, teamBoard } from "../src/bots/intel.ts";
 import { groundTurret, makeTurret } from "../src/bots/builders.ts";
 import { armyWeights, enemyMix } from "../src/bots/factories.ts";
-import { PERSONAS } from "../src/bots/personas.ts";
+import { PERSONA } from "../src/bots/personas.ts";
 
 const wasm = readFileSync(new URL("../../client/public/sim.wasm", import.meta.url));
 
@@ -34,8 +34,8 @@ beforeAll(async () => {
 });
 
 /** IA du joueur 0 avec ces recherches et une réserve de `n` de chaque objet ; l'adversaire est de la race `foe`. */
-function bot(techs: string[], n: number, personality = "adaptive", foe = 0): SkirmishAI {
-  const ai = new SkirmishAI({ slot: 0, personality, aix: 100, level: "normal", sim, data, map });
+function bot(techs: string[], n: number, foe = 0): SkirmishAI {
+  const ai = new SkirmishAI({ slot: 0, aix: 100, level: "normal", sim, data, map });
   const players: PlayerView[] = view0.players.map((p) => ({ ...p, researched: [...p.researched], stock: new Int32Array(p.stock.length) }));
   for (const t of techs) setTech(players[0], data.techs.findIndex((d) => d.key === t));
   players[0].stock.fill(n);
@@ -72,7 +72,7 @@ describe("défenses des Industriels (IA)", () => {
     // réserve trop maigre pour le laser et les ions : lourde et lance-flammes à la place
     expect(seq(bot(all, 25)).slice(0, 4)).toEqual(["light_turret", "light_turret", "light_turret", "light_turret"]);
     // contre la Souche : lance-flammes à la place de chaque tourelle légère
-    expect(seq(bot(["flamers"], 1000, "adaptive", 1))).toEqual(Array(8).fill("flame_turret"));
+    expect(seq(bot(["flamers"], 1000, 1))).toEqual(Array(8).fill("flame_turret"));
   });
 
   it("une défense alimentée est posée avec un relais ; une station de réparation se compte à part", () => {
@@ -88,15 +88,13 @@ describe("défenses des Industriels (IA)", () => {
     expect([ai.turretsPlanned, ai.repairPlanned]).toEqual([2, 1]);
   });
 
-  it("le robot mitrailleur est dans l'armée de chaque personnalité, davantage contre la Souche", () => {
-    for (const p of Object.keys(PERSONAS)) {
-      expect(PERSONAS[p].army.minigun_robot, p).toBeGreaterThan(0);
-      expect(PERSONAS[p].research, p).toContain("rotary_guns");
-    }
+  it("le robot mitrailleur est dans l'armée du bot, davantage contre la Souche", () => {
+    expect(PERSONA.army.minigun_robot).toBeGreaterThan(0);
+    expect(PERSONA.research).toContain("rotary_guns");
     // contre la Souche : 2 de plus, au même facteur de forces et faiblesses (la vue ne montre que le commandant ennemi)
     const w = armyWeights(bot([], 100));
-    const ws = armyWeights(bot([], 100, "adaptive", 1));
-    const f = w.minigun_robot / PERSONAS.adaptive.army.minigun_robot;
+    const ws = armyWeights(bot([], 100, 1));
+    const f = w.minigun_robot / PERSONA.army.minigun_robot;
     expect(ws.minigun_robot).toBeCloseTo(w.minigun_robot + 2 * f, 6);
   });
 
@@ -115,14 +113,13 @@ describe("défenses des Industriels (IA)", () => {
     expect(enemyMix(bot([], 100))).not.toBeNull();
   });
 
-  it("chaque recherche de défense des listes a ses prérequis plus tôt dans la liste ou acquis au départ", () => {
-    for (const p of Object.values(PERSONAS)) {
-      for (const k of ["rotary_guns", "flamers", "ions", "laser_turret"]) {
-        const i = p.research.indexOf(k);
-        if (i < 0) continue;
-        const t = data.techs.find((d) => d.key === k)!;
-        for (const q of t.prereq) expect(p.research.slice(0, i), `${p.name} : ${k}`).toContain(data.techs[q].key);
-      }
+  it("chaque recherche de défense de la liste a ses prérequis plus tôt dans la liste ou acquis au départ", () => {
+    const p = PERSONA;
+    for (const k of ["rotary_guns", "flamers", "ions", "laser_turret"]) {
+      const i = p.research.indexOf(k);
+      if (i < 0) continue;
+      const t = data.techs.find((d) => d.key === k)!;
+      for (const q of t.prereq) expect(p.research.slice(0, i), k).toContain(data.techs[q].key);
     }
   });
 });

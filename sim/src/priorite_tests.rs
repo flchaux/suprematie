@@ -146,8 +146,9 @@ fn direct_transfer_serves_the_priority_neighbour_first() {
     assert_eq!(direct_split(PRIO_LOW, PRIO_NORMAL), (0, 4), "priorité basse après");
 }
 
-/// Deux assembleurs jumeaux à la sortie pleine, sans fournisseur propre : l'un a 3 plaques, l'autre aucune.
-fn twins_split(prio_full: u8, prio_empty: u8) -> (u16, u16) {
+/// Deux assembleurs jumeaux d'engrenages (2 plaques par fabrication) à la sortie pleine : 3 plaques arrivent chez le
+/// premier, une à une (mise en commun : `pool_target`).
+fn twins_split(prio_first: u8, prio_second: u8) -> (u16, u16) {
     let mut w = world();
     let a = put(&mut w, B_ASSEMBLER1, 4, 4);
     let b = put(&mut w, B_ASSEMBLER1, 6, 4);
@@ -156,23 +157,25 @@ fn twins_split(prio_full: u8, prio_empty: u8) -> (u16, u16) {
         w.buildings[m].recipe = recipe("gear");
         w.buildings[m].out = 4;
     }
-    w.buildings[a].inv[0] = 3;
-    w.buildings[a].prio = prio_full;
-    w.buildings[b].prio = prio_empty;
+    w.buildings[a].prio = prio_first;
+    w.buildings[b].prio = prio_second;
     assert_eq!(crate::buildings::twins_of(&w, a), vec![b], "jumeaux");
+    for _ in 0..3 {
+        crate::buildings::insert_item(&mut w, a, IRON_PLATE);
+    }
     run(&mut w, 60);
     (w.buildings[a].inv[0], w.buildings[b].inv[0])
 }
 
-/// Machines jumelles : sans réglage, une plaque passe tant que l'écart atteint 2 (2 et 1) ; une jumelle de priorité
-/// haute reçoit de sa voisine moins prioritaire de quoi lancer une fabrication (1 et 2) ; une jumelle de priorité
-/// haute ne donne à une moins prioritaire qu'en gardant deux fabrications.
+/// Machines jumelles : chaque plaque qui arrive va d'abord à une jumelle qui n'a pas de quoi lancer une fabrication,
+/// la plus prioritaire d'abord, puis à celle qui en a le moins. Sans réglage, la machine d'arrivée passe d'abord
+/// (2 et 1) ; une jumelle de priorité haute reçoit de quoi lancer sa fabrication avant l'autre (1 et 2, ou 2 et 1).
 #[test]
 fn twins_give_the_priority_twin_enough_to_start() {
-    assert_eq!(twins_split(PRIO_NORMAL, PRIO_NORMAL), (2, 1), "sans réglage : écart de 2");
+    assert_eq!(twins_split(PRIO_NORMAL, PRIO_NORMAL), (2, 1), "sans réglage : la machine d'arrivée d'abord");
     assert_eq!(twins_split(PRIO_LOW, PRIO_HIGH), (1, 2), "la prioritaire peut lancer une fabrication");
     assert_eq!(twins_split(PRIO_LOW, PRIO_NORMAL), (1, 2));
-    assert_eq!(twins_split(PRIO_HIGH, PRIO_LOW), (3, 0), "la prioritaire garde ses deux fabrications");
+    assert_eq!(twins_split(PRIO_HIGH, PRIO_LOW), (2, 1), "la prioritaire d'abord");
 }
 
 /// Dépôt collé à deux générateurs à sec, avec un seul hydrocarbure : sans réglage, le premier générateur (plus petit

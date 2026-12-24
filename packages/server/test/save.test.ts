@@ -57,7 +57,7 @@ describe("sauvegarde de partie", () => {
     sim.init(params);
     const data: GameData = JSON.parse(sim.dataJson());
     const map = mapOf(sim);
-    const mk = (s: Sim, slot: number, m: MapInfo) => createBot({ slot, personality: slot ? "rush" : "adaptive", aix: 100, level: "difficile", sim: s, data, map: m });
+    const mk = (s: Sim, slot: number, m: MapInfo) => createBot({ slot, aix: 100, level: "difficile", sim: s, data, map: m });
     const a = new Run(sim, [mk(sim, 0, map), mk(sim, 1, map)]);
     a.step(4000);
     // sauvegarde : instantané, états des IA, ordres en attente

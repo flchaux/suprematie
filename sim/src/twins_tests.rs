@@ -168,92 +168,51 @@ fn feed_belt_into_a(w: &mut World) -> usize {
     w.map.occ[w.map.idx(100, 92)] as usize - 1
 }
 
-/// Un tick : les tapis d'entrée reçoivent une plaque s'il y a de la place (celui de B seulement si
-/// `supply`) ; les produits sont retirés (sorties toujours libres).
-fn feed_tick(w: &mut World, c: &mut Crafts, ms: [usize; 2], belts: [usize; 2], supply: bool, injected: &mut u32) {
-    crate::belts::put_on_belt(w, belts[0], IRON_PLATE);
-    if supply && crate::belts::put_on_belt(w, belts[1], IRON_PLATE) {
-        *injected += 1;
-    }
-    for m in ms {
-        w.buildings[m].out = 0;
-    }
-    w.step(&[]);
-    c.watch(w, &ms);
-}
-
-/// En entrée, une machine se sert d'abord par ses bras : tant que ses bras la fournissent, elle ne prend
-/// rien chez sa jumelle, même mieux pourvue. Sans fournisseur, elle se sert chez la voisine.
+/// Plaques mises en commun, d'où qu'elles viennent : A a un tapis qui finit chez elle, B deux bras. Les deux
+/// produisent, sans perte ni duplication ; quand les bras de B n'ont plus rien à prendre, B continue avec les
+/// plaques du tapis de A, et quand le tapis de A s'arrête, A continue avec celles des bras de B. (Avant la mise en
+/// commun, une machine nourrie par ses bras ou son tapis ne prenait rien chez sa jumelle tant qu'elle travaillait.)
 #[test]
-fn twin_inputs_prefer_own_arm() {
+fn twin_inputs_from_arms_and_belts_are_pooled() {
     let mut w = world();
     let (a, b) = twin_assemblers(&mut w);
-    // A : un tapis qui la remplit en permanence
     let fa = feed_belt_into_a(&mut w);
-    // les deux déjà pleines au départ : aucune n'est à l'arrêt en attendant son premier objet
-    stuff(&mut w, a, &mut 0);
-    let mut injected = 0u32;
-    stuff(&mut w, b, &mut injected);
-    // B : deux bras qui prennent sur un tapis au sud (vers l'ouest, en cul-de-sac) ; à eux deux, ils
-    // suivent sa consommation
-    assert!(!own_feed(&w, b), "pas encore de fournisseur");
     let arms = [put(&mut w, B_INSERTER, 102, 102, 3), put(&mut w, B_INSERTER, 103, 102, 3)];
-    assert!(own_feed(&w, b));
     for x in 102..=108 {
         put(&mut w, B_BELT1, x, 103, 2);
     }
     let fb = w.map.occ[w.map.idx(108, 103)] as usize - 1;
-    let line = w.buildings[fb].line as usize;
+    let lines = [w.buildings[fa].line as usize, w.buildings[fb].line as usize];
     let mut c = Crafts::new(2);
-    for _ in 0..1500 {
-        feed_tick(&mut w, &mut c, [a, b], [fa, fb], true, &mut injected);
-    }
-    let delivered = injected - w.belts.lines[line].items.len() as u32 - arms.iter().filter(|&&m| w.buildings[m].hand != 0).count() as u32;
-    let mb = c.made[1];
-    let busy = w.buildings[b].working as u32;
-    println!("A {} B {} fabrications, bras {} plaques, reste {} / {}", c.made[0], mb, delivered, w.buildings[a].inv[0], w.buildings[b].inv[0]);
-    assert!(mb >= 30, "B ne produit pas assez : {}", mb);
-    // B peut dépanner A (à l'arrêt faute de plaques) mais ne prend rien chez elle
-    let used = 2 * (mb + busy) + w.buildings[b].inv[0] as u32;
-    assert!(used <= delivered, "B ne doit consommer que les plaques de ses bras : {} pour {} livrées", used, delivered);
-
-    // les bras n'ont plus rien à prendre : B se sert chez sa jumelle
-    let before = c.made[1];
-    for _ in 0..1500 {
-        feed_tick(&mut w, &mut c, [a, b], [fa, fb], false, &mut injected);
-    }
-    assert!(c.made[1] > before + 5, "sans ses bras, B doit se servir chez A : {} puis {}", before, c.made[1]);
-}
-
-/// Même règle pour un tapis qui entre dans la machine : B ne consomme que ce que son tapis apporte.
-#[test]
-fn twin_inputs_prefer_own_belt() {
-    let mut w = world();
-    let (a, b) = twin_assemblers(&mut w);
-    let fa = feed_belt_into_a(&mut w);
-    // les deux déjà pleines au départ : aucune n'est à l'arrêt en attendant son premier objet
-    stuff(&mut w, a, &mut 0);
     let mut injected = 0u32;
-    stuff(&mut w, b, &mut injected);
-    // B : tapis vers le nord qui finit dans B par sa face sud
-    for y in 102..=108 {
-        put(&mut w, B_BELT1, 102, y, 3);
-    }
-    let fb = w.map.occ[w.map.idx(102, 108)] as usize - 1;
-    let line = w.buildings[fb].line as usize;
-    // le tapis qui finit dans B compte comme son fournisseur propre
-    assert!(own_feed(&w, b));
-    let mut c = Crafts::new(2);
-    for _ in 0..1500 {
-        feed_tick(&mut w, &mut c, [a, b], [fa, fb], true, &mut injected);
-    }
-    let delivered = injected - w.belts.lines[line].items.len() as u32;
-    let mb = c.made[1];
-    let busy = w.buildings[b].working as u32;
-    assert!(mb >= 30, "B ne produit pas assez : {}", mb);
-    // B peut dépanner A (à l'arrêt faute de plaques) mais ne prend rien chez elle
-    let used = 2 * (mb + busy) + w.buildings[b].inv[0] as u32;
-    assert!(used <= delivered, "B ne doit consommer que les plaques de son tapis : {} pour {} livrées", used, delivered);
+    // un tick : chaque tapis d'entrée reçoit une plaque s'il y a de la place (`supply` : lequel) ; produits retirés
+    let mut run = |w: &mut World, c: &mut Crafts, supply: [bool; 2], ticks: u32| {
+        for _ in 0..ticks {
+            for k in 0..2 {
+                if supply[k] && crate::belts::put_on_belt(w, [fa, fb][k], IRON_PLATE) {
+                    injected += 1;
+                }
+            }
+            for m in [a, b] {
+                w.buildings[m].out = 0;
+            }
+            w.step(&[]);
+            c.watch(w, &[a, b]);
+        }
+    };
+    run(&mut w, &mut c, [true, true], 1500);
+    let both = c.made.clone();
+    assert!(both.iter().all(|&m| m >= 30), "les deux doivent produire : {both:?}");
+    run(&mut w, &mut c, [true, false], 1500);
+    assert!(c.made[1] > both[1] + 30, "sans ses bras, B doit travailler avec les plaques du tapis de A : {both:?} puis {:?}", c.made);
+    let mid = c.made.clone();
+    run(&mut w, &mut c, [false, true], 1500);
+    assert!(c.made[0] > mid[0] + 30, "sans son tapis, A doit travailler avec les plaques des bras de B : {mid:?} puis {:?}", c.made);
+    // rien ne se perd ni ne se duplique
+    let on_belts: u32 = lines.iter().map(|&l| w.belts.lines[l].items.len() as u32).sum();
+    let hands = arms.iter().filter(|&&m| w.buildings[m].hand != 0).count() as u32;
+    let held: u32 = [a, b].iter().map(|&m| w.buildings[m].inv[0] as u32 + 2 * w.buildings[m].working as u32).sum();
+    assert_eq!(injected, on_belts + hands + held + 2 * c.made.iter().sum::<u32>());
 }
 
 // ---------- Générateurs : combustible partagé ----------
@@ -579,4 +538,106 @@ fn new_assembler_adopts_the_recipe_of_another_level() {
     assert_eq!(w.buildings[b].recipe, w.buildings[a].recipe, "l'assembleur rapide n'a pas pris la recette de son voisin");
     assert_eq!(w.buildings[c].recipe, w.buildings[a].recipe, "la recette n'est pas transmise à l'assembleur avancé");
     assert_eq!(twins_of(&w, b), vec![a, c]);
+}
+
+// ---------- Mise en commun instantanée ----------
+
+/// Rangée de quatre fonderies de plaques de fer collées, (100, 100) à (106, 100). Nourrie par la première
+/// seulement : deux bras qui prennent sur un tapis de minerai au sud (`arms`), ou un tapis qui y finit par le nord.
+/// Plaques retirées à mesure. Renvoie (plaques par fonderie, % du temps en marche par fonderie, minerai livré).
+fn furnace_row(arms: bool, ticks: u32) -> (Vec<u32>, Vec<u32>, u32) {
+    let mut w = world();
+    let ms: Vec<usize> = (0..4).map(|k| put(&mut w, B_FURNACE, 100 + 2 * k, 100, 0)).collect();
+    let plate = RECIPES.iter().position(|r| r.key == "iron_plate").unwrap() as i32;
+    for &m in &ms {
+        let id = w.building_ref(m) as i32;
+        w.step(&[4, crate::orders::O_SET_RECIPE, 0, id, plate]);
+    }
+    assert_eq!(twins_of(&w, ms[1]), vec![ms[0], ms[2]]);
+    let src = if arms {
+        put(&mut w, B_INSERTER, 100, 102, 3);
+        put(&mut w, B_INSERTER, 101, 102, 3);
+        for x in 100..=110 {
+            put(&mut w, B_BELT1, x, 103, 2);
+        }
+        w.map.occ[w.map.idx(110, 103)] as usize - 1
+    } else {
+        feed_belt_into_a(&mut w)
+    };
+    let line = w.buildings[src].line as usize;
+    let mut c = Crafts::new(ms.len());
+    let mut busy = vec![0u32; ms.len()];
+    let mut injected = 0u32;
+    for _ in 0..ticks {
+        if crate::belts::put_on_belt(&mut w, src, IRON_ORE) {
+            injected += 1;
+        }
+        for &m in &ms {
+            w.buildings[m].out = 0;
+        }
+        w.step(&[]);
+        c.watch(&w, &ms);
+        for (k, &m) in ms.iter().enumerate() {
+            busy[k] += w.buildings[m].working as u32;
+        }
+    }
+    let hands: u32 = w.buildings.iter().filter(|b| b.alive && b.def().class == BClass::Inserter && b.hand != 0).count() as u32;
+    let delivered = injected - w.belts.lines[line].items.len() as u32 - hands;
+    // rien ne se perd ni ne se duplique
+    let held: u32 = ms.iter().map(|&m| w.buildings[m].inv[0] as u32 + w.buildings[m].working as u32).sum();
+    assert_eq!(c.made.iter().sum::<u32>() + held, delivered, "minerai perdu ou dupliqué");
+    (c.made, busy.iter().map(|&t| t * 100 / ticks).collect(), delivered)
+}
+
+/// Rangée de quatre fonderies nourrie par deux bras dans la première : le minerai des bras est mis en commun comme
+/// celui d'un tapis, et la dernière fonderie travaille autant que la première. Avant la mise en commun, la quatrième
+/// ne recevait rien (bras : plaques [147, 146, 145, 0], 446 minerais livrés en 6 000 ticks ; tapis : pareil).
+#[test]
+fn arm_fed_row_shares_with_its_far_end() {
+    for arms in [true, false] {
+        let (made, pct, delivered) = furnace_row(arms, 6000);
+        let how = if arms { "bras" } else { "tapis" };
+        println!("{how} : plaques {made:?} en marche {pct:?} % minerai {delivered}");
+        assert!(pct.iter().all(|&p| p >= 90), "{how} : une fonderie de la rangée manque de minerai : {pct:?} %");
+    }
+}
+
+/// Assembleurs de trois niveaux collés et fonderies de trois niveaux collées : ce qui arrive dans le premier est
+/// rangé dans le tick chez celui du groupe qui en a le moins. Six plaques données au premier assembleur (trois
+/// fabrications d'engrenages) : deux dans chacun, et les trois démarrent au tick suivant. Avant, le premier en
+/// gardait cinq et refusait la sixième, les deux autres attendaient le partage périodique.
+#[test]
+fn twins_of_any_level_pool_inputs_instantly() {
+    let mut w = world();
+    let asm = [put(&mut w, B_ASSEMBLER1, 100, 100, 0), put(&mut w, B_ASSEMBLER1 + 1, 102, 100, 0), put(&mut w, B_ASSEMBLER1 + 2, 104, 100, 0)];
+    for m in asm {
+        set_gear(&mut w, m);
+    }
+    let fur: Vec<usize> = (0..3).map(|k| put(&mut w, B_FURNACE, 100 + 2 * k, 104, 0)).collect();
+    let plate = RECIPES.iter().position(|r| r.key == "iron_plate").unwrap() as i32;
+    for (k, &m) in fur.iter().enumerate() {
+        let id = w.building_ref(m) as i32;
+        w.step(&[4, crate::orders::O_SET_RECIPE, 0, id, plate]);
+        w.buildings[m].level = k as u8;
+    }
+    assert_eq!(twins_of(&w, fur[1]), vec![fur[0], fur[2]]);
+    let need = RECIPES[w.buildings[asm[0]].recipe as usize].inputs[0].1 as u16;
+    for _ in 0..3 * need {
+        assert!(accepts(&w, asm[0], IRON_PLATE), "le premier assembleur refuse une plaque alors que ses jumeaux ont de la place");
+        insert_item(&mut w, asm[0], IRON_PLATE);
+    }
+    for _ in 0..3 {
+        assert!(accepts(&w, fur[0], IRON_ORE));
+        insert_item(&mut w, fur[0], IRON_ORE);
+    }
+    // dans le même tick, sans transit
+    assert_eq!(asm.map(|m| w.buildings[m].inv[0]), [need; 3], "plaques non mises en commun");
+    assert_eq!(fur.iter().map(|&m| w.buildings[m].inv[0]).collect::<Vec<_>>(), vec![1; 3], "minerai non mis en commun");
+    w.step(&[]);
+    assert!(asm.iter().chain(&fur).all(|&m| w.buildings[m].working), "une machine du groupe n'a pas démarré");
+    // groupe plein : le premier refuse
+    for &m in &fur {
+        w.buildings[m].inv[0] = 3;
+    }
+    assert!(!accepts(&w, fur[0], IRON_ORE));
 }

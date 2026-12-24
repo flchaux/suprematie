@@ -67,7 +67,7 @@ Le déterminisme et la mesure de performance passent avant les graphismes, car i
 5. Kit 3D et visualiseur : générateur, palette, 8 couleurs de joueur, trois unités et deux bâtiments d'exemple.
    - Terminée quand la capture du visualiseur est validée par le porteur du projet.
 6. Interface et caméra : barre de construction, minicarte, statistiques, zoom stratégique avec icônes.
-7. Bots : builders, gestionnaires, pelotons, personnalités Adaptive, Rush, Turtle et Tech, variante AIx.
+7. Bots : builders, gestionnaires, pelotons, une seule personnalité par race (ex-Adaptive ; Rush, Turtle et Tech retirées le 24 décembre 2026), variante AIx.
    - Terminée quand une partie à 8 bots se joue jusqu'à la victoire d'un camp sans intervention.
 8. Optimisation sur la partie de référence complète.
    - Terminée quand le banc à 8 bots tient moins de 25 ms par tick.

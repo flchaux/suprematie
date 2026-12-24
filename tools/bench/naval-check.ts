@@ -3,7 +3,7 @@
 // usines navales, les navires et transports produits, les embarquements et les débarquements.
 //
 //   node tools/bench/naval-check.ts [--seed 1] [--size 1024] [--players 4] [--minutes 60] [--water 1]
-//                                   [--personality adaptive,tech,turtle,rush] [--level normal] [--check] [--verbose]
+//                                   [--level normal] [--check] [--verbose]
 //
 // La partie s'arrête dès que tout est prouvé (une usine navale, un navire, des troupes débarquées sur la terre
 // d'un ennemi) avec --check : sortie 1 si ce n'est pas le cas à la fin. Défaut : graine 1, carte de 20 km, quatre joueurs, chacun
@@ -23,7 +23,6 @@ const size = Number(arg("size", "1024"));
 const np = Number(arg("players", "4"));
 const minutes = Number(arg("minutes", "60"));
 const water = Number(arg("water", "1"));
-const pers = arg("personality", "adaptive,tech,turtle,rush").split(",");
 const level = arg("level", "normal");
 const check = process.argv.includes("--check");
 const verbose = process.argv.includes("--verbose");
@@ -40,7 +39,7 @@ let o = 4;
 for (let i = 0; i < info[3]; i++, o += 2) map.starts.push([info[o], info[o + 1]]);
 const ns = info[o++];
 for (let i = 0; i < ns; i++, o += 3) map.spots.push({ kind: info[o], x: info[o + 1], y: info[o + 2] });
-const bots = Array.from({ length: np }, (_, i) => createBot({ slot: i, personality: pers[i % pers.length], aix: 100, level, sim, data, map }) as SkirmishAI);
+const bots = Array.from({ length: np }, (_, i) => createBot({ slot: i, aix: 100, level, sim, data, map }) as SkirmishAI);
 const comp = landComponents(map);
 
 interface Track {
@@ -111,7 +110,7 @@ console.log(`graine ${seed}, carte ${size}, ${np} IA (${level}), ${tick} ticks (
 tr.forEach((t, i) => {
   const b = bots[i];
   const made = Object.entries(t.made).map(([k, n]) => `${k} ${n} (dès t${t.first[k]})`).join(", ");
-  console.log(`  J${i} ${pers[i % pers.length].padEnd(8)} ${v.players[i].alive ? "" : "éliminée "}usine navale ${t.yard < 0 ? "—" : "t" + t.yard} ; ${made || "aucun navire ni transport"} ; attaques navales ${b.navy.stats.attacks}, replis ${b.navy.stats.retreats} ; embarqués ${t.boarded}, débarqués ${t.landed} en ${t.groups} fois, dont ${t.abroad} sur la terre d'un ennemi ; kills ${v.players[i].kills}`);
+  console.log(`  J${i} ${v.players[i].alive ? "" : "éliminée "}usine navale ${t.yard < 0 ? "—" : "t" + t.yard} ; ${made || "aucun navire ni transport"} ; attaques navales ${b.navy.stats.attacks}, replis ${b.navy.stats.retreats} ; embarqués ${t.boarded}, débarqués ${t.landed} en ${t.groups} fois, dont ${t.abroad} sur la terre d'un ennemi ; kills ${v.players[i].kills}`);
 });
 if (check && !done) {
   console.error("marine ou débarquement non constatés");

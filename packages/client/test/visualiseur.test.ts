@@ -52,7 +52,8 @@ describe("animations du visualiseur", () => {
     expect(buildingAnims("assembler1")).toEqual(["Repos", "En marche"]);
   });
 
-  it("pose chaque pièce de chaque modèle sans valeur invalide, à tout instant", () => {
+  // tous les modèles du jeu construits : 35 à 50 s quand les fichiers de tests tournent en parallèle (60 s par défaut)
+  it("pose chaque pièce de chaque modèle sans valeur invalide, à tout instant", { timeout: 120000 }, () => {
     const m = new THREE.Matrix4();
     for (const set of ["units", "buildings"] as const) {
       for (const e of entryOrder(data, set)) {

@@ -3,7 +3,7 @@
 // Mesure le temps de simulation par tick (moyenne, 99e centile) et le temps des bots séparément.
 //
 //   node tools/bench/bench.ts [--minutes N] [--size 512|1024] [--players 8] [--seed S]
-//                             [--water 0|1] [--personality a,b,...] [--aix 100] [--level normal]
+//                             [--water 0|1] [--aix 100] [--level normal]
 //                             [--fauna 0..3] [--fog 0|1] [--check] [--until-victory] [--quiet] [--wasm chemin]
 //
 // --check : une seconde simulation reçoit les mêmes ordres ; les hash doivent être égaux à chaque tick
@@ -16,7 +16,7 @@
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { Sim, pack, parseBotDump, ORDER_DELAY, hasTech } from "../../packages/shared/src/index.ts";
 import type { GameData, Cmd } from "../../packages/shared/src/index.ts";
-import { createBot, PERSONALITIES, type Bot, type MapInfo } from "../../packages/server/src/bots/index.ts";
+import { createBot, type Bot, type MapInfo } from "../../packages/server/src/bots/index.ts";
 
 const BOT_EVERY = 10;
 const TICKS_PER_MIN = 1200;
@@ -39,7 +39,6 @@ const seed = Number(arg("seed", "20261116"));
 const water = arg("water", "1") !== "0";
 const aix = Number(arg("aix", "100"));
 const level = arg("level", "normal");
-const personas = arg("personality", PERSONALITIES.join(",")).split(",");
 const fauna = Math.max(0, Math.min(3, Number(arg("fauna", "0"))));
 const fog = arg("fog", "1") !== "0";
 const maxTicks = Math.round(minutes * TICKS_PER_MIN);
@@ -67,7 +66,6 @@ for (let i = 0; i < ns; i++, o += 3) map.spots.push({ kind: info[o], x: info[o +
 
 interface BotRun {
   slot: number;
-  personality: string;
   bot: Bot;
   ms: number;
   calls: number;
@@ -75,8 +73,7 @@ interface BotRun {
 }
 const bots: BotRun[] = [];
 for (let i = 0; i < nPlayers; i++) {
-  const personality = personas[i % personas.length];
-  bots.push({ slot: i, personality, bot: createBot({ slot: i, personality, aix, level, sim, data, map }), ms: 0, calls: 0, max: 0 });
+  bots.push({ slot: i, bot: createBot({ slot: i, aix, level, sim, data, map }), ms: 0, calls: 0, max: 0 });
 }
 
 const log = (...a: unknown[]) => {
@@ -117,7 +114,7 @@ function progress(min: number): string {
     for (let t = 1; t < data.techs.length; t++) if (hasTech(p, t)) techs++;
     const st = p.stock;
     lines.push(
-      `  J${i} ${bots[i].personality.padEnd(8)} ${p.alive ? "   " : "†  "}unités ${String(nu[i]).padStart(4)} (armée ${String(army[i]).padStart(4)}) bâtiments ${String(nb[i]).padStart(4)} recherches ${String(techs).padStart(2)}${p.research ? "+" + data.techs[p.research].key : ""} fer ${st[6]} cuivre ${st[7]} acier ${st[8]} kills ${p.kills} pertes ${p.losses} récolte ${Math.round((harvesting[i] * 100) / Math.max(1, botThinks))} %`,
+      `  J${i} ${p.alive ? "   " : "†  "}unités ${String(nu[i]).padStart(4)} (armée ${String(army[i]).padStart(4)}) bâtiments ${String(nb[i]).padStart(4)} recherches ${String(techs).padStart(2)}${p.research ? "+" + data.techs[p.research].key : ""} fer ${st[6]} cuivre ${st[7]} acier ${st[8]} kills ${p.kills} pertes ${p.losses} récolte ${Math.round((harvesting[i] * 100) / Math.max(1, botThinks))} %`,
     );
   }
   const sig = nu.join(",") + "|" + nb.join(",") + "|" + v.players.map((p) => p.produced.reduce((a, b) => a + b, 0)).join(",");
@@ -209,7 +206,7 @@ if (winner >= 0) console.log(`VICTOIRE de l'équipe ${winner} au tick ${tick} ($
 else if (winner === -2) console.log(`fin sans vainqueur au tick ${tick}`);
 
 // ---------- Comparaison avec la mesure précédente ----------
-const key = `size=${size} players=${nPlayers} seed=${seed} water=${water ? 1 : 0} minutes=${untilVictory ? "victory" : minutes} aix=${aix} pers=${personas.join("+")}${fauna ? ` fauna=${fauna}` : ""}${fog ? "" : " fog=0"}`;
+const key = `size=${size} players=${nPlayers} seed=${seed} water=${water ? 1 : 0} minutes=${untilVictory ? "victory" : minutes} aix=${aix}${fauna ? ` fauna=${fauna}` : ""}${fog ? "" : " fog=0"}`;
 const file = root + "tools/bench/last.json";
 let db: Record<string, { simMean: number; simP99: number; botPerThink: number; ticks: number; date: string; winner: number }> = {};
 if (existsSync(file)) {

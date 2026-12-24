@@ -26,7 +26,7 @@ await page.waitForFunction(() => !!window.__game?.client, null, { timeout: 12000
 await page.evaluate(() => window.__game.client.connect("Hote"));
 await page.waitForFunction(() => !!window.__game.ui.lobby, null, { timeout: 60000 });
 const act = (a, d = {}) => page.evaluate(([a, d]) => window.__game.client.lobbyAction(a, d), [a, d]);
-for (const p of ["rush", "turtle", "tech"]) await act("addBot", { personality: p });
+for (let i = 0; i < 3; i++) await act("addBot");
 await page.waitForFunction(() => window.__game.ui.lobby.players.length === 4, null, { timeout: 30000 });
 const slots = await page.evaluate(() => window.__game.ui.lobby.players.map((p) => p.slot));
 await act("setTeam", { slot: slots[2], team: 0 });

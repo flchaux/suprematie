@@ -29,14 +29,7 @@
 
   const lobby = $derived(ui.lobby);
   const isHost = $derived(!!lobby && lobby.players.some((p) => p.host && p.slot === ui.slot));
-  const PERS: Record<string, string> = { adaptive: "Adaptative", rush: "Rush", turtle: "Tortue", tech: "Technologique" };
   const LEVELS: Record<string, string> = { facile: "Facile", normal: "Normal", difficile: "Difficile" };
-  const PERS_DESC: Record<string, string> = {
-    adaptive: "Équilibrée, s'adapte à l'adversaire",
-    rush: "Attaque tôt et souvent",
-    turtle: "Défenses lourdes, attaque tard",
-    tech: "Mise sur la recherche et les unités avancées",
-  };
   let replays = $state<string[]>([]);
   let showReplays = $state(false);
   async function loadReplays() {
@@ -165,9 +158,6 @@
                   {#if p.bot}
                     {#if editable}
                       <div class="opts">
-                        <select value={p.personality} title="Personnalité de l'IA" onchange={(e) => client.lobbyAction("setBot", { slot: p.slot, personality: (e.target as HTMLSelectElement).value })}>
-                          {#each Object.entries(PERS) as [k, v]}<option value={k}>{v}</option>{/each}
-                        </select>
                         <select value={p.level ?? "normal"} title="Difficulté : réactivité, adaptation à l'adversaire, repli et entraide" onchange={(e) => client.lobbyAction("setBot", { slot: p.slot, level: (e.target as HTMLSelectElement).value })}>
                           {#each Object.entries(LEVELS) as [k, v]}<option value={k}>{v}</option>{/each}
                         </select>
@@ -182,7 +172,7 @@
                         {@render colorPick(p)}
                       </div>
                     {:else}
-                      <div class="dim small">{PERS[p.personality ?? "adaptive"]} · {LEVELS[p.level ?? "normal"]} · {botRaceName(p.race)} · {PERS_DESC[p.personality ?? "adaptive"]}{p.aix && p.aix > 100 ? " · AIx ×" + p.aix / 100 : ""}{loaded ? "" : ` · départ ${order[p.slot] + 1}`}</div>
+                      <div class="dim small">{LEVELS[p.level ?? "normal"]} · {botRaceName(p.race)}{p.aix && p.aix > 100 ? " · AIx ×" + p.aix / 100 : ""}{loaded ? "" : ` · départ ${order[p.slot] + 1}`}</div>
                     {/if}
                   {:else}
                     <div class="dim small">Commandant · {PLAYER_COLOR_NAMES[colors[p.slot]]}</div>
@@ -217,11 +207,8 @@
             {/each}
             {#if editable && lobby.players.length < 8}
               <div class="add">
-                <span class="kicker">Ajouter une IA</span>
                 <div class="addrow">
-                  {#each Object.entries(PERS) as [k, v]}
-                    <button class="icon-btn" title={PERS_DESC[k]} onclick={() => client.lobbyAction("addBot", { personality: k })}><Icon name="plus" size={13} /> {v}</button>
-                  {/each}
+                  <button class="icon-btn" title="Ajouter une IA (niveau, race et bonus se règlent sur sa ligne)" onclick={() => client.lobbyAction("addBot")}><Icon name="plus" size={13} /> Ajouter une IA</button>
                 </div>
               </div>
             {/if}

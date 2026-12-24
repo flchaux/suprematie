@@ -69,7 +69,7 @@ if (lob.players[slots.Ana]?.name !== "Ana" || !lob.players[slots.Ana].connected)
 // paramètres figés : changer la carte ou ajouter une IA est refusé
 await A.evaluate(() => {
   window.__game.client.lobbyAction("setMap", { mapSize: 1024 });
-  window.__game.client.lobbyAction("addBot", { personality: "rush" });
+  window.__game.client.lobbyAction("addBot");
 });
 await A.waitForTimeout(800);
 const lob2 = await A.evaluate(() => window.__game.ui.lobby);
