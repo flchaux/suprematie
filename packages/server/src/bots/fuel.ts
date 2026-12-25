@@ -3,6 +3,7 @@ import { BUILD_FULL, setRecipe, type BotBuilding, type Cmd } from "@supreme/shar
 import { landComponents } from "./land.ts";
 import { newProject, type Project, type SpotState } from "./engineers.ts";
 import { geoKw } from "./geo.ts";
+import { reactorsFed } from "./reactor.ts";
 import type { EngBuilder } from "./builders.ts";
 import type { SkirmishAI } from "./ai.ts";
 
@@ -76,7 +77,13 @@ export function fuelCapacity(ai: SkirmishAI): number {
 /** L'énergie manque et nos puits ne couvrent plus la charge (ils ont faibli, ou des mines sont perdues) : il faut des
  * puits neufs, pas des générateurs de plus (builders.ts). */
 export function fuelWeak(ai: SkirmishAI): boolean {
-  return ai.tick >= 2400 && ai.me.powerProd < ai.me.powerUse * 0.9 && fuelCapacity(ai) + geoKw(ai) < ai.loadAvg;
+  return ai.tick >= 2400 && ai.me.powerProd < ai.me.powerUse * 0.9 && fuelCapacity(ai) + geoKw(ai) + cellKw(ai) < ai.loadAvg;
+}
+
+/** kW des réacteurs à cristal pleins (reactor.ts) : ils portent la charge sans hydrocarbure. */
+function cellKw(ai: SkirmishAI): number {
+  const k = ai.ids.b.crystal_reactor;
+  return k === undefined ? 0 : reactorsFed(ai) * ai.ctx.data.buildings[k].powerProd;
 }
 
 /** La réserve d'hydrocarbure est restée presque vide ces 30 dernières secondes. */
@@ -267,7 +274,8 @@ export function fuelBuilders(ai: SkirmishAI, L: EngBuilder[]): void {
   const n = fuelMineCount(ai);
   const cap = fuelCapacity(ai);
   // (les centrales géothermiques couvrent leur part de la charge, sans combustible : geo.ts)
-  const weak = cap + geoKw(ai) < Math.max(1000, (ai.loadAvg * 1000) / 900);
+  // (de même les réacteurs à cristal pleins : reactor.ts)
+  const weak = cap + geoKw(ai) + cellKw(ai) < Math.max(1000, (ai.loadAvg * 1000) / 900);
   if (ai.debug && ai.thinkN % 120 === 1) ai.log("combustible :", n, "mines,", Math.round(cap), "kW de puits pour", Math.round(ai.loadAvg), "kW de charge, production", ai.me.powerProd, "kW");
   let want = weak ? n + 1 : n;
   // réserve vide : une mine de plus, le temps que la précédente se fasse sentir ; de même quand un générateur voulu
@@ -401,9 +409,11 @@ function mineRefineryBuilder(ai: SkirmishAI, L: EngBuilder[]): void {
   }
   if (!cand.length) return;
   cand.sort((a, b) => wellValue(ai, b) - wellValue(ai, a) || a - b);
-  // l'énergie manque : la raffinerie rend plus vite qu'une mine neuve, loin
+  // l'énergie manque : la raffinerie rend plus vite qu'une mine neuve, loin ; sinon elle passe tout de même avant
+  // le reste de l'économie (raffiner au maximum : 2,5 fois l'énergie du même puits, demande de l'utilisateur du
+  // 25 décembre 2026)
   const low = ai.me.powerProd < ai.me.powerUse * 0.9;
-  L.push({ name: "mineref", prio: low ? 955 : 790, remote: true, est: [14, 4, 8, 5, 4], make: () => makeMineRefinery(ai, cand) });
+  L.push({ name: "mineref", prio: low ? 955 : 900, remote: true, est: [14, 4, 8, 5, 4], make: () => makeMineRefinery(ai, cand) });
 }
 
 function makeMineRefinery(ai: SkirmishAI, cand: number[]): Project | null {

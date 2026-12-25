@@ -47,6 +47,7 @@ import { engBuilders } from "./builders.ts";
 import { economy, mainGenUpgrade, crafterUpgrades, turretUpgrades, type Crafter } from "./economy.ts";
 import { feedThink, type FeedState } from "./feed.ts";
 import { liftThink, newLift, type LiftState } from "./airlift.ts";
+import { newReactor, reactorThink, type ReactorState } from "./reactor.ts";
 import { factories, factoryUpgrades } from "./factories.ts";
 import { researchMgr } from "./research.ts";
 import { commander } from "./commander.ts";
@@ -216,6 +217,8 @@ export class SkirmishAI implements Bot {
   geoNext = 0;
   /** héliports de fret (airlift.ts) */
   lift: LiftState = newLift();
+  /** réacteurs à cristal et générateurs ralentis (reactor.ts) */
+  reactor: ReactorState = newReactor();
   /** dépôts (cases) bien pourvus en hydrocarbure, à relier aux générateurs à sec */
   fuelDepots: [number, number][] = [];
   /** liaisons du dépôt principal aux autres modules, par module (feed.ts) ; objets qu'elles demandent ; filtres posés */
@@ -478,6 +481,7 @@ export class SkirmishAI implements Bot {
     if (this.thinkN % 20 === 13) factoryUpgrades(this, out);
     if (this.thinkN % 20 === 17) crafterUpgrades(this, out);
     if (this.thinkN % 20 === 3) turretUpgrades(this, out);
+    if (this.thinkN % 20 === 9) reactorThink(this, out);
     // niveau normal : tactique deux fois moins réactive que le niveau difficile
     if (this.level !== "normal" || this.thinkN % 2 === 0) {
       this.army.think(this, this.ix, this.tick, out);

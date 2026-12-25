@@ -19,6 +19,7 @@ import { newProject } from "./engineers.ts";
 import { slotKind, slotRecipe, slotEst, slotAvailable, hasFactorySlot } from "./builders.ts";
 import { researchWants } from "./research.ts";
 import { oreOpen, dryAt } from "./mines.ts";
+import { reactorKw, reactorWanted } from "./reactor.ts";
 import type { SkirmishAI, EngBuilder } from "./ai.ts";
 
 /** Ateliers de la rangée centrale ; les câbles vont droit à l'atelier de circuits collé (voir planArsenal). */
@@ -46,6 +47,10 @@ const ORDER = ["A:cable", "A:circuit", "A:gear", "A:arm_part", "A:pack1", "lab",
  */
 const SCIENCE_TARGET: Record<string, number> = { steel: 50, ammo: 20, engine: 10 };
 const TARGET: Record<string, number> = { iron_plate: 300, gear: 60, circuit: 90, arm_part: 12, steel: 160, ammo: 70, engine: 45, fuel: 90, wafer: 20, processor: 30, composite: 30, refined_crystal: 20, energy_cell: 12, pack1: 10, pack2: 10, pack3: 10, pack4: 10, pack5: 10, pack6: 10 };
+/** Cellules d'énergie visées au dépôt de l'arsenal quand un réacteur à cristal y puise (réservoir : 5 cellules). */
+const REACTOR_CELLS = 30;
+/** Réserve visée de cristal raffiné et de composites tant que le réacteur à cristal reste à poser (coût : 30 de chaque). */
+const REACTOR_STOCK = 45;
 /** Bras de liaison entre le dépôt principal et le tapis de l'arsenal. */
 const LINKS = 3;
 /** Réserve visée du fer (au-delà, ses sources s'arrêtent) et du cuivre. */
@@ -981,6 +986,10 @@ function targetOf(ai: SkirmishAI, item: string): number {
     if (item === "engine") return 6;
   }
   if (item === "processor" && !ai.has(ai.ids.t.chemistry)) return 6;
+  // un réacteur à cristal puise ses cellules ici (reactor.ts)
+  if (item === "energy_cell" && reactorKw(ai) > 0) return REACTOR_CELLS;
+  // et le réacteur à poser se paie d'ici (30 cristaux raffinés, 30 composites, 20 processeurs)
+  if ((item === "refined_crystal" || item === "composite") && reactorWanted(ai)) return Math.max(TARGET[item] ?? 0, REACTOR_STOCK);
   if (item.startsWith("pack")) return researchWants(ai, Number(item.slice(4))) ? TARGET[item] ?? 10 : 0;
   if (!ai.navy.wanted && !ai.landing.wanted && SCIENCE_TARGET[item] !== undefined) return SCIENCE_TARGET[item];
   return TARGET[item] ?? 40;

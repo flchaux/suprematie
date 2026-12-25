@@ -21,7 +21,7 @@ use crate::map::{Map, PURITY_NORMAL};
 use crate::world::*;
 
 /// Réserve d'un gisement d'hydrocarbure normal (unités tirées avant le plancher) ; elle suit la pureté.
-pub const WELL_RESERVE: u32 = 750;
+pub const WELL_RESERVE: u32 = 975;
 /// Débit (‰) d'un puits vide : il le garde pour toujours.
 pub const WELL_FLOOR: u32 = 250;
 /// Puits d'hydrocarbure arrivé au plancher : [joueur qui a tiré la dernière unité, x, y (centre, sous-unités), indice du gisement]
