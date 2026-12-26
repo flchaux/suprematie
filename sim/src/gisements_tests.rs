@@ -259,7 +259,7 @@ fn nomad_drill_leaves_the_ore() {
 fn production_rules_are_exported_for_the_wiki() {
     let j = crate::data::data_json();
     assert!(
-        j.contains("\"prod\":{\"extractTicks\":30,\"oreSpeed\":1200,\"drillFresh\":9,\"wellReserve\":750,\"wellFloor\":250,\"oreReserve\":[800,1200,1700,2400,3300,4500],\"ironFactor\":3,\"purity\":[50,100,200],\"clock\":[10,250]}"),
+        j.contains("\"prod\":{\"extractTicks\":30,\"oreSpeed\":1200,\"drillFresh\":9,\"wellReserve\":975,\"wellFloor\":250,\"oreReserve\":[800,1200,1700,2400,3300,4500],\"ironFactor\":3,\"purity\":[50,100,200],\"clock\":[10,250]}"),
         "bloc prod : {}",
         &j[j.find("\"prod\"").unwrap_or(0)..]
     );

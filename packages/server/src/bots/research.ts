@@ -31,6 +31,15 @@ export function researchWants(ai: SkirmishAI, tier: number): boolean {
   return false;
 }
 
+/**
+ * Recherches de l'énergie des Industriels, avant celles de la personnalité (25 décembre 2026, demande de l'utilisateur :
+ * « la course à l'énergie est la base de la civ industrielle, il faut raffiner au maximum et dès que possible passer
+ * sur le cristal ») : Hydrocarbures (raffineries de carburant aux mines, fuel.ts), Chimie (composites), Raffinage du
+ * cristal (cristal raffiné, cellules d'énergie), Réacteur à cristal (reactor.ts). Chacune vient dès que ses prérequis
+ * et les lots de son palier sont là.
+ */
+const ENERGY = ["hydrocarbons", "chemistry", "crystal_refining", "crystal_reactor"];
+
 /** Temps sans progrès (4 minutes) après lequel une recherche dont les lots ne viennent pas est laissée de côté. */
 const STALL = 4 * 1200;
 /** Durée (8 minutes) pendant laquelle un palier dont les lots ne viennent pas n'est plus pris. */
@@ -107,8 +116,10 @@ export function researchMgr(ai: SkirmishAI, out: Cmd[]): void {
   // (sauf Forage profond : il ne vient que quand nos mines baissent, `deepWanted`, sans prendre de lots pour rien)
   const rest = techs.map((td, i) => ({ td, i })).filter(({ td, i }) => i > 0 && !td.race && !DEEP_KEYS.includes(td.key)).sort((a, b) => a.td.tier - b.td.tier || a.i - b.i).map(({ td }) => td.key);
   const aa = aaResearch(ai);
+  // la course à l'énergie (Industriels) : raffinage, chimie, cristal, réacteur, chacune dès que ses lots sont là
+  const energy = (ai.ctx.race ?? 0) === 0 ? ENERGY : [];
   // (recherche en cours interrompue pour l'antiaérien : seulement pour lui, sinon on la laisse finir)
-  const list = switching ? aa.first : [...aa.first, ...(ai.airRatio > 0.5 ? urgent : []), ...first, ...aa.then, ...urgent, ...researchList(ai), ...rest];
+  const list = switching ? aa.first : [...aa.first, ...(ai.airRatio > 0.5 ? urgent : []), ...first, ...aa.then, ...energy, ...urgent, ...researchList(ai), ...rest];
   for (const k of list) {
     const t = ai.ids.t[k];
     if (t === undefined || ai.has(t)) continue;

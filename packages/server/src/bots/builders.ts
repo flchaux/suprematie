@@ -18,6 +18,7 @@ import { fuelShort, fuelWeak, fuelBuilders } from "./fuel.ts";
 import { planPowerGen, repowerBuilder } from "./power.ts";
 import { geoBuilder } from "./geo.ts";
 import { liftBuilders } from "./airlift.ts";
+import { reactorBuilder } from "./reactor.ts";
 import { feedBuilders } from "./feed.ts";
 import { oreOpen, DRY } from "./mines.ts";
 import type { SkirmishAI } from "./ai.ts";
@@ -260,6 +261,7 @@ export function engBuilders(ai: SkirmishAI, u: BotUnit): EngBuilder[] {
   }
   fuelBuilders(ai, L);
   geoBuilder(ai, L);
+  reactorBuilder(ai, L);
   repowerBuilder(ai, L);
   feedBuilders(ai, L);
   arsenalBuilders(ai, L);

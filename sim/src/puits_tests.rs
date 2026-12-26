@@ -79,7 +79,7 @@ fn well_rate_falls_with_reserve() {
     assert_eq!(w.buildings[e].link, oil, "l'extracteur garde son gisement");
     assert_eq!(puits::reserve(&w.map, oil), WELL_RESERVE);
     assert_eq!(puits::rate(&w, oil), 1000);
-    // 1 200 ticks à pleine réserve : 2/3 d'unité par seconde, soit 40 (le débit baisse à peine : 40 unités sur 750)
+    // 1 200 ticks à pleine réserve : 2/3 d'unité par seconde, soit 40 (le débit baisse à peine : 40 unités sur 975)
     let (full, _) = run(&mut w, e, 1200);
     assert!((38..=40).contains(&full), "puits plein : {full}");
     assert_eq!(puits::drawn(&w, oil), full, "chaque unité extraite entame la réserve");

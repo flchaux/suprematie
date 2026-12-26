@@ -10,6 +10,10 @@
 //     générateur de la base), pour sa raffinerie : carburant, composites, lots 4. Les mines de combustible sont
 //     dimensionnées pour la seule charge électrique et n'ont pas de surplus (même partie : 140 hydrocarbures reçus en
 //     deux heures, aucun lot 4).
+//   - Vers l'arsenal toujours : le cristal d'une mine lointaine (« mine de cristal de l'arsenal »), pour sa raffinerie de
+//     cristal (cellules d'énergie, lots 5 et 6). Les gisements de cristal sont rares et souvent loin (graine 7001 seul :
+//     les deux de la carte à 161 et 171 cases de l'arsenal, dont les mines s'arrêtent à 100 : aucun cristal en quatre
+//     heures, rien des paliers 5 et 6).
 // Chaque route : un héliport de départ à une case du dépôt source (deux bras), un héliport d'arrivée relié au tapis visé
 // (deux bras et un tapis, `planLink`), des drones achetés un à un. Voir docs/spec/bots.md, « Héliports de fret ».
 import { BUILD_FULL, setFilters, setPause, setSurplus, special, upgrade, type BotBuilding, type Cmd } from "@supreme/shared";
@@ -19,6 +23,7 @@ import { arsenalActive, arsenalDepot, arsenalNet, arsenalRefinery, arsenalWantsF
 import { depotOf } from "./feed.ts";
 import { mineDepot, nearestPower, wellValue } from "./fuel.ts";
 import { landComponents } from "./land.ts";
+import { DRY as SPOT_DRY, oreLeft, oreOpen } from "./mines.ts";
 import type { EngBuilder } from "./builders.ts";
 import type { SkirmishAI } from "./ai.ts";
 
@@ -39,6 +44,8 @@ export interface LiftRoute {
   dry?: number;
   /** départ d'un puits de l'arsenal : rien n'est gardé au dépôt */
   exp?: boolean;
+  /** départ d'une mine de cristal de l'arsenal (minerai porté : le cristal) */
+  ore?: number;
 }
 
 export interface LiftState {
@@ -56,6 +63,12 @@ export interface LiftState {
   exp?: number[];
   expTries?: number;
   expNext?: number;
+  /** mines de cristal de l'arsenal (gisements), essais ratés et tick du prochain essai */
+  cry?: number[];
+  cryTries?: number;
+  cryNext?: number;
+  /** dernier retrait des drones d'un héliport d'arrivée (tick) */
+  reset?: number;
 }
 
 export function newLift(): LiftState {
@@ -110,6 +123,10 @@ const ARS_FUEL = 400;
 const EXP_MAX = 3;
 const EXP_WEAK = 0.5;
 const EXP_RANGE = 300;
+/** Mines de cristal de l'arsenal en même temps au plus (la suivante quand un gisement est épuisé) ; cristal (brut et
+ * raffiné) au dépôt de l'arsenal au-delà duquel sa route s'arrête. */
+const CRY_MAX = 1;
+const ARS_CRYSTAL = 300;
 
 function stashOf(ai: SkirmishAI, ref: number): number[] {
   return (ai.ctx.sim.infoBuilding(ref) as { stash: number[] } | null)?.stash ?? [];
@@ -193,6 +210,25 @@ export function liftBuilders(ai: SkirmishAI, L: EngBuilder[]): void {
       const d = mineDepot(ai, ai.spots[i].x, ai.spots[i].y);
       if ((S.tries[-1] ?? 0) < 4 && d && !S.routes.some((r) => r.dep[0] === d.x && r.dep[1] === d.y)) {
         L.push({ name: "lift", prio: 806, remote: true, est: [30, 0, 15 * 2, 0, 10 * 2], make: () => makeRoute(ai, -1, { mod: -1, dep: d }, true) });
+        break;
+      }
+    }
+  }
+  // mine de cristal de l'arsenal, dès que sa raffinerie de cristal est dans son plan et le Raffinage du cristal en cours
+  // ou fait, quand aucune de ses mines propres (à 100 cases) n'en tire : extracteur et dépôt sur le gisement le plus
+  // proche, à 300 cases au plus, puis la route de son dépôt
+  const cr = ai.ids.t.crystal_refining;
+  const cryOk = cr !== undefined && (ai.has(cr) || ai.me.research === cr);
+  if (arsenalActive(ai) && dep && A.plan && A.link > 0 && cryOk && A.plan.slots.some((s) => s.type === "R:refined_crystal")) {
+    const cm = crystalMines(ai);
+    const own = A.mines.some((i) => ai.spots[i].kind === ai.ids.item.crystal && ai.spots[i].st === 1);
+    if (!own && cm.length < CRY_MAX && (S.cryTries ?? 0) < 3 && (S.cryNext ?? 0) <= ai.tick && !ai.projects.some((p) => p.name === "arscry")) {
+      L.push({ name: "arscry", prio: 805, remote: true, est: [18, 5], make: () => makeCrystalMine(ai, [dep.x, dep.y]) });
+    }
+    for (const i of cm) {
+      const d = mineDepot(ai, ai.spots[i].x, ai.spots[i].y);
+      if ((S.tries[-1] ?? 0) < 4 && d && !S.routes.some((r) => r.dep[0] === d.x && r.dep[1] === d.y)) {
+        L.push({ name: "lift", prio: 806, remote: true, est: [30, 0, 15 * 2, 0, 10 * 2], make: () => makeRoute(ai, -1, { mod: -1, dep: d }, true, ai.ids.item.crystal) });
         break;
       }
     }
@@ -339,7 +375,86 @@ function makeExportMine(ai: SkirmishAI): Project | null {
   return null;
 }
 
-function makeRoute(ai: SkirmishAI, to: number, src: { mod: number; dep: BotBuilding }, exp = false): Project | null {
+/** Mines de cristal de l'arsenal en place ou en chantier, sur un gisement qui n'est pas épuisé (un gisement vide, ou une
+ * mine détruite, libère la place à la suivante). */
+function crystalMines(ai: SkirmishAI): number[] {
+  const S = ai.lift;
+  S.cry = (S.cry ?? []).filter((i) => {
+    const s = ai.spots[i];
+    if (ai.projects.some((p) => p.spot === s)) return true;
+    const st = ai.placementState({ kind: ai.ids.b.extractor, x: s.x, y: s.y, dir: 0 });
+    const built = st === 1 || st === 3;
+    // gisement vide : épuisé (`DRY`), la mine suivante va ailleurs ; mine détruite : son gisement redevient libre
+    if (built && oreLeft(ai, s) !== 0) return true;
+    if (built) s.st = SPOT_DRY;
+    else if (s.st === 1) s.st = 0;
+    return false;
+  });
+  return S.cry;
+}
+
+/**
+ * Mine de cristal de l'arsenal : extracteur et dépôt (`planFuelMine` : l'extracteur verse dans le dépôt collé) sur le
+ * gisement de cristal libre le plus proche de l'arsenal, sur notre terre, à 300 cases au plus (le plus loin de
+ * l'adversaire à distance égale) ; le courant par un relais de la base, ou une ligne de pylônes jusqu'au réseau le plus
+ * proche (un relais qui couvre l'extracteur, puis `bridgePylons`).
+ */
+function makeCrystalMine(ai: SkirmishAI, to: [number, number]): Project | null {
+  const S = ai.lift;
+  S.cryNext = ai.tick + 2400;
+  const w = ai.ctx.map.w;
+  const comp = landComponents(ai.ctx.map);
+  const home = comp[ai.home[1] * w + ai.home[0]];
+  const starts = ai.ctx.map.starts;
+  const cost = (x: number, y: number, d: number) => {
+    let foe = Infinity;
+    for (let k = 0; k < starts.length; k++) if (k !== ai.ctx.slot) foe = Math.min(foe, Math.hypot(x - starts[k][0], y - starts[k][1]));
+    return d + Math.max(0, d - foe) * 2;
+  };
+  const cand = ai.spots
+    .map((s, i) => ({ s, i, d: Math.hypot(s.x - to[0], s.y - to[1]) }))
+    .filter((c) => c.s.kind === ai.ids.item.crystal && c.s.st === 0 && c.s.next <= ai.tick && oreOpen(ai, c.s) && c.d < EXP_RANGE && comp[c.s.y * w + c.s.x] === home)
+    .map((c) => ({ ...c, cost: cost(c.s.x, c.s.y, c.d) }))
+    .sort((a, b) => a.cost - b.cost || a.i - b.i);
+  const P = ai.planner;
+  for (const { s, i, d } of cand.slice(0, 3)) {
+    const places = P.planFuelMine(s.x, s.y);
+    let power: Placement[] | null = null;
+    if (places) {
+      const near = nearestPower(ai, s.x + 1, s.y + 1);
+      if (near && near.d <= 18) power = P.robust(() => P.ensurePower(s.x, s.y, 2, 2));
+      else if (near) {
+        // un relais qui couvre l'extracteur, et la ligne de ce relais au réseau (les relais de `bridgePylons` sont
+        // entre les deux bouts : seuls, ils s'arrêtaient à 12 cases de l'extracteur, resté hors réseau)
+        const pyl = ai.ids.b.pylon;
+        const sup = ai.ctx.data.buildings[pyl].supply;
+        const pos = P.findFree(pyl, s.x + 1, s.y + 1, 1, sup - 1, 0, (x, y) => P.supplies(x, y, 1, sup, s.x, s.y, 2, 2));
+        const pole = pos ? P.takePole(pyl, pos[0], pos[1]) : null;
+        const line = pos ? P.bridgePylons(pos[0], pos[1], near.x, near.y) : null;
+        if (pole && line) power = [pole, ...line];
+        else if (pole) P.release(pole);
+      }
+      if (!power) for (const p of places) P.release(p);
+    }
+    if (!places || !power) {
+      ai.log("échec de la mine de cristal de l'arsenal en", s.x, s.y, ":", places ? "pas de courant" : P.lastFail);
+      s.tries++;
+      s.next = ai.tick + 2400;
+      if (s.tries > 3) s.st = 2;
+      continue;
+    }
+    places.push(...power);
+    s.st = 1;
+    (s as SpotState & { key?: number }).key = -2;
+    (S.cry ??= []).push(i);
+    ai.log("mine de cristal de l'arsenal sur le gisement", i, "à", Math.round(d), "cases, placements", places.length);
+    return newProject(ai, "arscry", places, { spot: s, remote: d > 45 });
+  }
+  S.cryTries = (S.cryTries ?? 0) + 1;
+  return null;
+}
+
+function makeRoute(ai: SkirmishAI, to: number, src: { mod: number; dep: BotBuilding }, exp = false, ore?: number): Project | null {
   const S = ai.lift;
   S.next = ai.tick + 1200;
   const fail = (why: string) => {
@@ -394,7 +509,7 @@ function makeRoute(ai: SkirmishAI, to: number, src: { mod: number; dep: BotBuild
   S.hubs[to] = hub;
   // bras de départ : ceux que le dépôt sert (collés à l'héliport, ou au début du tapis qui y mène)
   const arms = pad.filter((p) => p.kind === ai.ids.b.inserter && (p.tag === "in" || p.tag === "out")).map((p): [number, number] => [p.x, p.y]);
-  S.routes.push({ to, src: src.mod, dep: [src.dep.x, src.dep.y], pad: [pad[0].x, pad[0].y], hub, arms, filter: [], keep: -1, next: 0, ...(exp ? { exp } : {}) });
+  S.routes.push({ to, src: src.mod, dep: [src.dep.x, src.dep.y], pad: [pad[0].x, pad[0].y], hub, arms, filter: [], keep: -1, next: 0, ...(exp ? { exp } : {}), ...(ore !== undefined ? { ore } : {}) });
   ai.log("héliports de fret : du dépôt", src.dep.x, src.dep.y, "vers", to < 0 ? "l'arsenal" : "le module " + to, places.length, "placements");
   return newProject(ai, "lift", places, { remote: true });
 }
@@ -411,7 +526,7 @@ function hubGates(ai: SkirmishAI, out: Cmd[], ars: BotBuilding | null, arsSt: nu
     let dep: BotBuilding | null = ars;
     let st = arsSt;
     // objets apportés et part du plafond où l'héliport s'arrête pour chacun
-    let items: [number, number][] = [[it.iron_plate, 1], [it.copper_plate, 1], [it.steel, 1], [it.hydrocarbon, 1], [it.fuel, 1]];
+    let items: [number, number][] = [[it.iron_plate, 1], [it.copper_plate, 1], [it.steel, 1], [it.hydrocarbon, 1], [it.fuel, 1], [it.crystal, 1]];
     if (to >= 0) {
       const m = ai.planner.modules.find((mm) => mm.id === to);
       dep = m ? depotOf(ai, m) : null;
@@ -442,7 +557,9 @@ function fuelFlow(ai: SkirmishAI, out: Cmd[], r: LiftRoute, st: number[], sp: Bo
   // (réserve d'un bras : 1 au moins)
   const base = r.exp ? 1 : FUEL_KEEP;
   const keep = high ? 9999 : base;
-  const left = (st[it.hydrocarbon] ?? 0) + (st[it.fuel] ?? 0) - 2 * base;
+  // (mine de cristal : son seul minerai)
+  const have = r.ore !== undefined ? (st[r.ore] ?? 0) : (st[it.hydrocarbon] ?? 0) + (st[it.fuel] ?? 0);
+  const left = have - 2 * base;
   if (left > 0) r.dry = undefined;
   else r.dry ??= ai.tick;
   if (keep !== r.keep) {
@@ -460,14 +577,39 @@ function fuelFlow(ai: SkirmishAI, out: Cmd[], r: LiftRoute, st: number[], sp: Bo
   return !high && (left > 0 || queued >= 25);
 }
 
+/**
+ * Héliport d'arrivée plein (six drones achetés là) pendant qu'une route qui coule n'a aucun drone, et qu'une autre route
+ * de cet héliport, à sec depuis `DRY` ticks, en garde : tous ses drones sont retirés (la simulation ne retire que tous
+ * ceux d'un héliport à la fois), puis rachetés pour les seules routes qui coulent ; une fois toutes les 5 minutes au
+ * plus. Graine 7001 seul : les deux premiers puits de l'arsenal, épuisés, gardaient quatre drones, le troisième
+ * (600 hydrocarbures au dépôt) aucun ; l'usine chimique sans carburant, aucun composite ni lot 4 de 120 à 200 minutes.
+ */
+function freeHub(ai: SkirmishAI, out: Cmd[], r: LiftRoute, hp: BotBuilding): void {
+  const S = ai.lift;
+  if (!padFull(ai, hp) || ai.tick - (S.reset ?? -1e9) < 5 * 1200) return;
+  const inf = ai.ctx.sim.infoBuilding(hp.ref) as { carriers?: { out: number; other: number }[] } | null;
+  const mine = (inf?.carriers ?? []).filter((c) => c.out === 1);
+  const stale = S.routes.some((q) => {
+    if (q === r || q.hub[0] !== r.hub[0] || q.hub[1] !== r.hub[1] || q.src >= 0 || q.dry === undefined || ai.tick - q.dry < DRY) return false;
+    const sp = builtAt(ai, q.pad[0], q.pad[1], ai.ids.b.cargo_pad);
+    return !!sp && mine.some((c) => c.other === sp.ref);
+  });
+  if (!stale) return;
+  out.push(special(hp.ref, hp.x, hp.y, hp.ref));
+  S.reset = ai.tick;
+  for (const q of S.routes) if (q.hub[0] === r.hub[0] && q.hub[1] === r.hub[1]) q.next = ai.tick + 60;
+  ai.log("héliport d'arrivée", r.to < 0 ? "de l'arsenal" : "du module " + r.to, ": drones retirés (routes à sec), rachetés pour celles qui coulent");
+}
+
 /** Six drones partent déjà de cet héliport : la simulation refuse le suivant. */
 function padFull(ai: SkirmishAI, pad: BotBuilding): boolean {
   const inf = ai.ctx.sim.infoBuilding(pad.ref) as { carriers?: { out: number }[] } | null;
   return (inf?.carriers ?? []).filter((c) => c.out === 1).length >= PAD_DRONES;
 }
 
-/** Coût d'un drone de fret (acier, circuits) à moins de 30 cases de l'héliport, dans nos dépôts (avec une marge). */
-function canPay(ai: SkirmishAI, pad: BotBuilding): boolean {
+/** Coût d'un drone de fret (acier, circuits) à moins de 30 cases de l'héliport, dans nos dépôts (avec une marge, sauf
+ * `exact` : le coût seul, 6 aciers et 8 circuits). */
+function canPay(ai: SkirmishAI, pad: BotBuilding, exact = false): boolean {
   const it = ai.ids.item;
   let steel = 0;
   let circ = 0;
@@ -483,7 +625,7 @@ function canPay(ai: SkirmishAI, pad: BotBuilding): boolean {
     steel += net[it.steel] ?? 0;
     circ += net[it.circuit] ?? 0;
   }
-  return steel >= 12 && circ >= 16;
+  return exact ? steel >= 6 && circ >= 8 : steel >= 12 && circ >= 16;
 }
 
 /** Réglages des routes achevées : filtres et bras de surplus des dépôts sources, achat des drones (une fois par seconde). */
@@ -503,7 +645,11 @@ export function liftThink(ai: SkirmishAI, out: Cmd[]): void {
     if (!sp || !hp || !dep) continue;
     const st = stashOf(ai, dep.ref);
     let flowing = true;
-    if (r.to < 0 && r.src < 0) {
+    if (r.to < 0 && r.src < 0 && r.ore !== undefined) {
+      // cristal vers l'arsenal : jusqu'à 300 (brut et raffiné) dans son dépôt
+      if (!ars) continue;
+      flowing = fuelFlow(ai, out, r, st, sp, (arsSt[it.crystal] ?? 0) + (arsSt[it.refined_crystal] ?? 0) >= ARS_CRYSTAL);
+    } else if (r.to < 0 && r.src < 0) {
       // hydrocarbure vers l'arsenal : jusqu'à 400 (hydrocarbure et carburant) dans son dépôt
       if (!ars) continue;
       flowing = fuelFlow(ai, out, r, st, sp, (arsSt[it.hydrocarbon] ?? 0) + (arsSt[it.fuel] ?? 0) >= ARS_FUEL);
@@ -550,8 +696,14 @@ export function liftThink(ai: SkirmishAI, out: Cmd[]): void {
     const have = (inf?.carriers ?? []).filter((c) => c.other === hp.ref).length;
     const late = r.exp && (inf?.stash ?? []).slice(0, n).reduce((a, b) => a + b, 0) >= EXP_LATE;
     if (have >= (r.exp ? (late ? 2 : 1) : r.to < 0 ? (r.src < 0 ? 1 : ARS_DRONES) : AIR_DRONES)) continue;
-    const from = canPay(ai, hp) && !padFull(ai, hp) ? hp : canPay(ai, sp) && !padFull(ai, sp) ? sp : null;
-    if (!from) continue;
+    // (au départ d'une mine de cristal, loin de tout, le reste des chantiers au dépôt de la mine paie le coût exact :
+    // graine 7001 seul, l'héliport de l'arsenal avait ses six drones pour les autres routes, et le cristal attendait à
+    // quai sans drone ; rien d'autre ne puise dans ce dépôt)
+    const from = canPay(ai, hp) && !padFull(ai, hp) ? hp : canPay(ai, sp, r.ore !== undefined) && !padFull(ai, sp) ? sp : null;
+    if (!from) {
+      if (have === 0) freeHub(ai, out, r, hp);
+      continue;
+    }
     const to = from === hp ? sp : hp;
     out.push(special(from.ref, to.x, to.y, to.ref));
     r.next = ai.tick + 600;
