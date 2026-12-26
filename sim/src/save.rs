@@ -131,7 +131,9 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 ///   verrou de réparation dans une sauvegarde plus ancienne.
 /// - 62 : place des drones de fret à leur héliport (`Carrier::slot`, à la fin ; voir fret.rs) ; dans une sauvegarde
 ///   plus ancienne, les drones de chaque héliport reçoivent les places dans l'ordre de la liste (`fret::upgrade_slots`).
-pub const VERSION: u32 = 62;
+/// - 63 : Anciens : réglage des brûleurs de masse (`Cite::burn_cut`, à la fin ; voir legataires/energie.rs, `burn`) ;
+///   0 dans une sauvegarde plus ancienne : 100 %.
+pub const VERSION: u32 = 63;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])
