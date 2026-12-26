@@ -14,8 +14,11 @@
 //! - Production : hangars au travail, chantier (croissance ou évolution) et réparation (1 E rend REPAIR_HP PV) ; les
 //!   hangars et le chantier avancent à proportion de ce qu'ils reçoivent (`Cite::prod_cut`).
 //! - Recherche : LAB_E E par seconde par laboratoire (`recherche`).
-//! - Brûler la masse (`MODE_BURN`) : BURN_M masse par seconde au plus deviennent BURN_E fois plus d'énergie ;
-//!   Synthèse (`MODE_SYNTH`, recherche) : SYNTH_E énergie font 1 masse, SYNTH_M masse par seconde au plus.
+//! - Brûleurs de masse (bâtiments de dalle, `batiments::BRULEUR`) : chacun brûle au plus BRULEUR_M masse par seconde,
+//!   qui donnent chacune BRULEUR_E énergie, au réglage de la Cité (`Cite::burn_cut`, de 0 à 100 % par dixièmes ;
+//!   `burn`). Avant le brûleur (26 décembre 2026), la Cité brûlait sans bâtiment (`MODE_BURN`, 4 masse par seconde,
+//!   5 énergie chacune) : ce mode n'a plus d'effet.
+//! - Synthèse (`MODE_SYNTH`, recherche) : SYNTH_E énergie font 1 masse, SYNTH_M masse par seconde au plus.
 
 use super::*;
 
@@ -57,11 +60,14 @@ pub const HANGAR_E: i32 = 5;
 pub const WORKS_E: i32 = 5;
 pub const REPAIR_HP: i32 = 5;
 pub const REPAIR_MAX_E: i32 = 20;
-/// Brûler la masse ; Synthèse.
+/// Brûler la masse sans bâtiment (sans effet depuis le brûleur de masse ; bit gardé dans les sauvegardes) ; Synthèse.
 pub const MODE_BURN: u8 = 1;
 pub const MODE_SYNTH: u8 = 2;
-pub const BURN_M: i32 = 4;
-pub const BURN_E: i32 = 5;
+/// Brûleur de masse : masse par seconde brûlée par brûleur à 100 %, énergie par masse, nombre de paliers du réglage
+/// (10 : par dixièmes).
+pub const BRULEUR_M: i32 = 3;
+pub const BRULEUR_E: i32 = 4;
+pub const BURN_STEPS: i32 = 10;
 pub const SYNTH_M: i32 = 2;
 pub const SYNTH_E: i32 = 20;
 
@@ -188,20 +194,39 @@ fn demands(w: &World, k: usize, s: usize) -> ([i32; 4], i32) {
     ([shield, arms, prod, res], repair)
 }
 
+/// Masse que les brûleurs de la Cité `k` brûlent au plus par seconde, en dixièmes : BRULEUR_M par brûleur fini, au
+/// réglage de la Cité.
+pub fn burn_tenths(c: &Cite) -> i32 {
+    let level = BURN_STEPS - (c.burn_cut as i32).min(BURN_STEPS);
+    BRULEUR_M * batiments::count(c, batiments::BRULEUR) * level
+}
+
+/// Masse brûlée par la Cité `k` du joueur `p` la seconde `sec` : sa capacité (dixièmes répartis d'une seconde à
+/// l'autre, sans état), dans la limite de la masse du compte et de la place pour l'énergie (rien n'est brûlé en pure
+/// perte).
+pub fn burn_mass(w: &World, k: usize, p: u8, sec: u32) -> i32 {
+    let t = burn_tenths(&w.cites[k]) as i64;
+    let due = ((t * (sec as i64 + 1)) / 10 - (t * sec as i64) / 10) as i32;
+    let pl = &w.players[p as usize];
+    let room = cap(w, p, ENERGIE) - pl.purse[ENERGIE as usize];
+    due.min(pl.purse[MASSE as usize]).min(room / BRULEUR_E).max(0)
+}
+
+/// Brûleurs de masse de la Cité `k` : la masse brûlée cette seconde quitte le compte, l'énergie y entre.
+pub fn burn(w: &mut World, k: usize, p: u8) {
+    let m = burn_mass(w, k, p, w.tick / 20);
+    if m > 0 {
+        w.players[p as usize].purse[MASSE as usize] -= m;
+        w.players[p as usize].consumed[MASSE as usize] += m as u32;
+        credit(w, p, ENERGIE, m * BRULEUR_E);
+    }
+}
+
 /// Une seconde d'énergie de la Cité `s` (état `k`), après le revenu du cœur et le prix du vol.
 pub fn second(w: &mut World, k: usize, s: usize) {
     let p = w.units.owner[s];
     let mode = w.cites[k].mode;
-    if mode & MODE_BURN != 0 {
-        let m = w.players[p as usize].purse[MASSE as usize].min(BURN_M);
-        let room = cap(w, p, ENERGIE) - w.players[p as usize].purse[ENERGIE as usize];
-        let m = m.min((room / BURN_E).max(0));
-        if m > 0 {
-            w.players[p as usize].purse[MASSE as usize] -= m;
-            w.players[p as usize].consumed[MASSE as usize] += m as u32;
-            credit(w, p, ENERGIE, m * BURN_E);
-        }
-    }
+    burn(w, k, p);
     if mode & MODE_SYNTH != 0 && w.players[p as usize].has_tech(T_L_SYNTHESE) {
         let room = cap(w, p, MASSE) - w.players[p as usize].purse[MASSE as usize];
         let m = (w.players[p as usize].purse[ENERGIE as usize] / SYNTH_E).min(SYNTH_M).min(room.max(0));

@@ -200,7 +200,8 @@ pub struct Cite {
     pub timer: u16,
     /// curseurs des postes (‰ : bouclier, armes, production, recherche ; tout à zéro : l'Équilibre, voir energie.rs)
     pub cursors: [u16; 4],
-    /// brûler la masse, Synthèse (energie::MODE_…)
+    /// Synthèse (energie::MODE_SYNTH ; le bit MODE_BURN, brûler la masse sans bâtiment, n'a plus d'effet depuis le
+    /// brûleur de masse)
     pub mode: u8,
     /// ce qui manque (‰) aux armes et à la production de ce qu'ils ont demandé la seconde passée
     pub fire_cut: u16,
@@ -259,8 +260,11 @@ pub struct Cite {
     /// décombres de chaque dalle dont le bâtiment a été détruit : tick avant lequel rien ne s'y rebâtit (0 : aucun ;
     /// batiments::units_tick, `build`)
     pub slab_debris: Vec<u32>,
+    /// réglage des brûleurs de masse (energie.rs, `burn`), en dixièmes retirés de leur capacité : 0 brûle à 100 %
+    /// (défaut, et sauvegarde d'avant le format 63), 10 ne brûle rien
+    pub burn_cut: u8,
 }
-crate::ser_struct!(Cite { unit, dock, bx, by; since 45: phase, timer; since 46: cursors, mode, fire_cut, prod_cut, got, dem, bank, relics, grow, placed, arts, surge_cd, surge_left, veil, drones, sat_x, sat_y, sat_left, sat_cd, strike_cd; since 47: drone_work, drone_hold; since 48: amiral; since 49: slots, job_slot, job_kind, job_work; since 53: slab_units; since 54: relays; since 57: drone_pause, drone_use; since 58: jobs, outposts; since 61: slab_debris });
+crate::ser_struct!(Cite { unit, dock, bx, by; since 45: phase, timer; since 46: cursors, mode, fire_cut, prod_cut, got, dem, bank, relics, grow, placed, arts, surge_cd, surge_left, veil, drones, sat_x, sat_y, sat_left, sat_cd, strike_cd; since 47: drone_work, drone_hold; since 48: amiral; since 49: slots, job_slot, job_kind, job_work; since 53: slab_units; since 54: relays; since 57: drone_pause, drone_use; since 58: jobs, outposts; since 61: slab_debris; since 63: burn_cut });
 
 /// Joueur de la race.
 #[inline]
@@ -836,7 +840,7 @@ pub fn hash_into(w: &World, h: &mut crate::ser::Hasher) {
         h.add(c.sat_left as u64 | (c.sat_cd as u64) << 16 | (c.strike_cd as u64) << 32);
         h.add(c.drone_work as u64 | (c.drone_hold as u64) << 16 | (c.amiral as u64) << 24 | (c.drone_pause as u64) << 56 | (c.drone_use as u64) << 57);
         h.add(c.slots.iter().fold(c.slots.len() as u64, |a, &v| a.rotate_left(2) ^ v as u64) ^ (c.job_slot as u64) << 40 ^ (c.job_kind as u64) << 48 ^ (c.job_work as u64) << 52);
-        h.add(c.jobs.iter().fold(c.jobs.len() as u64, |a, &v| a.rotate_left(9) ^ v as u64));
+        h.add(c.jobs.iter().fold(c.jobs.len() as u64, |a, &v| a.rotate_left(9) ^ v as u64) ^ (c.burn_cut as u64) << 56);
         for o in &c.outposts {
             avant_postes::hash_into(o, h);
         }
@@ -864,7 +868,7 @@ pub fn info(w: &World, s: usize) -> String {
     let list = |v: &[i32]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",");
     let cur = energie::cursors(&c).map(|x| x as i32);
     format!(
-        "{{\"masse\":{},\"energie\":{},\"capMasse\":{},\"capEnergie\":{},\"core\":{},\"landed\":{},\"phase\":{},\"left\":{},\"flyE\":{},\"stage\":{},\"debit\":{},\"cursors\":[{}],\"mode\":{},\"got\":[{}],\"dem\":[{}],\"bank\":{},\"relics\":{},\"lien\":{},\"labs\":{},\"grow\":{},\"stages\":{},\"surgeCd\":{},\"surgeLeft\":{},\"veil\":{},\"drones\":{},\"droneCap\":{},\"droneWork\":{},\"droneRate\":{},\"droneHold\":{},\"dronePause\":{},\"droneUse\":{},\"droneBlock\":{},\"droneFlying\":{},\"droneAboard\":{},\"droneShips\":{},\"forges\":{},\"water\":{},\"revealed\":{},\"satCd\":{},\"satLeft\":{},\"strikeCd\":{},\"slots\":[{}],\"jobs\":[{}],\"dock\":{},\"slotHp\":[{}],\"slotMax\":{},\"slotCover\":[{}],\"bubbleLevel\":{},\"bubbleR\":{},\"bubbleHp\":{},\"bubbleMax\":{},\"guns\":[{}],\"gunPct\":[{},{}],\"upkeep\":{},\"bubbleUpkeep\":{}}}",
+        "{{\"masse\":{},\"energie\":{},\"capMasse\":{},\"capEnergie\":{},\"core\":{},\"landed\":{},\"phase\":{},\"left\":{},\"flyE\":{},\"stage\":{},\"debit\":{},\"cursors\":[{}],\"mode\":{},\"got\":[{}],\"dem\":[{}],\"bank\":{},\"relics\":{},\"lien\":{},\"labs\":{},\"grow\":{},\"stages\":{},\"surgeCd\":{},\"surgeLeft\":{},\"veil\":{},\"drones\":{},\"droneCap\":{},\"droneWork\":{},\"droneRate\":{},\"droneHold\":{},\"dronePause\":{},\"droneUse\":{},\"droneBlock\":{},\"droneFlying\":{},\"droneAboard\":{},\"droneShips\":{},\"forges\":{},\"water\":{},\"revealed\":{},\"satCd\":{},\"satLeft\":{},\"strikeCd\":{},\"slots\":[{}],\"jobs\":[{}],\"dock\":{},\"slotHp\":[{}],\"slotMax\":{},\"slotCover\":[{}],\"bubbleLevel\":{},\"bubbleR\":{},\"bubbleHp\":{},\"bubbleMax\":{},\"guns\":[{}],\"gunPct\":[{},{}],\"upkeep\":{},\"bubbleUpkeep\":{},\"burn\":{},\"burners\":{},\"burnRate\":[{},{}]}}",
         pl.purse[MASSE as usize],
         pl.purse[ENERGIE as usize],
         cap(w, p, MASSE),
@@ -928,7 +932,13 @@ pub fn info(w: &World, s: usize) -> String {
         if has_rank(w.units.cold[s].mods, crate::ameliorations::M_CITE_ARMES2) { CADENCE_PCT } else { 100 },
         // entretien de la flotte et des dalles (millièmes d'E par seconde), entretien de la bulle (E par seconde)
         energie::upkeep_pm(w, p),
-        energie::bubble_upkeep(w, s)
+        energie::bubble_upkeep(w, s),
+        // brûleurs de masse : réglage (0 à 10), nombre de brûleurs finis, masse par seconde d'un brûleur à 100 % et
+        // énergie par masse
+        energie::BURN_STEPS - c.burn_cut.min(energie::BURN_STEPS as u8) as i32,
+        batiments::count(&c, batiments::BRULEUR),
+        energie::BRULEUR_M,
+        energie::BRULEUR_E
     )
 }
 
@@ -971,6 +981,8 @@ pub const CITE_CURSORS: i32 = 0;
 pub const CITE_MODE: i32 = 1;
 pub const CITE_SURGE: i32 = 2;
 pub const CITE_GROW: i32 = 3;
+/// Réglage des brûleurs de masse : a, de 0 (rien) à 10 (100 % de leur capacité).
+pub const CITE_BURN: i32 = 15;
 
 /// Ordre `O_CITE` sur la Cité `s` de son joueur.
 pub fn order(w: &mut World, s: usize, a: i32, args: [i32; 4]) {
@@ -983,7 +995,8 @@ pub fn order(w: &mut World, s: usize, a: i32, args: [i32; 4]) {
     }
     match a {
         CITE_CURSORS => w.cites[i].cursors = energie::normalize(args),
-        CITE_MODE => w.cites[i].mode = (args[0] & (energie::MODE_BURN | energie::MODE_SYNTH) as i32) as u8,
+        CITE_MODE => w.cites[i].mode = (args[0] & energie::MODE_SYNTH as i32) as u8,
+        CITE_BURN => w.cites[i].burn_cut = (energie::BURN_STEPS - args[0].clamp(0, energie::BURN_STEPS)) as u8,
         CITE_GROW => {
             w.cites[i].grow = args[0] != 0;
             if w.cites[i].grow {

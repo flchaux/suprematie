@@ -1,14 +1,19 @@
 <script lang="ts">
   // Recherche des Anciens (fiche de la Cité, et fiche d'une dalle de laboratoire) : recherche en cours, son
   // avancement, l'avance gagnée par les artefacts et le bouton qui ouvre l'arbre (Research.svelte). La recherche est
-  // payée en énergie par le poste « Recherche » de la Cité ; ses laboratoires la rendent possible.
+  // payée en énergie par le poste « Recherche » de la Cité ; ses laboratoires la rendent possible. Artefacts étudiés
+  // et repérés (venus de l'onglet Recherche de la fiche de la Cité, retiré le 26 décembre 2026).
   import { ui } from "../game/state.svelte.ts";
   import Icon from "./Icon.svelte";
   import { keyOf } from "../game/keys.svelte.ts";
   import { LAB_E, type CiteInfo } from "../game/cite.ts";
+  import { ARTEFACT_WORDS } from "@supreme/shared";
 
   let { ct }: { ct: CiteInfo } = $props();
   const tech = $derived(ui.data && ui.research > 0 ? ui.data.techs[ui.research] : null);
+  /** artefacts de la carte, et ceux repérés pas encore étudiés (état 1, voir render/artefacts.ts) */
+  const allArts = $derived(Math.floor(ui.artefacts.length / ARTEFACT_WORDS));
+  const seenArts = $derived(ui.artefacts.filter((v, i) => i % ARTEFACT_WORDS === 2 && v === 1).length);
 </script>
 
 <div class="row small res">
@@ -34,6 +39,10 @@
     {#if ct.bank > 0}· <span title="Énergie de recherche gagnée par les artefacts, versée d'abord à la recherche en cours">avance <span class="num">{ct.bank}</span></span>{/if}
   </div>
 {/if}
+
+<div class="row small dim">
+  <span title="Grands vestiges posés sur la carte. Une navette de recherche les étudie : clic droit sur l'artefact. Chacun donne de l'avance à la recherche et 3 % de production au cœur.">Artefacts étudiés <span class="num">{ct.relics}</span> sur {allArts}{#if seenArts}, <span class="num">{seenArts}</span> repérés à étudier{/if}</span>
+</div>
 
 <style>
   .res {

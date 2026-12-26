@@ -4,7 +4,7 @@
   // ingénieur (BuildBar.svelte), prix et description en bulle (SLOT_KINDS ; ceux dont la recherche manque ou qui sont
   // déjà au nombre permis restent grisés, avec un cadenas et la raison). Plusieurs dalles peuvent être en chantier à la
   // fois : elles se partagent le poste « Production ». En chantier : l'avancement et l'annulation. Bâtie : son
-  // bâtiment, ce qu'il permet (production, recherche, drones, vaisseau amiral, ou ses chiffres) et la démolition. Calculs : game/cite.ts. Ordres : CITE_ACT.BUILD et CITE_ACT.RAZE.
+  // bâtiment, ce qu'il permet (production, recherche, drones, vaisseau amiral, réglage des brûleurs, ou ses chiffres) et la démolition. Calculs : game/cite.ts. Ordres : CITE_ACT.BUILD et CITE_ACT.RAZE.
   import { client } from "../game/client.ts";
   import { CITE_ACT } from "@supreme/shared";
   import FlowCost from "./FlowCost.svelte";
@@ -14,6 +14,7 @@
   import CiteResearch from "./CiteResearch.svelte";
   import CiteDrones from "./CiteDrones.svelte";
   import CiteRings from "./CiteRings.svelte";
+  import CiteBurners from "./CiteBurners.svelte";
   import { hasTechUI, ui } from "../game/state.svelte.ts";
   import { RAZE_SHARE, SLOT_KINDS, slotHealth, slotLock, slotPlace, slotState, type CiteInfo } from "../game/cite.ts";
 
@@ -92,6 +93,7 @@
       {:else if st.kind === 4}<span class="small">Le cœur produit <span class="num">+{ct.core}</span> énergie par seconde ({count(4)} réacteur{count(4) > 1 ? "s" : ""}).</span>
       {:else if st.kind === 5}<span class="small">Masse <span class="num">{ct.masse}</span><span class="dim"> / {ct.capMasse}</span> ({count(5)} silo{count(5) > 1 ? "s" : ""}).</span>
       {:else if st.kind === 8}<CiteRings {ct} />
+      {:else if st.kind === 11}<CiteBurners {ct} />
       {:else if st.kind === 10}<span class="small">Sur la Cité : <span class="num">{count(10)}</span> canon{count(10) > 1 ? "s" : ""} à longue portée. Il tire seul sur ce qui est au sol entre 12 et 55 cases, payé par le poste « Armes ».</span>{/if}
     </div>
   {/if}
