@@ -403,8 +403,8 @@ fn the_mass_synthesis_costs_twenty_energy_for_two_mass_a_second() {
     assert_eq!(e1 - e0, 10 * 2 * 20, "20 E la masse");
 }
 
-/// Entretien (22 décembre 2026) : chaque unité en vie coûte 1 E par seconde pour 500 de prix (un croiseur, 2 900 :
-/// 5,8 E/s), chaque dalle 0,5 E/s, payés sur le compte avant les postes.
+/// Entretien (22 décembre 2026) : chaque unité en vie coûte 1 E par seconde pour 750 de prix (500 avant le 26 décembre
+/// 2026 ; un croiseur, 5 220 : 6,96 E/s), chaque dalle 0,5 E/s, payés sur le compte avant les postes.
 #[test]
 fn the_fleet_costs_energy_every_second() {
     let run = |cruisers: usize| {
@@ -424,9 +424,9 @@ fn the_fleet_costs_energy_every_second() {
         w.players[0].consumed[ENERGIE as usize] - e0
     };
     let (a, b) = (run(0), run(2));
-    assert!((115..=118).contains(&(b - a)), "deux croiseurs : 11,6 E/s de plus, {a} puis {b}");
+    assert!((138..=141).contains(&(b - a)), "deux croiseurs (5 220 de prix chacun, 11,6 E/s avant le 26 décembre 2026) : 13,9 E/s de plus, {a} puis {b}");
     let w = game();
-    assert_eq!(upkeep_pm(&w, 0), 3 * 50 * UPKEEP_UNIT_PM, "trois collecteurs (50 de prix chacun)");
+    assert_eq!(upkeep_pm(&w, 0), 3 * 75 * 1000 / UPKEEP_UNIT_PRICE, "trois collecteurs (75 de prix chacun : 0,1 E/s, comme avant la hausse des prix)");
 }
 
 /// La bulle de la Cité coûte son entretien tant qu'elle est levée (1 E/s pour 1 000 points) et se recharge à 2 points

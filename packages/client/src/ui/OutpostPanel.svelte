@@ -9,7 +9,7 @@
   import Icon from "./Icon.svelte";
   import Item from "./Item.svelte";
   import { ENERGIE, MASSE } from "@supreme/shared";
-  import { OUTPOST_UPS, droneSeconds, outpostHas, outpostUpLock, type OutpostInfo } from "../game/cite.ts";
+  import { DRONE_WORK, OUTPOST_UPS, droneSeconds, outpostHas, outpostUpLock, type OutpostInfo } from "../game/cite.ts";
 
   /** `ref` : référence du bâtiment ; `mine` : il est au joueur */
   let { o, ref, mine }: { o: OutpostInfo; ref: number; mine: boolean } = $props();
@@ -33,7 +33,7 @@
     <span class="res"><Item id={MASSE} size={15} /><span class="good num" title="Masse de plus que le compte peut contenir grâce à lui">+{o.capMasse} de réserve</span></span>
     <span class="res"><Item id={ENERGIE} size={15} /><span class="good num" title="Énergie de plus que le compte peut contenir grâce à lui">+{o.capEnergie} de réserve</span><span class="good num" title="Énergie produite par son cœur">+{o.core}/s</span></span>
   </div>
-  <span class="small" title="Drones guidés tirés seuls sur l'ennemi à 45 cases, sans la recherche Drones ; payés sur le compte de la Cité. Retenus avec les siens.">drones <span class="num">{o.drones}</span><span class="dim"> / {o.droneCap}</span>{#if o.drones < o.droneCap}<span class="dim num"> · {Math.min(100, o.droneWork)} % · un toutes les {droneSeconds(o.droneRate)} s</span>{/if}</span>
+  <span class="small" title="Drones guidés tirés seuls sur l'ennemi à 45 cases, sans la recherche Drones ; payés sur le compte de la Cité. Retenus avec les siens.">drones <span class="num">{o.drones}</span><span class="dim"> / {o.droneCap}</span>{#if o.drones < o.droneCap}<span class="dim num"> · {Math.min(100, Math.floor((o.droneWork * 100) / DRONE_WORK))} % · un toutes les {droneSeconds(o.droneRate)} s</span>{/if}</span>
   <span class="small dim" title="Les unités du joueur à cette distance sont dans le lien : leur bulle se recharge et elles se réparent.">lien : {o.lien} cases{#if o.bubbleMax > 0} · bulle {o.bubbleR} cases, <span class="num">{o.bubbleHp}/{o.bubbleMax}</span>{/if}</span>
   <div class="row small"><span class="kicker">Améliorations</span></div>
   {#if cur}

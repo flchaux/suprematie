@@ -101,11 +101,12 @@ fn the_hangars_build_from_the_account() {
         w.step(&[]);
     }
     assert!(w.players[0].purse[MASSE as usize] < m0, "le compte paie au fil de la fabrication");
-    for _ in 0..20 * 12 {
+    // 16 s de fabrication (8 avant le 26 décembre 2026), à la part d'énergie que reçoit la production
+    for _ in 0..20 * 26 {
         w.step(&[]);
     }
     assert_eq!(units_of(&w, 0, U_L_COLLECTOR).len(), before + 1, "un collecteur de plus");
-    assert_eq!(w.players[0].purse[MASSE as usize], m0 - 30, "son prix entier, ni plus ni moins");
+    assert_eq!(w.players[0].purse[MASSE as usize], m0 - 45, "son prix entier, ni plus ni moins");
     // une Pointe (après sa recherche, et avec des hangars) : en file, payée peu à peu, puis annulée : ce qui en est payé
     // revient au compte
     w.players[0].set_tech(T_L_POINTES);
