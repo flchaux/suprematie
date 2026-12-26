@@ -510,7 +510,7 @@ fn the_bubble_of_the_cite_is_costly() {
     assert_eq!(w.units.cold[s].shield, max);
     let used = w.players[0].consumed[ENERGIE as usize] - e0;
     assert!((200 + 6 * 4..=200 + 6 * 4 + 4).contains(&used), "200 E de recharge et l'entretien : {used}");
-    // compte vide à chaque tick, et trois croiseurs dont l'entretien (17 E/s, payé d'abord) prend tout ce que le cœur
+    // compte vide à chaque tick, et trois croiseurs dont l'entretien (21 E/s, payé d'abord) prend tout ce que le cœur
     // verse : la bulle s'use de 2 points par E d'entretien manquante
     w.players[0].set_tech(T_L_PRISMES);
     let (cx, cy) = (w.units.x[s], w.units.y[s]);
