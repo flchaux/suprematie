@@ -489,7 +489,7 @@ const DRONE_TRAIL_STEP = 0.018;
 
 /**
  * Un drone des Anciens en vol : lueur jaune vive orientée selon sa course, halo qui palpite, et une traînée de lueurs
- * de plus en plus pâles sur les points qu'il vient de passer, qui montre sa course sinueuse. Renvoie le nouveau
+ * de plus en plus pâles sur les points qu'il vient de passer, qui montre sa course en arc. Renvoie le nouveau
  * compte de lueurs. (ox, oz) : départ du tir dans la simulation (1/256 de case), `fired` : tick du tir.
  */
 function drawDrone(e: ProjMeshes, np: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number, t: number, ox: number, oz: number, fired: number, simT: number): number {
