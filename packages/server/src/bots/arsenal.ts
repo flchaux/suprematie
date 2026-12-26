@@ -57,6 +57,8 @@ const LINKS = 3;
 /** Réserve visée du fer (au-delà, ses sources s'arrêtent) et du cuivre. */
 const RAW_HIGH = 340;
 const COPPER_HIGH = 140;
+/** Poids, dans le tri des filtres du dépôt, des entrées de la chaîne du lot qui manque aux laboratoires (`researchChain`). */
+const HOT = 4;
 
 export interface ArsenalState {
   plan: ArsenalPlan | null;
@@ -871,7 +873,8 @@ export function arsenalThink(ai: SkirmishAI, out: Cmd[]): void {
   }
   // filtres du dépôt : les deux objets les plus demandés qu'il a, selon l'urgence et l'attente depuis leur
   // dernier service (plus d'objets à la fois, et le fer, que tous demandent, passerait trop peu)
-  const cand = [...need].filter(([i]) => stash(i) > 0).map(([i, n]): [number, number] => [i, n * (Math.min(400, ai.tick - (A.served[i] ?? -400)) + 20)]);
+  const hot = researchChain(ai, plan, need, stash);
+  const cand = [...need].filter(([i]) => stash(i) > 0).map(([i, n]): [number, number] => [i, n * (Math.min(400, ai.tick - (A.served[i] ?? -400)) + 20) * (hot.has(i) ? HOT : 1)]);
   cand.sort((a, b) => b[1] - a[1] || a[0] - b[0]);
   let pick = cand.slice(0, 2).map(([i]) => i);
   for (const i of pick) A.served[i] = ai.tick;
@@ -948,6 +951,38 @@ export function arsenalThink(ai: SkirmishAI, out: Cmd[]): void {
   if (ai.thinkN % 10 === 6 && dep.level === 0 && !dep.upgrading && ai.has(ai.ids.t.automation) && inf.stash.some((n) => n >= 300) && ai.stock(it.steel) >= 20 && ai.stock(it.gear) >= 12 && ai.stock(it.circuit) >= 8) out.push(upgrade(dep.ref));
   if (ai.thinkN % 20 === 4) upgrades(ai, dep, out);
   if (ai.thinkN % 60 === 10) A.broken = !ai.projects.some((p) => p.name === "arsenal" || p.name === "arslink") && plan.base.some((p) => ai.placementState(p) === 0);
+}
+
+/**
+ * Goulot de la recherche : les lots que les laboratoires de l'arsenal demandent et que son dépôt n'a pas, remontés
+ * d'atelier en atelier jusqu'aux entrées que le dépôt a ; elles passent avant les autres sur la boucle (`HOT`).
+ * Partie solo du 26 décembre 2026 (graine 7001) : laboratoires à l'arrêt 90 % du temps faute de lots 3, munitions
+ * sans cuivre 70 % du temps avec 100 à 270 cuivres au dépôt ; les trois bras de départ de la boucle sont à leur
+ * maximum et chaque objet n'y passe qu'à son tour. Voir « Goulot de la recherche » dans docs/spec/bots.md.
+ */
+function researchChain(ai: SkirmishAI, plan: ArsenalPlan, need: Map<number, number>, stash: (i: number) => number): Set<number> {
+  const hot = new Set<number>();
+  const t = ai.me.research;
+  if (!t) return hot;
+  const data = ai.ctx.data;
+  const it = ai.ids.item;
+  const seen = new Set<number>();
+  const heat = (item: number, d: number): void => {
+    if (d > 4 || seen.has(item)) return;
+    seen.add(item);
+    for (const s of plan.slots) {
+      if (s.type === "lab") continue;
+      const r = slotRecipe(ai, s.type);
+      if (r === undefined || data.recipes[r].output[0] !== item) continue;
+      for (const [inp] of data.recipes[r].inputs) {
+        if (inp === it.cable) continue;
+        if (stash(inp) > 0) hot.add(inp);
+        else heat(inp, d + 1);
+      }
+    }
+  };
+  for (let k = 0; k < data.techs[t].tier; k++) if (stash(it.pack1 + k) === 0 && need.has(it.pack1 + k)) heat(it.pack1 + k, 0);
+  return hot;
 }
 
 /**

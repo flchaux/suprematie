@@ -1443,7 +1443,8 @@
         <div class="status build"><span class="led"></span>Rejoint la queue du convoi de l'Arche pour s'y atteler</div>
       {/if}
       <!-- l'Arche a son propre panneau (Game.svelte) -->
-      {#if ui.unitInfo.mods && !ui.unitInfo.mods.ark && ui.me >= 0}<Upgrades mi={ui.unitInfo.mods} refs={ui.selUnits[0].ids} />{/if}
+      <!-- (la Cité du joueur montre ses évolutions dans l'onglet Évolutions de sa fiche, CitePanel.svelte) -->
+      {#if ui.unitInfo.mods && !ui.unitInfo.mods.ark && ui.me >= 0 && !(ui.unitInfo.cite && ui.unitInfo.owner === ui.me)}<Upgrades mi={ui.unitInfo.mods} refs={ui.selUnits[0].ids} />{/if}
       {#if ui.unitInfo.egg}
         <!-- œuf de la Souche : l'organisme qu'il porte, et le temps avant l'éclosion -->
         {@const eg = ui.unitInfo.egg}

@@ -66,8 +66,21 @@ fn the_cursor_order_sets_the_shares_of_the_cite() {
     cite_order(&mut w, CITE_CURSORS, [700, 200, 50, 50]);
     let c = cite_of(&w, cite(&w)).unwrap();
     assert_eq!(w.cites[c].cursors, [700, 200, 50, 50]);
+    cite_order(&mut w, CITE_MODE, [MODE_SYNTH as i32, 0, 0, 0]);
+    assert_eq!(w.cites[c].mode, MODE_SYNTH);
+    // brûler la masse sans bâtiment n'existe plus : le bit est refusé
     cite_order(&mut w, CITE_MODE, [MODE_BURN as i32, 0, 0, 0]);
-    assert_eq!(w.cites[c].mode, MODE_BURN);
+    assert_eq!(w.cites[c].mode, 0);
+    // réglage des brûleurs de masse : de 0 à 10 dixièmes, gardé en dixièmes retirés
+    assert_eq!(w.cites[c].burn_cut, 0, "100 % par défaut");
+    cite_order(&mut w, CITE_BURN, [3, 0, 0, 0]);
+    assert_eq!(w.cites[c].burn_cut, 7);
+    cite_order(&mut w, CITE_BURN, [99, 0, 0, 0]);
+    assert_eq!(w.cites[c].burn_cut, 0);
+    cite_order(&mut w, CITE_BURN, [-4, 0, 0, 0]);
+    assert_eq!(w.cites[c].burn_cut, 10);
+    order(&mut w, 1, crate::orders::O_CITE, &[CITE_BURN, 10, 0, 0, 0]);
+    assert_eq!(w.cites[c].burn_cut, 10, "un autre joueur ne règle pas les brûleurs du joueur 0");
     // un autre joueur ne règle pas la Cité du joueur 0
     order(&mut w, 1, crate::orders::O_CITE, &[CITE_CURSORS, 0, 0, 1000, 0]);
     assert_eq!(w.cites[c].cursors, [700, 200, 50, 50]);
@@ -169,26 +182,72 @@ fn the_cite_repairs_itself_with_the_production_post() {
     assert!(w.units.hp[s] <= before + REPAIR_HP * DEBIT_BASE);
 }
 
-#[test]
-fn burning_mass_turns_it_into_energy() {
-    // deux parties identiques, l'une brûle sa masse (les collecteurs remplissent le compte : on compte la masse
-    // consommée)
-    let run = |burn: bool| {
-        let mut w = game();
-        w.players[0].purse[MASSE as usize] = 500;
-        w.players[0].purse[ENERGIE as usize] = 0;
-        if burn {
-            cite_order(&mut w, CITE_MODE, [MODE_BURN as i32, 0, 0, 0]);
-        } else {
+/// Dix secondes de partie avec les dalles `slots` et le réglage `level` des brûleurs (None : celui par défaut) :
+/// masse brûlée (consommée) et énergie entrée au compte.
+fn burn_run(slots: &[u8], level: Option<i32>) -> (i32, i32) {
+    let mut w = game();
+    let s = cite(&w);
+    crate::legataires::batiments::set_slots(&mut w, s, slots);
+    w.players[0].purse[MASSE as usize] = 500;
+    w.players[0].purse[ENERGIE as usize] = 0;
+    match level {
+        Some(l) => cite_order(&mut w, CITE_BURN, [l, 0, 0, 0]),
+        None => {
             w.step(&[]);
         }
-        steps(&mut w, 200);
-        (w.players[0].consumed[MASSE as usize] as i32, w.players[0].purse[ENERGIE as usize] + w.players[0].consumed[ENERGIE as usize] as i32)
-    };
-    let (m0, e0) = run(false);
-    let (m1, e1) = run(true);
-    assert!(m1 >= m0 + 9 * BURN_M, "la masse brûle : {m0} puis {m1}");
-    assert!(e1 >= e0 + 9 * BURN_M * BURN_E, "et devient de l'énergie : {e0} puis {e1}");
+    }
+    let (m0, e0) = (w.players[0].consumed[MASSE as usize] as i32, w.players[0].produced[ENERGIE as usize] as i32);
+    steps(&mut w, 200);
+    (w.players[0].consumed[MASSE as usize] as i32 - m0, w.players[0].produced[ENERGIE as usize] as i32 - e0)
+}
+
+#[test]
+fn a_mass_burner_turns_mass_into_energy_at_its_setting() {
+    use crate::legataires::batiments::{BRULEUR, VIDE};
+    // même nombre de dalles des deux côtés (même entretien) : seule la dalle du brûleur change
+    let (m0, e0) = burn_run(&[VIDE, VIDE], None);
+    assert_eq!(m0, 0, "sans brûleur, rien ne brûle");
+    // 100 % (défaut) : BRULEUR_M masse par seconde, BRULEUR_E énergie chacune
+    let (m, e) = burn_run(&[BRULEUR, VIDE], None);
+    assert_eq!(m, 10 * BRULEUR_M, "dix secondes à 100 %");
+    assert_eq!(e - e0, 10 * BRULEUR_M * BRULEUR_E);
+    // 50 % : 1,5 masse par seconde (dixièmes répartis d'une seconde à l'autre)
+    let (m, e) = burn_run(&[BRULEUR, VIDE], Some(5));
+    assert_eq!(m, 15);
+    assert_eq!(e - e0, 15 * BRULEUR_E);
+    // deux brûleurs à 30 % : 1,8 masse par seconde
+    let (m, _) = burn_run(&[BRULEUR, BRULEUR], Some(3));
+    assert_eq!(m, 18);
+    // 0 % : rien
+    let (m, e) = burn_run(&[BRULEUR, BRULEUR], Some(0));
+    assert_eq!((m, e), (0, e0));
+}
+
+#[test]
+fn a_mass_burner_burns_nothing_without_mass_or_room_for_energy() {
+    let mut w = game();
+    let s = cite(&w);
+    crate::legataires::batiments::set_slots(&mut w, s, &[crate::legataires::batiments::BRULEUR]);
+    let k = cite_of(&w, s).unwrap();
+    // compte de masse vide : pas d'énergie
+    w.players[0].purse[MASSE as usize] = 0;
+    w.players[0].purse[ENERGIE as usize] = 100;
+    burn(&mut w, k, 0);
+    assert_eq!((w.players[0].purse[MASSE as usize], w.players[0].purse[ENERGIE as usize]), (0, 100));
+    // une seule masse : une seule brûlée
+    w.players[0].purse[MASSE as usize] = 1;
+    burn(&mut w, k, 0);
+    assert_eq!((w.players[0].purse[MASSE as usize], w.players[0].purse[ENERGIE as usize]), (0, 100 + BRULEUR_E));
+    // réserve d'énergie pleine : la masse reste
+    let full = cap(&w, 0, ENERGIE);
+    w.players[0].purse[MASSE as usize] = 300;
+    w.players[0].purse[ENERGIE as usize] = full;
+    burn(&mut w, k, 0);
+    assert_eq!((w.players[0].purse[MASSE as usize], w.players[0].purse[ENERGIE as usize]), (300, full));
+    // le réglage est gardé dans les sauvegardes
+    w.cites[k].burn_cut = 4;
+    let r = crate::save::restore(&crate::save::snapshot(&w)).expect("relue");
+    assert_eq!(r.cites[k].burn_cut, 4);
 }
 
 #[test]

@@ -541,3 +541,16 @@ fn an_old_single_site_becomes_the_first_of_the_list() {
     assert_eq!(w2.cites[0].jobs, vec![job(1, SAVOIR, 17)]);
     assert_eq!(w2.cites[0].job_slot, 0);
 }
+
+#[test]
+fn a_mass_burner_rises_without_research() {
+    let mut w = game();
+    let s = cite(&w);
+    set_slots(&mut w, s, &[VIDE, VIDE]);
+    build_on(&mut w, 0, BRULEUR);
+    build_on(&mut w, 1, BRULEUR);
+    assert_eq!(sites(&w), vec![(0, BRULEUR), (1, BRULEUR)], "sans recherche ni nombre maximal");
+    finish(&mut w);
+    assert_eq!(w.cites[0].slots, vec![BRULEUR, BRULEUR]);
+    assert_eq!(count(&w.cites[0], BRULEUR), 2);
+}

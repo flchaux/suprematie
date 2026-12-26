@@ -681,7 +681,7 @@ pub const WEAPONS: [WeaponDef; 191] = [
     w!(70, 20, 24, Plasma, 40, 128, M_SURF),                            // 174 bouclier mobile : canon à plasma
     w!(55, 22, 20, Blaster, 60, 0, M_SURF, salvo: 2),                   // 175 vaisseau d'attaque : canons jumelés (110 dégâts/s)
     w!(15, 30, 40, Laser, 0, 96, M_SURF, sustain: 40, prefer_buildings: true), // 176 croiseur : rayon continu (300 dégâts/s)
-    w!(400, 45, 0, Missile, 20, 0, M_SURF | M_AIR),                    // 177 Anciens : drone guidé (Cité, vaisseau d'attaque, croiseur, amiral) : coup direct, points de vie (munitions::strike)
+    w!(400, 45, 0, Missile, 16, 0, M_SURF | M_AIR),                    // 177 Anciens : drone guidé (Cité, vaisseau d'attaque, croiseur, amiral) : coup direct, points de vie (munitions::strike)
     w!(30, 34, 50, Laser, 0, 96, M_SURF | M_AIR, sustain: 40),         // 178 Vaisseau amiral : rayon lourd (600 dégâts/s, sol et air)
     w!(120, 30, 60, Plasma, 40, 128, M_SURF),                           // 179 Cité des Anciens : canon central (40 dégâts/s ; 75 avant les tourelles qui tirent seules)
     w!(120, 38, 60, Plasma, 40, 128, M_SURF),                           // 180 Cité : canon central (179) avec Canons à longue portée
