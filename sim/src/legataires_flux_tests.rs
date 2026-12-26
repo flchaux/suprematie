@@ -135,10 +135,10 @@ fn the_hangars_show_the_price_of_the_unit_in_production() {
     let (bw, bh) = bb.size();
     let es = entries(&eco_rates(&w, 0));
     let e = es.iter().find(|e| e.unit == -1 && (e.x2, e.y2) == (bb.x * 2 + bw, bb.y * 2 + bh)).expect("une entrée aux hangars");
-    // à pleine vitesse (la production reçoit tout ce qu'elle demande) : 30 M sur la durée de fabrication du collecteur
+    // à pleine vitesse (la production reçoit tout ce qu'elle demande) : 45 M sur la durée de fabrication du collecteur
     let rate = crate::buildings::legat_factory_rate(&w, dock).unwrap() as i64;
     let total = debit::unit_total(U_L_COLLECTOR) as i64;
-    assert_eq!(get(e, MASSE).1, 30 * rate * 120_000 / total, "{e:?}");
+    assert_eq!(get(e, MASSE).1, 45 * rate * 120_000 / total, "{e:?}");
     assert!(get(e, ENERGIE).1 > 0, "et son énergie : {e:?}");
 }
 
@@ -230,11 +230,11 @@ fn outposts_guard_turrets_and_relay_sites_have_their_rates() {
     }
     w.buildings[guard].shield = 100;
     let es = entries(&eco_rates(&w, 0));
-    // avant-poste : son cœur (8 E/s), ses drones (20 M et 60 E tous les 100 points, 5 points par seconde)
+    // avant-poste : son cœur (8 E/s), ses drones (30 M et 90 E tous les 200 points, 5 points par seconde)
     let e = at_building(&w, &es, post);
     assert_eq!(get(e, ENERGIE).0, 8 * 6000, "{e:?}");
-    assert_eq!(get(e, MASSE).1, 6000, "un drone toutes les 20 s : 1 M/s ; {e:?}");
-    assert_eq!(get(e, ENERGIE).1, 3 * 6000, "et 3 E/s ; {e:?}");
+    assert_eq!(get(e, MASSE).1, 4500, "un drone toutes les 40 s : 0,75 M/s ; {e:?}");
+    assert_eq!(get(e, ENERGIE).1, 13500, "et 2,25 E/s ; {e:?}");
     // tourelle : sa bulle se recharge au plus vite, 5 E/s
     assert_eq!(get(at_building(&w, &es, guard), ENERGIE), (0, 5 * 6000));
     // relai en chantier : 60 M et 120 E sur 20 s

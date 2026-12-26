@@ -34,7 +34,7 @@ import { Planner, type Module, type Placement, type Slot } from "./layout.ts";
 import { PERSONA, type Persona } from "./personas.ts";
 import { Army } from "./army.ts";
 import { newArsenal, arsenalThink, type ArsenalState } from "./arsenal.ts";
-import { mineRefineThink } from "./fuel.ts";
+import { mineRefineThink, sampleMainGen } from "./fuel.ts";
 import { mineUpkeep } from "./mines.ts";
 import { newNavy, navyGoal, navyFactories, navyThink, type NavyState } from "./navy.ts";
 import { newLanding, landingGoal, landingFactories, landingThink, type LandingState } from "./landing.ts";
@@ -183,6 +183,15 @@ export class SkirmishAI implements Bot {
   prof = typeof process !== "undefined" && process.env?.BOTPROF === "1";
   /** mines de combustible (extracteur d'hydrocarbure + dépôt) : indices dans `spots` */
   fuelMines: number[] = [];
+  /** tapis de combustible des dépôts de mines au générateur principal (fuel.ts, `fuelBeltBuilder`) : gisement de chaque
+   * mine et placements du tapis prévu */
+  fuelBelts: { mine: number; places: Placement[] }[] = [];
+  /** pas de nouvel essai de tapis de combustible avant ce tick */
+  fuelBeltNext = 0;
+  /** relevés (toutes les 10 s) du réservoir du générateur principal : vrai s'il était presque vide */
+  mainGenDry: boolean[] = [];
+  fuelRepowerNext = 0;
+  fuelSampleNext = 0;
   /** charge électrique lissée (kW) : dimensionne les mines de combustible */
   loadAvg = 0;
   /** générateurs auxquels aucun dépôt ne peut être collé : pas de nouvel essai avant ce tick */
@@ -407,7 +416,9 @@ export class SkirmishAI implements Bot {
   unitMap: Map<number, BotUnit> | null = null;
 
   placementState(p: Placement): number {
-    const ti = this.ctx.sim.tileInfo(p.x, p.y);
+    // tapis surélevé (niveau dans les bits 3 et 4 de la direction) : la case à son niveau
+    const floor = (p.dir >> 3) & 3;
+    const ti = floor ? this.ctx.sim.tileInfoFloor(p.x, p.y, floor) : this.ctx.sim.tileInfo(p.x, p.y);
     if (ti <= 0) return 0; // vide
     if (this.ids.sameKind((ti & 0xff) - 1, p.kind) && ((ti >> 8) & 0xff) === this.ctx.slot) return (ti >> 20) & 1 ? 3 : 1; // 1 en chantier, 3 fini
     return 2; // occupé par autre chose
@@ -460,6 +471,7 @@ export class SkirmishAI implements Bot {
       t0 = t1;
     };
     mineUpkeep(this, out);
+    sampleMainGen(this);
     engineers(this, out);
     lap("ingénieurs");
     if (this.thinkN % 2 === 0) {

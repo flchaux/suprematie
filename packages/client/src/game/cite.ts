@@ -284,9 +284,9 @@ export const STRIKE_E = 1500;
 /** Vol de la Cité (sim/src/legataires.rs) : énergie payée au décollage, rendue s'il est annulé. */
 export const LIFT_E = 800;
 /** Drones (sim/src/legataires/munitions.rs) : points de fabrication d'un drone, prix d'un drone. */
-export const DRONE_WORK = 100;
-export const DRONE_M = 20;
-export const DRONE_E = 60;
+export const DRONE_WORK = 200;
+export const DRONE_M = 30;
+export const DRONE_E = 90;
 
 /** Secondes pour fabriquer un drone à `rate` points par seconde. */
 export function droneSeconds(rate: number): number {

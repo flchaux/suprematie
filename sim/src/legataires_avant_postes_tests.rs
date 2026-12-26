@@ -207,8 +207,8 @@ fn the_outpost_builds_drones_on_the_common_account_and_fires_them() {
     let b = found(&mut w, x, y, true);
     idle_collectors(&mut w);
     set_purse(&mut w, 400, 1400);
-    steps(&mut w, 20 * 25);
-    assert!(post(&w, b).drones >= 1, "un drone toutes les 20 s");
+    steps(&mut w, 20 * 45);
+    assert!(post(&w, b).drones >= 1, "un drone toutes les 40 s");
     assert_eq!(masse(&w), 400 - crate::legataires::munitions::DRONE_M * post(&w, b).drones as i32, "payé par le compte du joueur");
     // sans la recherche Drones de la Cité, il tire sur l'ennemi proche
     assert!(!w.players[0].has_tech(T_L_AIGUILLES));
@@ -262,9 +262,9 @@ fn outpost_upgrades_are_paid_by_the_common_account_and_open_the_shield_and_colle
     let n = units_of(&w, 0, U_L_COLLECTOR).len();
     let m = masse(&w);
     order(&mut w, 0, crate::orders::O_FACTORY_QUEUE, &[r, U_L_COLLECTOR as i32, 1]);
-    steps(&mut w, 20 * 15);
-    assert_eq!(units_of(&w, 0, U_L_COLLECTOR).len(), n + 1, "un collecteur de plus");
-    assert!(masse(&w) <= m - 30, "payé par le compte du joueur");
+    steps(&mut w, 20 * 20);
+    assert_eq!(units_of(&w, 0, U_L_COLLECTOR).len(), n + 1, "un collecteur de plus (16 s)");
+    assert!(masse(&w) <= m - 45, "payé par le compte du joueur");
 }
 
 #[test]

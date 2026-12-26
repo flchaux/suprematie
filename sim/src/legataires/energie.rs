@@ -3,8 +3,8 @@
 //! joueur règle la part de chacun (`Cite::cursors`, en ‰). Chaque poste reçoit sa part sans dépasser ce qu'il
 //! demande ; ce qu'il n'utilise pas revient aux autres, au prorata de leurs curseurs (`split`).
 //!
-//! - Entretien (payé avant les postes, hors débit) : UPKEEP_UNIT_PM millièmes d'E par seconde par unité de prix de
-//!   chaque unité en vie, UPKEEP_DALLE_PM par dalle (`upkeep_pm`).
+//! - Entretien (payé avant les postes, hors débit) : 1 E par seconde pour UPKEEP_UNIT_PRICE de prix de chaque unité
+//!   en vie, UPKEEP_DALLE_PM millièmes d'E par seconde par dalle (`upkeep_pm`).
 //! - Bouclier : la bulle de la Cité ne se recharge qu'ainsi, 1 E pour SHIELD_PER_E points, et coûte son entretien
 //!   tant qu'elle est levée (1 E par seconde pour BUBBLE_UPKEEP points de maximum ; chaque E d'entretien qui manque lui
 //!   ôte SHIELD_PER_E points). Percée, elle revient quand elle a regagné le quart de ses points.
@@ -39,9 +39,11 @@ pub const SHIELD_PER_E: i32 = 2;
 pub const BUBBLE_UPKEEP: i32 = 1000;
 /// Boucliers des autres unités des Anciens : points rechargés par E (payée sur le compte, une fois par seconde).
 pub const UNIT_SHIELD_PER_E: i32 = 2;
-/// Entretien (22 décembre 2026) : millièmes d'E par seconde pour une unité de prix (masse + énergie) d'une unité en
-/// vie (1 E par seconde pour 500 de prix), et pour une dalle.
-pub const UPKEEP_UNIT_PM: i64 = 2;
+/// Entretien (22 décembre 2026) : 1 E par seconde pour UPKEEP_UNIT_PRICE de prix (masse + énergie) d'une unité en vie,
+/// et UPKEEP_DALLE_PM millièmes d'E par seconde pour une dalle. 750 depuis le 26 décembre 2026 (500 avant) : les prix
+/// des unités ont monté de 50 %, l'entretien d'une unité ordinaire reste le même ; celui du croiseur et du vaisseau
+/// amiral, plus chers encore, monte un peu.
+pub const UPKEEP_UNIT_PRICE: i64 = 750;
 pub const UPKEEP_DALLE_PM: i64 = 500;
 
 /// Points de bulle par E de la Cité `s`.
@@ -163,7 +165,7 @@ pub fn unit_upkeep_pm(kind: u16) -> i64 {
     if d.race != RACE_LEGAT || is_cite(kind) || kind == U_L_DALLE {
         return 0;
     }
-    UPKEEP_UNIT_PM * d.cost.iter().map(|&(_, n)| n as i64).sum::<i64>()
+    1000 * d.cost.iter().map(|&(_, n)| n as i64).sum::<i64>() / UPKEEP_UNIT_PRICE
 }
 
 /// Entretien à payer cette seconde (E entières, le reste des millièmes réparti d'une seconde à l'autre sans état).

@@ -49,20 +49,21 @@ fn put(w: &mut World, kind: u16, p: u8, dx: i32, dy: i32) -> usize {
 }
 
 #[test]
-fn the_cite_makes_a_drone_every_twenty_seconds_up_to_its_stock() {
+fn the_cite_makes_a_drone_every_forty_seconds_up_to_its_stock() {
     let mut w = game();
     let c = cite(&w);
     assert_eq!(munitions::cap(&w, c), DRONES_BASE);
-    steps(&mut w, 20 * 19);
+    // 200 points à 5 par seconde (100 points, un drone en 20 s, avant le 26 décembre 2026)
+    steps(&mut w, 20 * 39);
     assert_eq!(w.cites[k(&w)].drones, 0, "pas encore");
     steps(&mut w, 20 * 2);
-    assert_eq!(w.cites[k(&w)].drones, 1, "un drone en 20 s");
+    assert_eq!(w.cites[k(&w)].drones, 1, "un drone en 40 s");
     let m = w.players[0].purse[MASSE as usize];
     assert!(m <= 2000 - DRONE_M, "payé en masse");
     // stock plein : la fabrication s'arrête
     let i = k(&w);
     w.cites[i].drones = DRONES_BASE as u16;
-    steps(&mut w, 20 * 25);
+    steps(&mut w, 20 * 45);
     assert_eq!(w.cites[k(&w)].drones, DRONES_BASE as u16);
 }
 
@@ -177,8 +178,8 @@ fn forges_and_swarms_speed_up_the_drones() {
     w.players[0].set_tech(T_L_ESSAIMS);
     assert_eq!(rate(&w, 0), WORK_BASE + WORK_FORGE + WORK_ESSAIMS);
     assert_eq!(rack(&w, 0, U_L_LAME), 4, "Essaims : deux fois plus à bord");
-    // 15 points par seconde : un drone toutes les 7 s
-    steps(&mut w, 20 * 15);
+    // 15 points par seconde : un drone toutes les 14 s
+    steps(&mut w, 20 * 30);
     assert_eq!(w.cites[k(&w)].drones, 2);
     // FORGES_MAX au plus
     set_slots(&mut w, c, &[FORGE; 5]);
@@ -334,6 +335,33 @@ fn a_drone_loses_the_life_it_deals_and_flies_on_to_another_target() {
     assert!(contacts >= 2, "plusieurs contacts avec la grosse unité ({contacts})");
 }
 
+/// Vitesse des drones : 16 cases par seconde (26 décembre 2026, demandé : « ralentit légèrement les drones » ; 20
+/// avant). Un drone lancé sur une cible immobile à 20 cases la touche en 1,25 s (25 ticks), pas en 1 s.
+#[test]
+fn a_drone_flies_sixteen_tiles_a_second() {
+    let mut w = game();
+    let i = k(&w);
+    w.cites[i].drones = 0;
+    cite_order(&mut w, CITE_DRONE_HOLD, [1, 0, 0, 0]);
+    let e = put(&mut w, kind_of("hover_tank"), 1, 60, 0);
+    w.units.cold[e].orders.clear();
+    let hp0 = life(&w, e);
+    let c = cite(&w);
+    let (cx, cy) = (w.units.x[c] + 40 * TILE, w.units.y[c]);
+    let t = w.unit_id(e);
+    crate::combat::fire(&mut w, 0, W_DRONE, cx, cy, t, 100, NONE);
+    assert_eq!(drone(&w).expect("en vol").total, 25, "20 cases à 16 cases par seconde : 25 ticks");
+    let mut hit = 0;
+    for n in 1..=40 {
+        w.step(&[]);
+        if life(&w, e) < hp0 {
+            hit = n;
+            break;
+        }
+    }
+    assert!((24..=26).contains(&hit), "touché au tick {hit}, pas avant 1,2 s");
+}
+
 #[test]
 fn a_drone_without_another_target_is_lost() {
     let mut w = game();
@@ -394,7 +422,7 @@ fn a_paused_production_keeps_its_progress_and_pays_nothing() {
     assert_eq!(w.players[0].purse[MASSE as usize], purse[MASSE as usize], "rien n'est payé");
     cite_order(&mut w, CITE_DRONE_PAUSE, [0, 0, 0, 0]);
     assert_eq!(block(&w, k(&w), cite(&w)), BLOCK_NONE);
-    steps(&mut w, 20 * 11);
+    steps(&mut w, 20 * 31);
     assert_eq!(w.cites[k(&w)].drones, 1, "relancée, elle finit le drone en cours");
 }
 

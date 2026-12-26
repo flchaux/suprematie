@@ -32,10 +32,11 @@ pub const DRONES_BASE: i32 = 8;
 pub const DRONES_PER_DALLE: i32 = 2;
 pub const DRONES_PER_FORGE: i32 = 6;
 pub const FORGES_MAX: i32 = 3;
-pub const DRONE_M: i32 = 20;
-pub const DRONE_E: i32 = 60;
-/// Points de fabrication d'un drone, et points gagnés par seconde.
-pub const DRONE_WORK: u16 = 100;
+/// Prix d'un drone, et points de fabrication (gagnés WORK_… par seconde) : 30 M, 90 E et 200 points depuis le 26
+/// décembre 2026 (20 M, 60 E et 100 points avant ; prix +50 % et temps ×2, comme les unités des hangars).
+pub const DRONE_M: i32 = 30;
+pub const DRONE_E: i32 = 90;
+pub const DRONE_WORK: u16 = 200;
 pub const WORK_BASE: u16 = 5;
 pub const WORK_ESSAIMS: u16 = 5;
 pub const WORK_FORGE: u16 = 5;

@@ -1,20 +1,19 @@
 // Alimentation réelle des modules : bâtiments et tapis hors de toute zone vivante (relais de secours reliés au réseau
 // de la base), générateurs posés là où leur combustible arrive.
 //
-// Un générateur ne brûle que ce que son drone trouve dans les dépôts à 30 cases (NEAR_SUPPLY) ou ce que lui verse un
-// dépôt collé ; à sec, il ne forme plus de zone et ne relie plus ses voisins (voir energie.md). Les générateurs posés
+// Un générateur ne brûle que ce que lui verse un dépôt collé, un tapis ou un bras (depuis le 24 décembre 2026, il ne va
+// plus chercher son combustible par drone) ; à sec, il ne forme plus de zone et ne relie plus ses voisins (voir
+// energie.md). Les générateurs posés
 // au centre d'un module lointain (module technologique, graine 7304) restaient à sec dès leur pose, à 37 à 55 cases de
 // tout hydrocarbure : les cases qu'ils couvraient seuls coupaient le tapis d'amenée de 95 cases du module (une case hors
 // zone arrête toute la file), ses assembleurs restaient vides et l'Électronique ne finissait jamais.
 import { BUILD_FULL, type BotBuilding } from "@supreme/shared";
 import type { Module, Placement, Pole } from "./layout.ts";
 import { newProject, type Project } from "./engineers.ts";
-import { arsenalFuelDepot, gensGlued, mainPylons, mineKw, fuelUnits } from "./fuel.ts";
+import { arsenalFuelDepot, gensGlued, mainPylons, mineDepot, mineKw, fuelUnits } from "./fuel.ts";
 import type { EngBuilder } from "./builders.ts";
 import type { SkirmishAI } from "./ai.ts";
 
-/** Cases d'un générateur à son dépôt de combustible au plus (le drone va à 30 cases ; marge pour sa taille). */
-const FUEL_REACH = 24;
 
 /** Bâtiments électriques des chantiers de modules, à surveiller : clé x * 4096 + y -> type. */
 export function trackWired(ai: SkirmishAI, places: Placement[]): void {
@@ -81,27 +80,35 @@ export function repowerBuilder(ai: SkirmishAI, L: EngBuilder[]): void {
 }
 
 function makeRepower(ai: SkirmishAI): Project | null {
-  const P = ai.planner;
   // les plus proches du premier : un chantier par groupe
   const [fx, fy] = ai.unpowered[0];
   const tiles = ai.unpowered.filter(([x, y]) => Math.hypot(x - fx, y - fy) < 40);
   ai.unpowered = [];
+  const pj = repowerProject(ai, tiles);
+  if (!pj) ai.repowerNext = ai.tick + 2400;
+  else ai.log("relais de secours :", pj.places.length, "pour", tiles.length, "bâtiments hors zone près de", fx, fy);
+  return pj;
+}
+
+/** Relais reliés aux seuls poteaux vivants (`livePoles`) pour les cases `tiles`, et une file de relais vers le réseau de
+ * tête pour celles qui restent isolées. null si rien n'est à poser. */
+export function repowerProject(ai: SkirmishAI, tiles: [number, number][], name = "repower"): Project | null {
+  const P = ai.planner;
   const saved = P.poles;
   const live = livePoles(ai);
   P.poles = live;
   P.noGen = true;
   const places = P.powerBelts(tiles);
   P.noGen = false;
-  // relais isolés : une file de relais vers le réseau de tête (le premier poteau : celui qui produit le plus)
   for (const [x, y] of tiles) places.push(...P.bridge(x, y));
   const added = P.poles.slice(live.length);
   P.poles = [...saved, ...added];
-  if (!places.length) {
-    ai.repowerNext = ai.tick + 2400;
-    return null;
-  }
-  ai.log("relais de secours :", places.length, "pour", tiles.length, "bâtiments hors zone près de", fx, fy);
-  return newProject(ai, "repower", places, { remote: true });
+  return places.length ? newProject(ai, name, places, { remote: true }) : null;
+}
+
+/** Case (x, y) dans la zone d'un des poteaux `poles`. */
+export function inZone(poles: Pole[], x: number, y: number): boolean {
+  return poles.some((q) => x < q.x + q.s + q.supply && x >= q.x - q.supply && y < q.y + q.s + q.supply && y >= q.y - q.supply);
 }
 
 /** Ce que brûle un générateur de base (kW). */
@@ -131,41 +138,47 @@ function fuelStores(ai: SkirmishAI): { b: BotBuilding; kw: number }[] {
   return out;
 }
 
-/** kW que brûlent déjà nos générateurs dont le drone atteint le dépôt `d` (à `FUEL_REACH` cases). */
+/** kW que brûle déjà ce que le dépôt `d` nourrit : ses générateurs collés (achevés ou prévus) et, s'il alimente le tapis
+ * de combustible, le générateur principal (fuel.ts, `fuelBeltBuilder`) : sa pleine charge. */
 function loadNear(ai: SkirmishAI, d: BotBuilding): number {
-  let kw = 0;
-  for (const b of ai.ix.buildingsBy[ai.ctx.slot]) {
-    const s = ai.ctx.data.buildings[b.kind];
-    if (s.powerProd <= 0 || s.race) continue;
-    if (Math.hypot(b.x + s.w / 2 - d.x - 1, b.y + s.h / 2 - d.y - 1) <= FUEL_REACH) kw += Math.min(s.powerProd, 1500);
-  }
+  let kw = gensGlued(ai, d) * GEN_KW;
+  const glued = (x: number, y: number) => ((x + 2 === d.x || d.x + 2 === x) && y < d.y + 2 && d.y < y + 2) || ((y + 2 === d.y || d.y + 2 === y) && x < d.x + 2 && d.x < x + 2);
   for (const p of ai.projects) p.places.forEach((pl, i) => {
-    if (p.st[i] === 0 && pl.kind === ai.ids.b.generator && Math.hypot(pl.x + 1 - d.x - 1, pl.y + 1 - d.y - 1) <= FUEL_REACH) kw += GEN_KW;
+    if (p.st[i] === 0 && pl.kind === ai.ids.b.generator && glued(pl.x, pl.y)) kw += GEN_KW;
   });
+  for (const fb of ai.fuelBelts) {
+    const src = ai.spots[fb.mine];
+    const fd = src ? mineDepot(ai, src.x, src.y) : null;
+    if (fd && fd.x === d.x && fd.y === d.y) kw += 1500;
+  }
   return kw;
 }
 
+/** Générateurs collés au plus à un même dépôt de combustible. */
+const GLUED_MAX = 3;
+/** Puissance installée permise autour d'un dépôt, en multiple de ce que son puits donne : un générateur ne brûle que
+ * ce que la charge lui demande, pas ses 400 kW (avec la limite d'avant, 1,1, la production plafonnait à la demande :
+ * graine 7304, 2 300 kW à la 12e minute contre 5 100 avec les drones). */
+const GEN_OVER = 2;
+
 /**
  * Générateur de plus pour le module `m`, là où son combustible arrive : collé à un dépôt de combustible (il y puise
- * directement) ou à `FUEL_REACH` cases au plus d'un tel dépôt, le plus près du module ; relié au réseau de la base par
- * une ligne de relais s'il en est loin (tous nos générateurs forment un seul réseau). Un dépôt dont les générateurs à
- * portée brûlent déjà ce qu'il reçoit n'en prend pas de plus (graine 7102 : sept générateurs autour de la même mine de
- * combustible, tous à sec) ; s'il n'y en a aucun, c'est une mine de combustible qui manque (`fuelNeedAt`, fuel.ts).
- * Sans dépôt de combustible (début de partie), l'ancien emplacement (près du module, relié au réseau).
+ * directement ; `GLUED_MAX` au plus par dépôt), le plus près du module ; relié au réseau de la base par une ligne de relais
+ * s'il en est loin (tous nos générateurs forment un seul réseau). Un dépôt dont les générateurs collés brûlent déjà ce
+ * qu'il reçoit n'en prend pas de plus (graine 7102 : sept générateurs autour de la même mine de combustible, tous à
+ * sec) ; s'il n'y en a aucun, c'est une mine de combustible qui manque (`fuelNeedAt`, fuel.ts). Plus de générateur posé
+ * loin de son combustible : il n'a plus de drone pour aller le chercher (24 décembre 2026).
  */
 export function planPowerGen(ai: SkirmishAI, m: Module): Placement[] | null {
   const P = ai.planner;
   const gen = ai.ids.b.generator;
   const all = fuelStores(ai);
-  if (!all.length) return P.planGenerator(m);
   const stores = all
-    .filter(({ b, kw }) => loadNear(ai, b) + GEN_KW <= kw * 1.1)
+    .filter(({ b, kw }) => loadNear(ai, b) + GEN_KW <= kw * GEN_OVER)
     .map(({ b }) => ({ d: b, dist: Math.hypot(b.x - m.cx, b.y - m.cy) }))
     .sort((a, b) => a.dist - b.dist);
   for (const { d } of stores.slice(0, 4)) {
-    let pos: [number, number] | null = null;
-    if (gensGlued(ai, d) < 2) pos = P.gluedSpot(gen, d.x, d.y, 2);
-    if (!pos) pos = P.findGenNear(d.x, d.y, FUEL_REACH - 6);
+    const pos = gensGlued(ai, d) < GLUED_MAX ? P.gluedSpot(gen, d.x, d.y, 2) : null;
     if (!pos) continue;
     const places = [P.takePole(gen, pos[0], pos[1])];
     const [gx, gy] = [pos[0] + 1, pos[1] + 1];

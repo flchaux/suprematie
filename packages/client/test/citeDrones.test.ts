@@ -8,11 +8,11 @@ const base = { drones: 3, droneCap: 10, droneWork: 40, droneRate: 5, droneHold: 
 
 describe("fabrication des drones de la Cité", () => {
   it("avancement et temps restant du drone en cours", () => {
-    expect(droneProgress(base)).toBeCloseTo(0.4);
-    expect(droneEta(base)).toBe(12);
-    expect(droneEta({ droneWork: 100, droneRate: 5 })).toBe(0);
+    expect(droneProgress(base)).toBeCloseTo(0.2);
+    expect(droneEta(base)).toBe(32);
+    expect(droneEta({ droneWork: 200, droneRate: 5 })).toBe(0);
     expect(droneEta({ droneWork: 30, droneRate: 0 })).toBe(Infinity);
-    expect(droneStatus(base)).toEqual({ text: "En fabrication · prêt dans 12 s", tone: "good" });
+    expect(droneStatus(base)).toEqual({ text: "En fabrication · prêt dans 32 s", tone: "good" });
   });
 
   it("dit ce qui arrête la fabrication", () => {
@@ -20,23 +20,23 @@ describe("fabrication des drones de la Cité", () => {
     expect(droneStatus({ ...base, droneBlock: BLOCK.FULL }).text).toMatch(/^Stock plein/);
     expect(droneStatus({ ...base, droneBlock: BLOCK.TECH }).text).toBe("Demande la recherche Drones");
     expect(droneStatus({ ...base, droneBlock: BLOCK.WATER }).tone).toBe("bad");
-    expect(droneStatus({ ...base, droneBlock: BLOCK.MASSE }).text).toBe("Drone prêt, il attend 20 masse pour être payé");
-    expect(droneStatus({ ...base, droneBlock: BLOCK.ENERGIE }).text).toBe("Drone prêt, il attend 60 énergie pour être payé");
+    expect(droneStatus({ ...base, droneBlock: BLOCK.MASSE }).text).toBe("Drone prêt, il attend 30 masse pour être payé");
+    expect(droneStatus({ ...base, droneBlock: BLOCK.ENERGIE }).text).toBe("Drone prêt, il attend 90 énergie pour être payé");
   });
 
   it("prix d'un drone et débit, en rouge quand le compte n'a pas le prix", () => {
     expect(droneFlow(base)).toEqual([
-      [MASSE, 20, "1", false],
-      [ENERGIE, 60, "3", false],
+      [MASSE, 30, "0,8", false],
+      [ENERGIE, 90, "2,3", false],
     ]);
     // trois forges et Production doublée : 25 points par seconde
     expect(droneFlow({ droneRate: 25, masse: 10, energie: 500 })).toEqual([
-      [MASSE, 20, "5", true],
-      [ENERGIE, 60, "15", false],
+      [MASSE, 30, "3,8", true],
+      [ENERGIE, 90, "11,3", false],
     ]);
-    expect(droneFlow({ droneRate: 15, masse: 500, energie: 59 })[0][2]).toBe("3");
-    expect(droneFlow({ droneRate: 15, masse: 500, energie: 59 })[1][3]).toBe(true);
-    expect(droneFlow({ droneRate: 7, masse: 500, energie: 500 })[0][2]).toBe("1,4");
+    expect(droneFlow({ droneRate: 20, masse: 500, energie: 89 })[0][2]).toBe("3");
+    expect(droneFlow({ droneRate: 20, masse: 500, energie: 89 })[1][3]).toBe(true);
+    expect(droneFlow({ droneRate: 10, masse: 500, energie: 500 })[0][2]).toBe("1,5");
   });
 
   it("usage du stock : qui tire, qui se recharge", () => {

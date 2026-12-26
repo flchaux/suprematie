@@ -174,3 +174,32 @@ fn belt_stall_time_is_saved() {
     let old = crate::save::restore(&crate::save::write(&w, 55, &[])).expect("format 55");
     assert_eq!(line_of(&old, tiles[0]).stuck, 0);
 }
+
+/// Les générateurs ne vont pas chercher leur combustible par drone (ni dans un dépôt, ni sur un tapis à l'arrêt,
+/// ni par un relais) : à sec, ils attendent un tapis, un bras ou un dépôt collé, qui les alimente comme avant.
+#[test]
+fn generators_do_not_fetch_fuel_by_drone() {
+    let mut w = world();
+    let g = put(&mut w, B_GENERATOR, 140, 140, 0);
+    w.buildings[g].fuel = 0;
+    let gref = w.building_ref(g);
+    // dépôt plein d'hydrocarbure à 10 cases, et un tapis à l'arrêt chargé d'hydrocarbure
+    let d = put(&mut w, B_DEPOT, 150, 140, 0);
+    crate::drones::put(&mut w.buildings[d].stash, HYDROCARBON, 100);
+    let (tiles, _) = belt(&mut w, false);
+    load(&mut w, tiles[0], HYDROCARBON, 12);
+    for _ in 0..1200 {
+        w.step(&[]);
+        assert!(!w.carriers.iter().any(|c| c.alive && c.kind == DRONE && c.a == gref), "aucun drone pour le générateur");
+    }
+    assert_eq!(w.buildings[g].fuel, 0, "le générateur reste à sec");
+    assert_eq!(has(&w.buildings[d].stash, HYDROCARBON), 100);
+    assert_eq!(on_line(&w, *tiles.last().unwrap(), HYDROCARBON), 12);
+    // un dépôt collé l'alimente toujours
+    let glued = put(&mut w, B_DEPOT, 142, 140, 0);
+    crate::drones::put(&mut w.buildings[glued].stash, HYDROCARBON, 20);
+    for _ in 0..200 {
+        w.step(&[]);
+    }
+    assert!(w.buildings[g].fuel > 0, "le dépôt collé verse son combustible");
+}

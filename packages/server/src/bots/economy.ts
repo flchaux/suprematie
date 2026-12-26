@@ -5,6 +5,7 @@ import { setRecipe, setPause, upgrade, RECIPE_NONE, BUILD_FULL } from "@supreme/
 import type { Module, Slot } from "./layout.ts";
 import { arsenalWanted } from "./arsenal.ts";
 import { depotOf } from "./feed.ts";
+import { deadFuelDepots } from "./fuel.ts";
 import { armyReserve } from "./factories.ts";
 import type { SpotState } from "./engineers.ts";
 import type { SkirmishAI } from "./ai.ts";
@@ -223,17 +224,23 @@ export function economy(ai: SkirmishAI, out: Cmd[]): void {
       (consumerDemand.get(m) as Set<number>).add(i);
     }
   }
-  // générateurs à sec : en poser d'autres ne sert à rien tant que le combustible ne les atteint pas (relais
-  // logistiques de l'arsenal)
+  // générateurs à sec : en poser d'autres ne sert à rien tant que le combustible ne les atteint pas. Sauf ceux collés
+  // au dépôt d'un puits au plancher : ils ne se rempliront plus, il faut des générateurs ailleurs (partie solo, graine
+  // 7001, sans drone de générateur : 10 à 17 générateurs à sec de 60 minutes à la fin, aucun posé de plus)
   if (ai.thinkN % 30 === 0) {
     ai.dryGens = 0;
     ai.fuelDepots = [];
     if (arsenalWanted(ai) && ai.arsenal.plan) {
+      const dead = deadFuelDepots(ai);
+      const onDead = (g: { x: number; y: number }) => [...dead].some((k) => {
+        const [dx, dy] = [Math.floor(k / 4096), k % 4096];
+        return ((g.x + 2 === dx || dx + 2 === g.x) && g.y < dy + 2 && dy < g.y + 2) || ((g.y + 2 === dy || dy + 2 === g.y) && g.x < dx + 2 && dx < g.x + 2);
+      });
       for (const b of ai.ix.buildingsBy[ai.ctx.slot]) {
         if (b.build < BUILD_FULL) continue;
         if (b.kind === ai.ids.b.generator) {
           const g = sim.infoBuilding(b.ref) as { fuel: number } | null;
-          if (g && g.fuel <= 0) ai.dryGens++;
+          if (g && g.fuel <= 0 && !onDead(b)) ai.dryGens++;
         } else if (b.kind === ai.ids.b.depot) {
           const d = sim.infoBuilding(b.ref) as { stash: number[] } | null;
           if (d && (d.stash[it.hydrocarbon] ?? 0) + 5 * (d.stash[it.fuel] ?? 0) >= 120) ai.fuelDepots.push([b.x + 1, b.y + 1]);
