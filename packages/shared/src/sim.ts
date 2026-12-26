@@ -38,6 +38,7 @@ export interface SimExports {
   terra_count(): number;
   soil_preview(player: number, kind: number, x: number, y: number): number;
   tile_info(x: number, y: number): number;
+  tile_info_floor(x: number, y: number, floor: number): number;
   building_at(x: number, y: number): number;
   tile_pass(x: number, y: number): number;
   current_tick(): number;
@@ -299,6 +300,10 @@ export class Sim {
   }
   tileInfo(x: number, y: number): number {
     return this.ex.tile_info(x, y);
+  }
+  /** Comme `tileInfo`, au niveau `floor` (0 : le sol ; 1 et 2 : tapis surélevés). */
+  tileInfoFloor(x: number, y: number, floor: number): number {
+    return this.ex.tile_info_floor(x, y, floor);
   }
   buildingAt(x: number, y: number): number {
     return this.ex.building_at(x, y) >>> 0;

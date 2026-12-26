@@ -335,6 +335,33 @@ fn a_drone_loses_the_life_it_deals_and_flies_on_to_another_target() {
     assert!(contacts >= 2, "plusieurs contacts avec la grosse unité ({contacts})");
 }
 
+/// Vitesse des drones : 16 cases par seconde (26 décembre 2026, demandé : « ralentit légèrement les drones » ; 20
+/// avant). Un drone lancé sur une cible immobile à 20 cases la touche en 1,25 s (25 ticks), pas en 1 s.
+#[test]
+fn a_drone_flies_sixteen_tiles_a_second() {
+    let mut w = game();
+    let i = k(&w);
+    w.cites[i].drones = 0;
+    cite_order(&mut w, CITE_DRONE_HOLD, [1, 0, 0, 0]);
+    let e = put(&mut w, kind_of("hover_tank"), 1, 60, 0);
+    w.units.cold[e].orders.clear();
+    let hp0 = life(&w, e);
+    let c = cite(&w);
+    let (cx, cy) = (w.units.x[c] + 40 * TILE, w.units.y[c]);
+    let t = w.unit_id(e);
+    crate::combat::fire(&mut w, 0, W_DRONE, cx, cy, t, 100, NONE);
+    assert_eq!(drone(&w).expect("en vol").total, 25, "20 cases à 16 cases par seconde : 25 ticks");
+    let mut hit = 0;
+    for n in 1..=40 {
+        w.step(&[]);
+        if life(&w, e) < hp0 {
+            hit = n;
+            break;
+        }
+    }
+    assert!((24..=26).contains(&hit), "touché au tick {hit}, pas avant 1,2 s");
+}
+
 #[test]
 fn a_drone_without_another_target_is_lost() {
     let mut w = game();

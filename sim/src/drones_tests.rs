@@ -312,32 +312,25 @@ fn drones_in_flight_survive_snapshot() {
     }
 }
 
-/// Générateur à moitié vide : son drone va chercher de l'hydrocarbure dans un dépôt à moins de 30 cases
-/// (il n'y a plus de réserve où son dépôt collé puisait) ; trop loin, rien n'arrive.
+/// Générateur à sec : pas de drone (24 décembre 2026) ; un dépôt à 12 cases ne le ravitaille pas, seul un dépôt
+/// collé le fait (voir aussi drones_tapis_tests::generators_do_not_fetch_fuel_by_drone).
 #[test]
-fn generator_drone_fetches_fuel_from_nearby_depot() {
-    use crate::buildings::fuel_tank;
+fn a_generator_does_not_fetch_fuel_from_a_nearby_depot() {
     let mut w = world(1);
     w.infinite_grid = false;
     let g = place_building(&mut w, 0, B_GENERATOR, 100, 100, 0).unwrap();
     complete_building(&mut w, g);
     w.buildings[g].fuel = 0;
-    let far = depot(&mut w, 0, 140, 100, &[(HYDROCARBON, 50)]);
-    for _ in 0..200 {
-        w.step(&[]);
-    }
-    assert_eq!(w.buildings[g].fuel, 0, "dépôt à 40 cases : trop loin");
     let d = depot(&mut w, 0, 112, 100, &[(HYDROCARBON, 50)]);
     for _ in 0..400 {
         w.step(&[]);
     }
-    assert!(w.buildings[g].fuel > fuel_tank(B_GENERATOR) / 2, "réservoir rempli par drone : {}", w.buildings[g].fuel);
-    assert!(has(&w.buildings[d].stash, HYDROCARBON) < 50);
-    assert_eq!(has(&w.buildings[far].stash, HYDROCARBON), 50);
+    assert_eq!(w.buildings[g].fuel, 0, "aucun drone ne va au dépôt à 12 cases");
+    assert_eq!(has(&w.buildings[d].stash, HYDROCARBON), 50);
 }
 
-/// Un générateur prend le carburant raffiné avant l'hydrocarbure (`FUEL_ORDER`) : par son dépôt collé comme par
-/// son drone. L'hydrocarbure reste pour la raffinerie, qui en tire 2,5 fois plus d'énergie.
+/// Un générateur prend le carburant raffiné avant l'hydrocarbure (`FUEL_ORDER`) dans son dépôt collé. L'hydrocarbure
+/// reste pour la raffinerie, qui en tire 2,5 fois plus d'énergie.
 #[test]
 fn generator_takes_refined_fuel_before_hydrocarbon() {
     let mut w = world(1);
@@ -346,18 +339,12 @@ fn generator_takes_refined_fuel_before_hydrocarbon() {
     complete_building(&mut w, g);
     w.buildings[g].fuel = 0;
     let glued = depot(&mut w, 0, 102, 100, &[(HYDROCARBON, 50), (FUEL, 50)]);
-    let g2 = place_building(&mut w, 0, B_GENERATOR, 100, 120, 0).unwrap();
-    complete_building(&mut w, g2);
-    w.buildings[g2].fuel = 0;
-    let near = depot(&mut w, 0, 112, 120, &[(HYDROCARBON, 50), (FUEL, 50)]);
     for _ in 0..400 {
         w.step(&[]);
     }
-    for (gen, d) in [(g, glued), (g2, near)] {
-        assert!(w.buildings[gen].fuel >= FUEL_REFINED, "générateur ravitaillé : {}", w.buildings[gen].fuel);
-        assert!(has(&w.buildings[d].stash, FUEL) < 50, "carburant pris");
-        assert_eq!(has(&w.buildings[d].stash, HYDROCARBON), 50, "hydrocarbure laissé");
-    }
+    assert!(w.buildings[g].fuel >= FUEL_REFINED, "générateur ravitaillé : {}", w.buildings[g].fuel);
+    assert!(has(&w.buildings[glued].stash, FUEL) < 50, "carburant pris");
+    assert_eq!(has(&w.buildings[glued].stash, HYDROCARBON), 50, "hydrocarbure laissé");
 }
 
 /// Sauvegarde sans numéro (« SUPR ») à la disposition de la version 2 : lue comme une version 2, puis

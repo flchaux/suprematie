@@ -3,7 +3,7 @@
 //
 // Le réacteur (3 × 3, 12 000 kW, recherche Réacteur à cristal) brûle des cellules d'énergie : une cellule (un cristal
 // raffiné, soit deux cristaux, et deux processeurs) vaut 160 hydrocarbures brûlés bruts, 32 carburants. Il se pose
-// près du dépôt de l'arsenal, qui fabrique les cellules : son drone y puise (30 cases). Une fois le réacteur plein, les
+// collé au dépôt de l'arsenal, qui fabrique les cellules : le dépôt les lui verse (pas de drone). Une fois le réacteur plein, les
 // générateurs de son réseau passent à 10 % de cadence : la charge va au réacteur (chaque source en prend sa part au
 // prorata de sa puissance, sim `power_tick`), et l'hydrocarbure qu'ils brûlaient reste pour la chimie. Ils gardent
 // assez de combustible pour former leur zone ; ils repartent à 100 % dès que le réacteur faiblit.
@@ -30,8 +30,6 @@ export function newReactor(): ReactorState {
 
 /** Réacteurs au plus. */
 const MAX_REACTORS = 2;
-/** Cases au plus entre le centre du réacteur et celui du dépôt de l'arsenal (son drone va à 30 cases). */
-const REACH = 22;
 /** Cadence (%) des générateurs quand le réacteur couvre la charge. */
 const SLOW_CLOCK = 10;
 /** Réservoir du réacteur (part de son plein) au-delà duquel les générateurs ralentissent, et en deçà duquel ils
@@ -119,8 +117,10 @@ function makeReactor(ai: SkirmishAI): Project | null {
     ai.log("réacteur à cristal impossible :", why);
     return null;
   };
-  const pos = P.findFree(kind, dep.x - 1, dep.y - 1, 3, REACH, 1, (x, y) => Math.hypot(x + 1.5 - dep.x - 1, y + 1.5 - dep.y - 1) <= REACH);
-  if (!pos) return fail("pas de place près du dépôt de l'arsenal");
+  // collé au dépôt de l'arsenal : le dépôt collé lui verse ses cellules (les générateurs, réacteur compris, n'ont pas de
+  // drone depuis le 24 décembre 2026)
+  const pos = P.gluedSpot(kind, dep.x, dep.y, ai.ctx.data.buildings[dep.kind].w);
+  if (!pos) return fail("pas de place collée au dépôt de l'arsenal");
   const places = [P.takePole(kind, pos[0], pos[1])];
   const [cx, cy] = [pos[0] + 1.5, pos[1] + 1.5];
   // sa zone relie les poteaux à 30 cases ; plus loin, une ligne de relais

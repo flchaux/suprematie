@@ -4,7 +4,7 @@
 //!   `Building::stash` (NUM_ITEMS cases), plafonnés par objet (`store_cap`).
 //! - Constructeurs : le commandant et les ingénieurs (soute `UnitCold::hold`, dont la construction se
 //!   paie), les usines d'unités (réserve d'avance de l'usine). Chacun a des drones et un rayon de
-//!   ravitaillement. Les générateurs à combustible ont aussi un drone, pour leur réservoir.
+//!   ravitaillement. Les générateurs n'ont pas de drone (tapis, bras, dépôt collé seulement).
 //! - Drones (`Carrier`, genre `DRONE`) : un aller-retour constructeur → dépôt → constructeur, en vol
 //!   direct. Ils n'existent que pendant le voyage. Les départs se décident toutes les `PLAN_PERIOD` ticks
 //!   (`plan`), les vols avancent à chaque tick (`update_drone`).
@@ -359,7 +359,7 @@ fn lack_in(w: &World, near: &[(i64, Store)], cost: &[(u8, u16)], kept: bool) -> 
 // RELAY_LINK cases l'un de l'autre sont reliés. Le réseau d'un point : les relais dont la zone couvre ce
 // point, et ceux qui leur sont reliés de proche en proche ; ses stocks : les stocks utilisables dans la zone
 // d'un de ces relais (dépôts, entrepôts d'équipe, soute du commandant). Les drones des relais qui couvrent
-// une destination (chantier par le constructeur qui le bâtit, usine, générateur) y portent ce qui lui
+// une destination (chantier par le constructeur qui le bâtit, usine) y portent ce qui lui
 // manque depuis les stocks du réseau, en vol direct.
 
 /// Le joueur `p` a-t-il un relais terminé ?
@@ -869,7 +869,7 @@ pub fn plan(w: &mut World) {
     tapis::collect(w);
     let fl = flights(w);
     let mut rb = relay_busy(w);
-    // priorités (priorite.rs) : usines et générateurs de priorité haute d'abord (avant les constructeurs), puis les
+    // priorités (priorite.rs) : usines de priorité haute d'abord (avant les constructeurs), puis les
     // constructeurs, les bâtiments normaux, enfin ceux de priorité basse ; l'ordre d'avant à priorité égale
     let mut low: Vec<usize> = Vec::new();
     for i in 0..w.active.len() {
@@ -897,7 +897,8 @@ pub fn plan(w: &mut World) {
     }
 }
 
-/// Départs des drones d'une usine, d'un générateur ou d'un lanceur de missiles tactiques (et des relais qui les couvrent).
+/// Départs des drones d'une usine ou d'un lanceur de missiles tactiques (et des relais qui les couvrent). Les
+/// générateurs n'ont pas de drone : leur combustible arrive par tapis, bras, transfert direct ou dépôt collé.
 fn plan_building(w: &mut World, b: usize, fl: &Flights, rb: &mut RelayBusy) {
     let bb = &w.buildings[b];
     if !bb.alive || !bb.complete() {
@@ -910,44 +911,7 @@ fn plan_building(w: &mut World, b: usize, fl: &Flights, rb: &mut RelayBusy) {
     match bb.def().class {
         BClass::Factory if !bb.queue.is_empty() && !crate::buildings::paused(bb) => plan_factory(w, b, fl, rb),
         BClass::TacLauncher if bb.ammo < TAC_MISSILE_STOCK => plan_launcher(w, b, fl, rb),
-        BClass::Power if !crate::buildings::fuelless(bb.kind) && bb.fuel * 2 <= crate::buildings::tank_of(bb) => plan_generator(w, b, fl, rb),
         _ => {}
-    }
-}
-
-/// Générateur à moitié vide : son drone va chercher du combustible dans les dépôts à moins de
-/// NEAR_SUPPLY cases, de quoi remplir son réservoir ; les relais qui le couvrent apportent le reste.
-fn plan_generator(w: &mut World, b: usize, fl: &Flights, rb: &mut RelayBusy) {
-    let home = w.building_ref(b);
-    let (busy, incoming) = home_flights(fl, home);
-    let mut free = (GENERATOR_DRONES as usize).saturating_sub(busy);
-    let relays = has_relay(w, w.buildings[b].owner);
-    if free == 0 && !relays {
-        return;
-    }
-    let (kind, owner) = (w.buildings[b].kind, w.buildings[b].owner);
-    let (x, y) = w.buildings[b].center();
-    let mut room = crate::buildings::tank_of(&w.buildings[b]) - w.buildings[b].fuel;
-    for (it, &n) in incoming.iter().enumerate() {
-        room -= n as i32 * crate::buildings::fuel_energy(kind, it as u8);
-    }
-    let near = sources(w, owner, x, y, NEAR_SUPPLY * TILE);
-    let all = if relays { supply_stores(w, owner, x, y, NEAR_SUPPLY * TILE, RELAY_RANGE * TILE) } else { Vec::new() };
-    let mut want = [0u32; N];
-    let has = |w: &World, src: Src, it: u8| match src {
-        Src::S(st) => st.has(w, it),
-        Src::T(j) => w.jams[j].has(it),
-    };
-    for it in crate::buildings::FUEL_ORDER {
-        let e = crate::buildings::fuel_energy(kind, it);
-        if e > 0 && room >= e && (near.iter().any(|&(_, src)| has(w, src, it) > 0) || all.iter().any(|&(_, st)| st.has(w, it) > 0)) {
-            want[it as usize] = (room / e) as u32;
-            break;
-        }
-    }
-    fetch(w, owner, home, x, y, &near, &mut want, &mut free);
-    if relays {
-        relay_fetch(w, owner, home, x, y, None, rb, &mut want);
     }
 }
 
@@ -1353,7 +1317,7 @@ pub fn update_drone(w: &mut World, ci: usize) {
             put(&mut w.units.cold[s].hold, it as u8, n);
         }
     } else if let Some(f) = w.building(home) {
-        // usine : réserve d'avance ; générateur : réservoir
+        // usine : réserve d'avance ; générateur (drone parti avant le 24 décembre 2026, partie relue) : réservoir
         for (it, &n) in cargo.iter().enumerate() {
             for _ in 0..n {
                 crate::buildings::insert_item(w, f, it as u8);
