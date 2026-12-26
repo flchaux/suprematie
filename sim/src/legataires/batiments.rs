@@ -22,7 +22,9 @@
 //!   W_L_CANON_LONG, sol, de 12 à 55 cases), à la cadence que le poste Armes permet, CANON_E E par seconde quand il a
 //!   une cible ;
 //! - brûleur de masse (sans recherche, sans limite) : brûle de la masse du compte en énergie, au réglage de la Cité
-//!   (`Cite::burn_cut`, energie.rs, `burn`).
+//!   (`Cite::conv`, côté positif ; energie.rs, `convert`) ;
+//! - synthétiseur de masse (recherche Synthèse de masse, sans limite) : fait de la masse avec l'énergie du compte, au
+//!   même réglage (côté négatif).
 //!
 //! La dalle seule donne ses points de vie, sa réserve de masse et deux cases de lien.
 //!
@@ -48,15 +50,16 @@ pub const ANNEAUX: u8 = 8;
 pub const DOCK: u8 = 9;
 pub const CANON: u8 = 10;
 pub const BRULEUR: u8 = 11;
+pub const SYNTHE: u8 = 12;
 /// Nombre de sortes de bâtiments (4 bits par dalle dans le tampon de rendu : 15 au plus).
-pub const KINDS: u8 = 11;
+pub const KINDS: u8 = 12;
 
 /// Actions de l'ordre `O_CITE` : bâtir (a : dalle, de 0 ; b : bâtiment), démolir ou annuler (a : dalle).
 pub const CITE_BUILD: i32 = 11;
 pub const CITE_RAZE: i32 = 12;
 
 /// Prix (masse, énergie), durée (secondes), recherche demandée (0 : aucune) et nombre permis par Cité (0 : sans
-/// limite) de chaque bâtiment, dans l'ordre de leurs numéros (HANGARS à BRULEUR).
+/// limite) de chaque bâtiment, dans l'ordre de leurs numéros (HANGARS à SYNTHE).
 pub const COSTS: [[(u8, u16); 2]; KINDS as usize] = [
     [(MASSE, 120), (ENERGIE, 240)],
     [(MASSE, 150), (ENERGIE, 300)],
@@ -69,10 +72,11 @@ pub const COSTS: [[(u8, u16); 2]; KINDS as usize] = [
     [(MASSE, 400), (ENERGIE, 800)],
     [(MASSE, 250), (ENERGIE, 500)],
     [(MASSE, 120), (ENERGIE, 240)],
+    [(MASSE, 150), (ENERGIE, 300)],
 ];
-pub const SECS: [u16; KINDS as usize] = [20, 25, 25, 25, 20, 25, 25, 25, 60, 40, 20];
-pub const TECH: [u8; KINDS as usize] = [0, 0, 0, 0, 0, 0, T_L_AIGUILLES, T_L_ANNEAUX, T_L_AMIRAL, T_L_CANON_LONG, 0];
-pub const MAX: [i32; KINDS as usize] = [0, 0, 0, 0, 0, 0, super::munitions::FORGES_MAX, 1, 1, 2, 0];
+pub const SECS: [u16; KINDS as usize] = [20, 25, 25, 25, 20, 25, 25, 25, 60, 40, 20, 25];
+pub const TECH: [u8; KINDS as usize] = [0, 0, 0, 0, 0, 0, T_L_AIGUILLES, T_L_ANNEAUX, T_L_AMIRAL, T_L_CANON_LONG, 0, T_L_SYNTHESE];
+pub const MAX: [i32; KINDS as usize] = [0, 0, 0, 0, 0, 0, super::munitions::FORGES_MAX, 1, 1, 2, 0, 0];
 /// Énergie par seconde (poste Armes) d'un canon à longue portée qui a une cible.
 pub const CANON_E: i32 = 4;
 /// Effets : énergie par seconde du réacteur, réserve de masse et vitesse des collecteurs (%) par silo, antiaériens par

@@ -8,7 +8,7 @@
 //! compte ; débits du moment (un chantier à l'arrêt faute de compte ne compte pas). Pas comptés : ce qui part par
 //! à-coups (décollage, pouvoirs, satellite, recyclage des épaves, énergie rendue par la bulle). En lecture seule.
 
-use super::energie::{self, MODE_SYNTH};
+use super::energie;
 use super::*;
 use crate::ameliorations::{install_ticks, unit_shield, MODS};
 
@@ -230,18 +230,20 @@ fn cite(w: &World, k: usize, s: usize, f: &mut Flux) {
     if c.phase == PH_FLYING {
         f.add(ENERGIE, 0, FLY_E as u64 * PER_S);
     }
-    // brûleurs de masse : leur capacité au réglage (dixièmes de masse par seconde), dans la limite du compte
+    // brûleurs et synthétiseurs de masse : leur capacité au réglage (dixièmes de masse par seconde), dans la limite du
+    // compte
+    let (b10, y10) = energie::conv_tenths(c, energie::conv_level(c));
     let room = cap(w, p, ENERGIE) - purse[ENERGIE as usize];
-    let m10 = energie::burn_tenths(c).min(purse[MASSE as usize] * 10).min((room / energie::BRULEUR_E).max(0) * 10).max(0) as u64;
+    let m10 = b10.min(purse[MASSE as usize] * 10).min((room / energie::BRULEUR_E).max(0) * 10).max(0) as u64;
     if m10 > 0 {
         f.add(MASSE, 0, m10 * PER_S / 10);
         f.add(ENERGIE, m10 * energie::BRULEUR_E as u64 * PER_S / 10, 0);
     }
-    if c.mode & MODE_SYNTH != 0 && w.players[p as usize].has_tech(T_L_SYNTHESE) {
-        let room = cap(w, p, MASSE) - purse[MASSE as usize];
-        let m = (purse[ENERGIE as usize] / energie::SYNTH_E).min(energie::SYNTH_M).min(room.max(0)).max(0) as u64;
-        f.add(ENERGIE, 0, m * energie::SYNTH_E as u64 * PER_S);
-        f.add(MASSE, m * PER_S, 0);
+    let room = cap(w, p, MASSE) - purse[MASSE as usize];
+    let y10 = y10.min(purse[ENERGIE as usize] / energie::SYNTH_E * 10).min(room.max(0) * 10).max(0) as u64;
+    if y10 > 0 {
+        f.add(ENERGIE, 0, y10 * energie::SYNTH_E as u64 * PER_S / 10);
+        f.add(MASSE, y10 * PER_S / 10, 0);
     }
     // chantiers de la Cité posée (évolution ou croissance, bâtiments de dalle) : un tick de travail par tick, à la part
     // de la production reçue

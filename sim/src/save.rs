@@ -133,7 +133,10 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 ///   plus ancienne, les drones de chaque héliport reçoivent les places dans l'ordre de la liste (`fret::upgrade_slots`).
 /// - 63 : Anciens : réglage des brûleurs de masse (`Cite::burn_cut`, à la fin ; voir legataires/energie.rs, `burn`) ;
 ///   0 dans une sauvegarde plus ancienne : 100 %.
-pub const VERSION: u32 = 63;
+/// - 64 : Anciens : curseur de conversion, brûleurs et synthétiseurs de masse (`Cite::conv`, à la fin) ; le réglage des
+///   brûleurs du format 63 y devient le côté brûlage, une sauvegarde plus ancienne a le curseur au milieu
+///   (`energie::upgrade_conv`).
+pub const VERSION: u32 = 64;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])
@@ -268,6 +271,9 @@ pub fn restore(bytes: &[u8]) -> Option<World> {
             }
             if r.version < 62 {
                 crate::fret::upgrade_slots(&mut w);
+            }
+            if r.version < 64 {
+                crate::legataires::energie::upgrade_conv(&mut w, r.version);
             }
             Some(w)
         }

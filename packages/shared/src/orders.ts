@@ -80,12 +80,12 @@ export const O = {
   ARK_ANCHOR: 95,
   /**
    * Anciens, la Cité du joueur (sim/src/legataires.rs, `order`) : [action, a, b, c, d]. Actions (`CITE_ACT`) : curseurs
-   * (‰ bouclier, armes, production, recherche), mode (2 synthèse ; 1, brûler la masse sans bâtiment, est refusé), surcharge, croissance en boucle
+   * (‰ bouclier, armes, production, recherche), mode (refusé : brûler la masse et la synthèse se font par les bâtiments de dalle, voir CONV), surcharge, croissance en boucle
    * (a : 1 ou 0), plonger ou remonter, voile (a : 1 ou 0), décharge (a, b : point visé, en sous-unités), satellite et
    * frappe orbitale (a, b : point visé), drones retenus (a : 1 ou 0), forge à drones (a, b : son centre), bâtir sur
    * une dalle vide (a : dalle, de 0 ; b : 1 hangars, 2 défense, 3 savoir), démolir ou annuler (a : dalle), fabrication
-   * des drones en pause (a : 1 ou 0), usage du stock de drones (a : 0 partagé, 1 Cité, 2 vaisseaux), réglage des
-   * brûleurs de masse (a : 0 à 10 dixièmes de leur capacité)
+   * des drones en pause (a : 1 ou 0), usage du stock de drones (a : 0 partagé, 1 Cité, 2 vaisseaux), curseur de
+   * conversion (a : -10, synthétiseurs de masse à 100 %, à 10, brûleurs de masse à 100 %)
    */
   CITE: 96,
   /** Anciens : rappel de vaisseaux auprès de la Cité (sim/src/legataires/flotte.rs, `recall`) : [n, unités…] */
@@ -356,7 +356,7 @@ export function arkAnchor(arks: number[], anchor: boolean): Cmd {
   return [O.ARK_ANCHOR, anchor ? 1 : 0, arks.length, ...arks.map((x) => x | 0)];
 }
 /** Actions de l'ordre `O.CITE` (sim/src/legataires.rs). Le numéro 10 (forge posée sur la carte) est retiré : la forge se bâtit sur une dalle. */
-export const CITE_ACT = { CURSORS: 0, MODE: 1, SURGE: 2, GROW: 3, DIVE: 4, VEIL: 5, DISCHARGE: 6, SAT: 7, STRIKE: 8, DRONE_HOLD: 9, BUILD: 11, RAZE: 12, DRONE_PAUSE: 13, DRONE_USE: 14, BURN: 15 } as const;
+export const CITE_ACT = { CURSORS: 0, MODE: 1, SURGE: 2, GROW: 3, DIVE: 4, VEIL: 5, DISCHARGE: 6, SAT: 7, STRIKE: 8, DRONE_HOLD: 9, BUILD: 11, RAZE: 12, DRONE_PAUSE: 13, DRONE_USE: 14, CONV: 15 } as const;
 /** Anciens : ordre à la Cité du joueur. */
 export function cite(action: number, args: number[] = []): Cmd {
   const a = [0, 1, 2, 3].map((k) => (args[k] ?? 0) | 0);

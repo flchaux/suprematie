@@ -1,8 +1,8 @@
 // Curseurs d'énergie de la Cité des Anciens (game/cite.ts).
 import { describe, expect, it } from "vitest";
-import { burnFlow, CITE_TABS, rateNum, citeStep, PH_DIVING, PH_IMMERSED, PH_RISING, SLOT_KINDS, citeGuns, collectLines, diveAction, divePhase, flowCost, hangarSecs, levelLock, moveCursor, rateText, presetOf, PRESETS, queueLock, slotLock, slotPlace, slotState } from "../src/game/cite.ts";
+import { convFlow, convRange, CITE_TABS, rateNum, citeStep, PH_DIVING, PH_IMMERSED, PH_RISING, SLOT_KINDS, citeGuns, collectLines, diveAction, divePhase, flowCost, hangarSecs, levelLock, moveCursor, rateText, presetOf, PRESETS, queueLock, slotLock, slotPlace, slotState } from "../src/game/cite.ts";
 import * as Ord from "@supreme/shared/orders.ts";
-import { O, CITE_ACT } from "@supreme/shared";
+import { O, CITE_ACT, ENERGIE, MASSE } from "@supreme/shared";
 
 describe("curseurs de la Cité", () => {
   it("un curseur bougé, les autres gardent leurs proportions et le total reste 1 000", () => {
@@ -92,7 +92,7 @@ describe("dalles de la Cité", () => {
     expect(slotState(ct, 3)).toEqual({ state: "chantier", kind: 4, done: 0, left: 5 });
     expect(slotState(ct, 1)).toEqual({ state: "bati", kind: 1 });
     expect(slotState({ ...ct, jobs: [] }, 0)).toEqual({ state: "vide" });
-    expect(SLOT_KINDS.map((k) => k.kind)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    expect(SLOT_KINDS.map((k) => k.kind)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
     // forge : recherche Drones, trois au plus, chantier compris ; dock amiral : un seul
     const [forge, dock] = [SLOT_KINDS[6], SLOT_KINDS[8]];
     const yes = () => true;
@@ -106,6 +106,9 @@ describe("dalles de la Cité", () => {
     expect(slotLock({ slots: [10, 0], jobs: [[1, 10, 0, 100]] }, SLOT_KINDS[9], yes)).toBe("2 au plus");
     // brûleur de masse : sans recherche ni nombre maximal
     expect(slotLock({ slots: [11, 11, 0], jobs: [] }, SLOT_KINDS[10], () => false)).toBeNull();
+    // synthétiseur : recherche Synthèse de masse, sans nombre maximal
+    expect(slotLock({ slots: [0], jobs: [] }, SLOT_KINDS[11], () => false)).toBe("recherche manquante");
+    expect(slotLock({ slots: [12, 12, 0], jobs: [] }, SLOT_KINDS[11], () => true)).toBeNull();
     expect([slotPlace(1), slotPlace(8), slotPlace(19), slotPlace(36)]).toEqual(["bout de branche", "2e cercle", "branche intermédiaire", "branche intermédiaire, 3e rang"]);
   });
 });
@@ -209,14 +212,25 @@ describe("fiche du collecteur posé", () => {
 });
 
 describe("brûleurs de masse et onglets de la fiche de la Cité", () => {
-  it("donne le débit des brûleurs au réglage et à 100 %", () => {
-    const ct = { burners: 2, burnRate: [3, 4] as [number, number] };
-    expect(burnFlow(ct, 10)).toEqual({ mass: 6, energy: 24 });
-    expect(burnFlow(ct, 5)).toEqual({ mass: 3, energy: 12 });
-    expect(burnFlow(ct, 0)).toEqual({ mass: 0, energy: 0 });
-    expect(burnFlow({ burners: 0, burnRate: [3, 4] }, 10).mass).toBe(0);
-    expect(burnFlow({}, 10).mass).toBe(0);
-    expect(rateNum(burnFlow({ burners: 1, burnRate: [3, 4] }, 3).mass)).toBe("0,9");
+  it("donne le débit de la conversion des deux côtés du curseur", () => {
+    const ct = { burners: 2, synths: 1, burnRate: [3, 4] as [number, number], synthRate: [1, 20] as [number, number] };
+    expect(convFlow(ct, 10)).toEqual({ cost: 6, costItem: MASSE, gain: 24, gainItem: ENERGIE });
+    expect(convFlow(ct, 5)).toMatchObject({ cost: 3, gain: 12 });
+    expect(convFlow(ct, 0)).toMatchObject({ cost: 0, gain: 0 });
+    expect(convFlow(ct, -10)).toEqual({ cost: 20, costItem: ENERGIE, gain: 1, gainItem: MASSE });
+    expect(convFlow(ct, -5)).toMatchObject({ cost: 10, gain: 0.5 });
+    expect(convFlow({}, 10).cost).toBe(0);
+    expect(rateNum(convFlow({ burners: 1, burnRate: [3, 4] }, 3).cost)).toBe("0,9");
+    // un aller-retour perd : 1 masse brûlée donne 4 énergie, qui refont 0,2 masse
+    const back = convFlow(ct, -10);
+    expect((convFlow(ct, 10).gain / convFlow(ct, 10).cost) * (back.gain / back.cost)).toBeLessThan(1);
+  });
+  it("ne permet que le côté du curseur dont le bâtiment est bâti", () => {
+    expect(convRange({ burners: 0, synths: 0 })).toBeNull();
+    expect(convRange({})).toBeNull();
+    expect(convRange({ burners: 1, synths: 0 })).toEqual({ min: 0, max: 10 });
+    expect(convRange({ burners: 0, synths: 2 })).toEqual({ min: -10, max: 0 });
+    expect(convRange({ burners: 1, synths: 1 })).toEqual({ min: -10, max: 10 });
   });
   it("met les évolutions dans un onglet à part, sans onglet Recherche", () => {
     expect(CITE_TABS.map((t) => t.name)).toEqual(["Production", "Énergie", "Évolutions", "Combat", "Dalles"]);

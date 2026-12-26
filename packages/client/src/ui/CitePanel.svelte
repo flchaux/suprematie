@@ -1,7 +1,7 @@
 <script lang="ts">
   // Fiche de la Cité des Anciens (sélection) : vol (décollage, le sol tremble 3 s ; vol payé en énergie ;
   // atterrissage), énergie (réserve, débit, revenu du cœur), quatre curseurs qui partagent le débit entre bouclier,
-  // armes, production et recherche, réglages enregistrés, brûleurs de masse (CiteBurners.svelte) et synthèse, pouvoirs (CitePowers.svelte), armes
+  // armes, production et recherche, réglages enregistrés, conversion entre masse et énergie (brûleurs et synthétiseurs de masse, CiteConversion.svelte), pouvoirs (CitePowers.svelte), armes
   // du centre et des tourelles des dalles (CiteGuns.svelte),
   // évolutions (Upgrades.svelte), drones (CiteDrones.svelte), croissance, dalles et leurs bâtiments (CiteSlots.svelte), lien. Production en tête
   // (CiteFactory.svelte) : la Cité fabrique ses unités elle-même.
@@ -11,7 +11,8 @@
   // Dalles (bâtiments des dalles, lien). L'onglet choisi est gardé d'une sélection à l'autre (CITE_TABS, game/cite.ts).
   // 26 décembre 2026 (demandé : « la section évolution de la cité passe dans un onglet à part. enlève l'onglet
   // recherche ») : onglet Évolutions (Upgrades.svelte) à la place de Recherche ; la recherche se choisit par le bandeau
-  // ou la fiche d'un laboratoire. Brûleurs de masse dans l'onglet Énergie (CiteBurners.svelte).
+  // ou la fiche d'un laboratoire. Conversion (brûleurs et synthétiseurs de masse) dans l'onglet Énergie
+  // (CiteConversion.svelte).
   import { ui, hasTechUI } from "../game/state.svelte.ts";
   import { client } from "../game/client.ts";
   import { CITE_ACT } from "@supreme/shared";
@@ -21,20 +22,17 @@
   import CitePowers from "./CitePowers.svelte";
   import CiteSlots from "./CiteSlots.svelte";
   import CiteFactory from "./CiteFactory.svelte";
-  import CiteBurners from "./CiteBurners.svelte";
+  import CiteConversion from "./CiteConversion.svelte";
   import Upgrades from "./Upgrades.svelte";
   import CiteGuns from "./CiteGuns.svelte";
   import CiteDrones from "./CiteDrones.svelte";
-  import { CITE_TABS, POSTES, POSTE_TIPS, PRESETS, MODE_SYNTH, divePhase, moveCursor, presetOf, pct, served, stageMod, type CiteInfo } from "../game/cite.ts";
+  import { CITE_TABS, POSTES, POSTE_TIPS, PRESETS, divePhase, moveCursor, presetOf, pct, served, stageMod, type CiteInfo } from "../game/cite.ts";
 
   /** `mi` : fiche des évolutions de la Cité (chantier en cours, compte) ; `refs` : la Cité sélectionnée */
   let { ct, mine, mi = null, refs = [] }: { ct: CiteInfo; mine: boolean; mi?: ModInfo | null; refs?: number[] } = $props();
   const d = $derived(ui.data!);
-  const techId = (key: string) => d.techs.findIndex((t) => t.key === key);
-  const synth = $derived(hasTechUI(techId("l_synthese")));
   const preset = $derived(presetOf(ct.cursors));
   const setCursors = (v: number[]) => client.citeOrder(CITE_ACT.CURSORS, v);
-  const setMode = (m: number) => client.citeOrder(CITE_ACT.MODE, [m]);
   // croissance : la dalle suivante, et le chantier en cours s'il s'agit d'une dalle
   const nextId = $derived(ct.stage < ct.stages ? stageMod(d.mods, ct.stage + 1) : -1);
   const nextMod = $derived(nextId >= 0 ? d.mods[nextId] : null);
@@ -122,15 +120,7 @@
         <span class="num use" class:short={!served(ct, k)} title="Énergie reçue et demandée la seconde passée">{ct.got[k] ?? 0}/{ct.dem[k] ?? 0}</span>
       </label>
     {/each}
-    <CiteBurners {ct} />
-    {#if synth}
-      <div class="row small toggles">
-        <label title="20 énergie font 1 masse, jusqu'à 2 masse par seconde.">
-          <input type="checkbox" checked={(ct.mode & MODE_SYNTH) !== 0} onchange={(e) => setMode((e.currentTarget as HTMLInputElement).checked ? MODE_SYNTH : 0)} />
-          Synthèse de masse
-        </label>
-      </div>
-    {/if}
+    <CiteConversion {ct} />
   {:else if tab === "evolutions"}
     {#if mi}<Upgrades {mi} {refs} />{:else}<span class="dim small">Aucune évolution</span>{/if}
   {:else if tab === "combat"}
@@ -301,14 +291,6 @@
   }
   .loop {
     margin-left: auto;
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-  }
-  .toggles {
-    gap: 10px;
-  }
-  .toggles label {
     display: inline-flex;
     align-items: center;
     gap: 3px;

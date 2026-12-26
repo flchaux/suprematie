@@ -554,3 +554,18 @@ fn a_mass_burner_rises_without_research() {
     assert_eq!(w.cites[0].slots, vec![BRULEUR, BRULEUR]);
     assert_eq!(count(&w.cites[0], BRULEUR), 2);
 }
+
+#[test]
+fn a_mass_synthesizer_needs_its_research() {
+    let mut w = game();
+    let s = cite(&w);
+    set_slots(&mut w, s, &[VIDE, VIDE]);
+    build_on(&mut w, 0, SYNTHE);
+    assert!(sites(&w).is_empty(), "recherche Synthèse de masse demandée");
+    w.players[0].set_tech(T_L_SYNTHESE);
+    build_on(&mut w, 0, SYNTHE);
+    build_on(&mut w, 1, SYNTHE);
+    assert_eq!(sites(&w), vec![(0, SYNTHE), (1, SYNTHE)]);
+    finish(&mut w);
+    assert_eq!(count(&w.cites[0], SYNTHE), 2);
+}

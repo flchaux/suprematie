@@ -66,21 +66,22 @@ fn the_cursor_order_sets_the_shares_of_the_cite() {
     cite_order(&mut w, CITE_CURSORS, [700, 200, 50, 50]);
     let c = cite_of(&w, cite(&w)).unwrap();
     assert_eq!(w.cites[c].cursors, [700, 200, 50, 50]);
-    cite_order(&mut w, CITE_MODE, [MODE_SYNTH as i32, 0, 0, 0]);
-    assert_eq!(w.cites[c].mode, MODE_SYNTH);
     // brûler la masse sans bâtiment n'existe plus : le bit est refusé
     cite_order(&mut w, CITE_MODE, [MODE_BURN as i32, 0, 0, 0]);
     assert_eq!(w.cites[c].mode, 0);
-    // réglage des brûleurs de masse : de 0 à 10 dixièmes, gardé en dixièmes retirés
-    assert_eq!(w.cites[c].burn_cut, 0, "100 % par défaut");
-    cite_order(&mut w, CITE_BURN, [3, 0, 0, 0]);
-    assert_eq!(w.cites[c].burn_cut, 7);
-    cite_order(&mut w, CITE_BURN, [99, 0, 0, 0]);
-    assert_eq!(w.cites[c].burn_cut, 0);
-    cite_order(&mut w, CITE_BURN, [-4, 0, 0, 0]);
-    assert_eq!(w.cites[c].burn_cut, 10);
-    order(&mut w, 1, crate::orders::O_CITE, &[CITE_BURN, 10, 0, 0, 0]);
-    assert_eq!(w.cites[c].burn_cut, 10, "un autre joueur ne règle pas les brûleurs du joueur 0");
+    // synthèse sans bâtiment non plus
+    cite_order(&mut w, CITE_MODE, [MODE_SYNTH as i32, 0, 0, 0]);
+    assert_eq!(w.cites[c].mode, 0);
+    // curseur de conversion : de -10 (synthèse) à 10 (brûlage), 0 au milieu par défaut
+    assert_eq!(w.cites[c].conv, 0, "au milieu par défaut");
+    cite_order(&mut w, CITE_CONV, [3, 0, 0, 0]);
+    assert_eq!(w.cites[c].conv, 3);
+    cite_order(&mut w, CITE_CONV, [99, 0, 0, 0]);
+    assert_eq!(w.cites[c].conv, 10);
+    cite_order(&mut w, CITE_CONV, [-40, 0, 0, 0]);
+    assert_eq!(w.cites[c].conv, -10);
+    order(&mut w, 1, crate::orders::O_CITE, &[CITE_CONV, 10, 0, 0, 0]);
+    assert_eq!(w.cites[c].conv, -10, "un autre joueur ne règle pas la conversion du joueur 0");
     // un autre joueur ne règle pas la Cité du joueur 0
     order(&mut w, 1, crate::orders::O_CITE, &[CITE_CURSORS, 0, 0, 1000, 0]);
     assert_eq!(w.cites[c].cursors, [700, 200, 50, 50]);
@@ -182,7 +183,7 @@ fn the_cite_repairs_itself_with_the_production_post() {
     assert!(w.units.hp[s] <= before + REPAIR_HP * DEBIT_BASE);
 }
 
-/// Dix secondes de partie avec les dalles `slots` et le réglage `level` des brûleurs (None : celui par défaut) :
+/// Dix secondes de partie avec les dalles `slots` et le curseur de conversion `level` (None : celui par défaut) :
 /// masse brûlée (consommée) et énergie entrée au compte.
 fn burn_run(slots: &[u8], level: Option<i32>) -> (i32, i32) {
     let mut w = game();
@@ -191,7 +192,7 @@ fn burn_run(slots: &[u8], level: Option<i32>) -> (i32, i32) {
     w.players[0].purse[MASSE as usize] = 500;
     w.players[0].purse[ENERGIE as usize] = 0;
     match level {
-        Some(l) => cite_order(&mut w, CITE_BURN, [l, 0, 0, 0]),
+        Some(l) => cite_order(&mut w, CITE_CONV, [l, 0, 0, 0]),
         None => {
             w.step(&[]);
         }
@@ -207,8 +208,10 @@ fn a_mass_burner_turns_mass_into_energy_at_its_setting() {
     // même nombre de dalles des deux côtés (même entretien) : seule la dalle du brûleur change
     let (m0, e0) = burn_run(&[VIDE, VIDE], None);
     assert_eq!(m0, 0, "sans brûleur, rien ne brûle");
-    // 100 % (défaut) : BRULEUR_M masse par seconde, BRULEUR_E énergie chacune
-    let (m, e) = burn_run(&[BRULEUR, VIDE], None);
+    // curseur au milieu (défaut) : rien
+    assert_eq!(burn_run(&[BRULEUR, VIDE], None).0, 0, "au milieu par défaut");
+    // 100 % : BRULEUR_M masse par seconde, BRULEUR_E énergie chacune
+    let (m, e) = burn_run(&[BRULEUR, VIDE], Some(10));
     assert_eq!(m, 10 * BRULEUR_M, "dix secondes à 100 %");
     assert_eq!(e - e0, 10 * BRULEUR_M * BRULEUR_E);
     // 50 % : 1,5 masse par seconde (dixièmes répartis d'une seconde à l'autre)
@@ -218,8 +221,10 @@ fn a_mass_burner_turns_mass_into_energy_at_its_setting() {
     // deux brûleurs à 30 % : 1,8 masse par seconde
     let (m, _) = burn_run(&[BRULEUR, BRULEUR], Some(3));
     assert_eq!(m, 18);
-    // 0 % : rien
+    // 0 % : rien ; côté synthèse sans synthétiseur : rien non plus
     let (m, e) = burn_run(&[BRULEUR, BRULEUR], Some(0));
+    assert_eq!((m, e), (0, e0));
+    let (m, e) = burn_run(&[BRULEUR, BRULEUR], Some(-10));
     assert_eq!((m, e), (0, e0));
 }
 
@@ -229,25 +234,106 @@ fn a_mass_burner_burns_nothing_without_mass_or_room_for_energy() {
     let s = cite(&w);
     crate::legataires::batiments::set_slots(&mut w, s, &[crate::legataires::batiments::BRULEUR]);
     let k = cite_of(&w, s).unwrap();
+    w.cites[k].conv = 10;
+    let burn = |w: &mut World| convert(w, k, 0);
     // compte de masse vide : pas d'énergie
     w.players[0].purse[MASSE as usize] = 0;
     w.players[0].purse[ENERGIE as usize] = 100;
-    burn(&mut w, k, 0);
+    burn(&mut w);
     assert_eq!((w.players[0].purse[MASSE as usize], w.players[0].purse[ENERGIE as usize]), (0, 100));
     // une seule masse : une seule brûlée
     w.players[0].purse[MASSE as usize] = 1;
-    burn(&mut w, k, 0);
+    burn(&mut w);
     assert_eq!((w.players[0].purse[MASSE as usize], w.players[0].purse[ENERGIE as usize]), (0, 100 + BRULEUR_E));
     // réserve d'énergie pleine : la masse reste
     let full = cap(&w, 0, ENERGIE);
     w.players[0].purse[MASSE as usize] = 300;
     w.players[0].purse[ENERGIE as usize] = full;
-    burn(&mut w, k, 0);
+    burn(&mut w);
     assert_eq!((w.players[0].purse[MASSE as usize], w.players[0].purse[ENERGIE as usize]), (300, full));
-    // le réglage est gardé dans les sauvegardes
-    w.cites[k].burn_cut = 4;
+    // le curseur est gardé dans les sauvegardes ; celui des brûleurs du format 63 devient le côté brûlage
+    w.cites[k].conv = -4;
     let r = crate::save::restore(&crate::save::snapshot(&w)).expect("relue");
-    assert_eq!(r.cites[k].burn_cut, 4);
+    assert_eq!(r.cites[k].conv, -4);
+    w.cites[k].burn_cut = 3;
+    let r = crate::save::restore(&crate::save::write(&w, 63, &[])).expect("relue au format 63");
+    assert_eq!(r.cites[k].conv, 7, "brûleurs à 70 %");
+    let r = crate::save::restore(&crate::save::write(&w, 62, &[])).expect("relue au format 62");
+    assert_eq!(r.cites[k].conv, 0, "plus ancienne : au milieu");
+}
+
+/// Dix secondes avec les dalles `slots`, le curseur `level` et une réserve d'énergie tenue à 1 500 : masse faite et
+/// énergie dépensée.
+fn synth_run(slots: &[u8], level: i32) -> (i32, i32) {
+    let mut w = game();
+    w.players[0].set_tech(T_L_SYNTHESE);
+    let s = cite(&w);
+    crate::legataires::batiments::set_slots(&mut w, s, slots);
+    w.players[0].purse[MASSE as usize] = 0;
+    cite_order(&mut w, CITE_CONV, [level, 0, 0, 0]);
+    let (m0, e0) = (w.players[0].produced[MASSE as usize] as i32, w.players[0].consumed[ENERGIE as usize] as i32);
+    for _ in 0..20 * 10 {
+        w.players[0].purse[ENERGIE as usize] = 1500;
+        w.step(&[]);
+    }
+    (w.players[0].produced[MASSE as usize] as i32 - m0, w.players[0].consumed[ENERGIE as usize] as i32 - e0)
+}
+
+/// Synthétiseur de masse (26 décembre 2026) : SYNTHE_M masse par seconde à 100 %, SYNTH_E énergie la masse, côté
+/// négatif du curseur.
+#[test]
+fn a_mass_synthesizer_turns_energy_into_mass_at_its_setting() {
+    use crate::legataires::batiments::{SYNTHE, VIDE};
+    let (m0, e0) = synth_run(&[VIDE, VIDE], -10);
+    let (m, e) = synth_run(&[SYNTHE, VIDE], -10);
+    assert_eq!(m - m0, 10 * SYNTHE_M, "dix secondes à 100 %");
+    assert_eq!(e - e0, 10 * SYNTHE_M * SYNTH_E);
+    // deux synthétiseurs à 50 % : 1 masse par seconde
+    let (m, e) = synth_run(&[SYNTHE, SYNTHE], -5);
+    assert_eq!((m - m0, e - e0), (10, 10 * SYNTH_E));
+    // côté brûlage : les synthétiseurs ne font rien
+    let (m, e) = synth_run(&[SYNTHE, SYNTHE], 10);
+    assert_eq!((m, e), (m0, e0));
+}
+
+/// Aller-retour à perte : brûler la masse puis refaire de la masse avec l'énergie gagnée (et l'inverse) rend moins
+/// que ce qui est parti.
+#[test]
+fn converting_back_and_forth_loses_resources() {
+    use crate::legataires::batiments::{BRULEUR, SYNTHE};
+    let mut w = game();
+    w.players[0].set_tech(T_L_SYNTHESE);
+    let s = cite(&w);
+    crate::legataires::batiments::set_slots(&mut w, s, &[BRULEUR, SYNTHE]);
+    let k = cite_of(&w, s).unwrap();
+    // masse -> énergie : 30 masse
+    w.players[0].purse[MASSE as usize] = 100;
+    w.players[0].purse[ENERGIE as usize] = 0;
+    w.cites[k].conv = 10;
+    for _ in 0..10 {
+        convert(&mut w, k, 0);
+    }
+    assert_eq!((w.players[0].purse[MASSE as usize], w.players[0].purse[ENERGIE as usize]), (70, 30 * BRULEUR_E));
+    // énergie -> masse, jusqu'à épuisement de ce qui a été gagné
+    w.cites[k].conv = -10;
+    for _ in 0..100 {
+        convert(&mut w, k, 0);
+    }
+    let (m, e) = (w.players[0].purse[MASSE as usize], w.players[0].purse[ENERGIE as usize]);
+    assert_eq!((m, e), (70 + 30 * BRULEUR_E / SYNTH_E, 0), "30 masse brûlées n'en refont que 6");
+    assert!(m < 100);
+    // énergie -> masse -> énergie
+    w.players[0].purse[MASSE as usize] = 0;
+    w.players[0].purse[ENERGIE as usize] = 200;
+    for _ in 0..10 {
+        convert(&mut w, k, 0);
+    }
+    assert_eq!(w.players[0].purse[MASSE as usize], 10);
+    w.cites[k].conv = 10;
+    for _ in 0..10 {
+        convert(&mut w, k, 0);
+    }
+    assert_eq!(w.players[0].purse[ENERGIE as usize], 10 * BRULEUR_E, "200 énergie n'en refont que 40");
 }
 
 #[test]
@@ -435,31 +521,6 @@ fn collectors_draw_half_as_much_energy() {
         }
     }
     assert!(seen & 2 != 0, "un puits sur la carte");
-}
-
-/// Synthèse de masse : 20 E font 1 masse, 2 masse par seconde au plus (10 E et 5 masse avant).
-#[test]
-fn the_mass_synthesis_costs_twenty_energy_for_two_mass_a_second() {
-    let run = |synth: bool| {
-        let mut w = game();
-        w.players[0].set_tech(T_L_SYNTHESE);
-        w.players[0].purse[MASSE as usize] = 0;
-        if synth {
-            cite_order(&mut w, CITE_MODE, [MODE_SYNTH as i32, 0, 0, 0]);
-        } else {
-            w.step(&[]);
-        }
-        let (m0, e0) = (w.players[0].produced[MASSE as usize], w.players[0].consumed[ENERGIE as usize]);
-        for _ in 0..20 * 10 {
-            w.players[0].purse[ENERGIE as usize] = 5000;
-            w.step(&[]);
-        }
-        (w.players[0].produced[MASSE as usize] - m0, w.players[0].consumed[ENERGIE as usize] - e0)
-    };
-    let (m0, e0) = run(false);
-    let (m1, e1) = run(true);
-    assert_eq!(m1 - m0, 10 * 2, "2 masse par seconde");
-    assert_eq!(e1 - e0, 10 * 2 * 20, "20 E la masse");
 }
 
 /// Entretien (22 décembre 2026) : chaque unité en vie coûte 1 E par seconde pour 500 de prix (un croiseur, 2 900 :

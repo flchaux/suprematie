@@ -24,7 +24,7 @@ export interface CiteInfo {
   debit: number;
   /** curseurs (‰) : bouclier, armes, production, recherche */
   cursors: number[];
-  /** bit 2 : synthèse (bit 1, brûler la masse sans bâtiment : sans effet depuis le brûleur de masse) */
+  /** brûler la masse et synthèse sans bâtiment (bits 1 et 2) : sans effet depuis le brûleur et le synthétiseur */
   mode: number;
   /** énergie reçue et demandée par poste, la seconde passée */
   got: number[];
@@ -97,18 +97,42 @@ export interface CiteInfo {
   /** entretien de la flotte et des dalles (millièmes d'énergie par seconde), entretien de la bulle (énergie par seconde) */
   upkeep?: number;
   bubbleUpkeep?: number;
-  /** brûleurs de masse : réglage (0 à 10 dixièmes de leur capacité), brûleurs finis, et [masse par seconde d'un
-   * brûleur à 100 %, énergie par masse] (sim/src/legataires/energie.rs, `burn`) */
-  burn?: number;
+  /** conversion (sim/src/legataires/energie.rs, `convert`) : curseur de -10 (synthétiseurs à 100 %) à 10 (brûleurs à
+   * 100 %), brûleurs et synthétiseurs finis, et pour chacun [masse par seconde à 100 %, énergie par masse] */
+  conv?: number;
   burners?: number;
+  synths?: number;
   burnRate?: [number, number];
+  synthRate?: [number, number];
 }
 
-/** Débit des brûleurs de masse de la Cité : masse brûlée et énergie produite par seconde, au réglage `level` (0 à 10). */
-export function burnFlow(ct: Pick<CiteInfo, "burners" | "burnRate">, level: number): { mass: number; energy: number } {
-  const [m, e] = ct.burnRate ?? [0, 0];
-  const mass = ((ct.burners ?? 0) * m * Math.max(0, Math.min(10, level))) / 10;
-  return { mass, energy: mass * e };
+/** Débit de la conversion au curseur `level` (-10 à 10) : ce qui quitte le compte et ce qui y entre, par seconde. */
+export interface ConvFlow {
+  /** masse (brûlage) ou énergie (synthèse) dépensée par seconde */
+  cost: number;
+  costItem: number;
+  /** énergie (brûlage) ou masse (synthèse) gagnée par seconde */
+  gain: number;
+  gainItem: number;
+}
+export function convFlow(ct: Pick<CiteInfo, "burners" | "synths" | "burnRate" | "synthRate">, level: number): ConvFlow {
+  const l = Math.max(-10, Math.min(10, Math.round(level)));
+  if (l >= 0) {
+    const [m, e] = ct.burnRate ?? [0, 0];
+    const mass = ((ct.burners ?? 0) * m * l) / 10;
+    return { cost: mass, costItem: MASSE, gain: mass * e, gainItem: ENERGIE };
+  }
+  const [m, e] = ct.synthRate ?? [0, 0];
+  const mass = ((ct.synths ?? 0) * m * -l) / 10;
+  return { cost: mass * e, costItem: ENERGIE, gain: mass, gainItem: MASSE };
+}
+
+/** Bornes du curseur de conversion : côté synthèse (-10) seulement avec un synthétiseur, côté brûlage (10) seulement
+ * avec un brûleur ; null sans aucun des deux (curseur grisé). */
+export function convRange(ct: Pick<CiteInfo, "burners" | "synths">): { min: number; max: number } | null {
+  const min = (ct.synths ?? 0) > 0 ? -10 : 0;
+  const max = (ct.burners ?? 0) > 0 ? 10 : 0;
+  return min === max ? null : { min, max };
 }
 
 /** Nombre court pour un débit (une décimale au plus, virgule française). */
@@ -210,7 +234,8 @@ export const SLOT_KINDS: readonly SlotKind[] = [
   { kind: 8, name: "Anneaux", icon: "teleport", sprite: "l_anneaux", cost: [[MASSE, 120], [ENERGIE, 300]], secs: 25, desc: "Les plateformes d'anneaux se relient à la Cité à toute distance, et se rechargent deux fois plus vite. Une seule.", tech: "l_anneaux", max: 1 },
   { kind: 9, name: "Dock amiral", icon: "flag", sprite: "l_dalle_dock", cost: [[MASSE, 400], [ENERGIE, 800]], secs: 60, desc: "Les hangars peuvent fabriquer le vaisseau amiral. Un seul.", tech: "l_amiral", max: 1 },
   { kind: 10, name: "Canon à longue portée", icon: "target", sprite: "l_dalle_canon", cost: [[MASSE, 250], [ENERGIE, 500]], secs: 40, desc: "Un canon lourd sur la dalle : il tire au sol de 12 à 55 cases, posé comme en vol, payé par le poste « Armes ». Deux au plus.", tech: "l_canon_long", max: 2 },
-  { kind: 11, name: "Brûleur de masse", icon: "mod_flame", sprite: "l_dalle_bruleur", cost: [[MASSE, 120], [ENERGIE, 240]], secs: 20, desc: "Brûle jusqu'à 3 masse par seconde du compte, qui donnent chacune 4 énergie. Réglage de 0 à 100 % dans l'onglet « Énergie » de la Cité." },
+  { kind: 11, name: "Brûleur de masse", icon: "mod_flame", sprite: "l_dalle_bruleur", cost: [[MASSE, 120], [ENERGIE, 240]], secs: 20, desc: "Brûle jusqu'à 3 masse par seconde du compte, qui donnent chacune 4 énergie. Réglage dans l'onglet « Énergie » de la Cité." },
+  { kind: 12, name: "Synthétiseur de masse", icon: "ore", sprite: "l_dalle_synthe", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 25, desc: "Fait jusqu'à 1 masse par seconde avec 20 énergie chacune. Réglage dans l'onglet « Énergie » de la Cité.", tech: "l_synthese" },
 ];
 
 /**
@@ -294,7 +319,7 @@ export type CiteTab = "prod" | "energie" | "evolutions" | "combat" | "dalles";
  */
 export const CITE_TABS: readonly { id: CiteTab; name: string; icon: string; tip: string }[] = [
   { id: "prod", name: "Production", icon: "production", tip: "Unités des hangars et croissance de la Cité" },
-  { id: "energie", name: "Énergie", icon: "energy", tip: "Réserve, débit, entretien, curseurs des postes et brûleurs de masse" },
+  { id: "energie", name: "Énergie", icon: "energy", tip: "Réserve, débit, entretien, curseurs des postes, brûlage et synthèse de masse" },
   { id: "evolutions", name: "Évolutions", icon: "mod_fit", tip: "Évolutions de la Cité : défense, capteurs, structure…" },
   { id: "combat", name: "Combat", icon: "defense", tip: "Armes, pouvoirs et drones de la Cité" },
   { id: "dalles", name: "Dalles", icon: "mod_dalle", tip: "Bâtiments des dalles et lien" },
@@ -317,7 +342,6 @@ export const PRESETS: readonly { name: string; tip: string; v: readonly number[]
   { name: "Production et recherche", tip: "Construire et chercher : 50 % à la production, 30 % à la recherche", v: [100, 100, 500, 300] },
 ];
 
-export const MODE_SYNTH = 2;
 
 /** Réglage enregistré égal aux curseurs (-1 : aucun). */
 export function presetOf(cur: readonly number[]): number {

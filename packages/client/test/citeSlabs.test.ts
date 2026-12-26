@@ -39,9 +39,9 @@ describe("bâtiments de dalle", () => {
 
   it("chaque bâtiment de dalle a un modèle seul pour son chantier", () => {
     for (const n of [1, 7, 19, 36]) {
-      for (let k = 1; k <= 11; k++) expect(slotBuildingModel(n, k).parts.length, `dalle ${n}, bâtiment ${k}`).toBeGreaterThan(3);
+      for (let k = 1; k <= 12; k++) expect(slotBuildingModel(n, k).parts.length, `dalle ${n}, bâtiment ${k}`).toBeGreaterThan(3);
     }
-    expect(slotBuildingModel(1, 12).parts).toEqual([]);
+    expect(slotBuildingModel(1, 13).parts).toEqual([]);
   });
 
   it("l'image porte les chantiers en cours, plusieurs à la fois", () => {

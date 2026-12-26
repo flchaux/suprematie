@@ -14,11 +14,12 @@
 //! - Production : hangars au travail, chantier (croissance ou évolution) et réparation (1 E rend REPAIR_HP PV) ; les
 //!   hangars et le chantier avancent à proportion de ce qu'ils reçoivent (`Cite::prod_cut`).
 //! - Recherche : LAB_E E par seconde par laboratoire (`recherche`).
-//! - Brûleurs de masse (bâtiments de dalle, `batiments::BRULEUR`) : chacun brûle au plus BRULEUR_M masse par seconde,
-//!   qui donnent chacune BRULEUR_E énergie, au réglage de la Cité (`Cite::burn_cut`, de 0 à 100 % par dixièmes ;
-//!   `burn`). Avant le brûleur (26 décembre 2026), la Cité brûlait sans bâtiment (`MODE_BURN`, 4 masse par seconde,
-//!   5 énergie chacune) : ce mode n'a plus d'effet.
-//! - Synthèse (`MODE_SYNTH`, recherche) : SYNTH_E énergie font 1 masse, SYNTH_M masse par seconde au plus.
+//! - Conversion (26 décembre 2026, `convert`) : un seul curseur signé par Cité (`Cite::conv`, de -CONV_STEPS à
+//!   +CONV_STEPS dixièmes). Côté positif, les brûleurs de masse (`batiments::BRULEUR`) brûlent chacun au plus
+//!   BRULEUR_M masse par seconde, qui donnent chacune BRULEUR_E énergie ; côté négatif, les synthétiseurs de masse
+//!   (`batiments::SYNTHE`, recherche Synthèse de masse) font chacun au plus SYNTHE_M masse par seconde, pour SYNTH_E
+//!   énergie chacune. Les deux sens sont à perte (BRULEUR_E < SYNTH_E) : un aller-retour ne crée rien. Avant, la Cité
+//!   brûlait et synthétisait sans bâtiment (`MODE_BURN`, `MODE_SYNTH`) : ces modes n'ont plus d'effet.
 
 use super::*;
 
@@ -58,16 +59,19 @@ pub const HANGAR_E: i32 = 5;
 pub const WORKS_E: i32 = 5;
 pub const REPAIR_HP: i32 = 5;
 pub const REPAIR_MAX_E: i32 = 20;
-/// Brûler la masse sans bâtiment (sans effet depuis le brûleur de masse ; bit gardé dans les sauvegardes) ; Synthèse.
+/// Brûler la masse, Synthèse sans bâtiment (sans effet depuis le brûleur et le synthétiseur de masse ; bits gardés
+/// dans les sauvegardes, refusés par l'ordre).
 pub const MODE_BURN: u8 = 1;
 pub const MODE_SYNTH: u8 = 2;
-/// Brûleur de masse : masse par seconde brûlée par brûleur à 100 %, énergie par masse, nombre de paliers du réglage
-/// (10 : par dixièmes).
+/// Brûleur de masse : masse par seconde brûlée par brûleur à 100 %, énergie par masse. Synthétiseur de masse : masse
+/// par seconde faite par synthétiseur à 100 %, énergie par masse. Paliers de chaque côté du curseur (10 : dixièmes).
 pub const BRULEUR_M: i32 = 3;
 pub const BRULEUR_E: i32 = 4;
-pub const BURN_STEPS: i32 = 10;
-pub const SYNTH_M: i32 = 2;
+pub const SYNTHE_M: i32 = 1;
 pub const SYNTH_E: i32 = 20;
+pub const CONV_STEPS: i32 = 10;
+// un aller-retour doit perdre : 1 masse brûlée donne BRULEUR_E énergie, qui refont BRULEUR_E / SYNTH_E masse
+const _: () = assert!(BRULEUR_E < SYNTH_E);
 
 /// Débit de la Cité du joueur `p` (E par seconde).
 pub fn debit(w: &World, p: u8) -> i32 {
@@ -192,48 +196,67 @@ fn demands(w: &World, k: usize, s: usize) -> ([i32; 4], i32) {
     ([shield, arms, prod, res], repair)
 }
 
-/// Masse que les brûleurs de la Cité `k` brûlent au plus par seconde, en dixièmes : BRULEUR_M par brûleur fini, au
-/// réglage de la Cité.
-pub fn burn_tenths(c: &Cite) -> i32 {
-    let level = BURN_STEPS - (c.burn_cut as i32).min(BURN_STEPS);
-    BRULEUR_M * batiments::count(c, batiments::BRULEUR) * level
+/// Réglage de conversion de la Cité, ramené à -CONV_STEPS..=CONV_STEPS (positif : brûler, négatif : synthétiser).
+pub fn conv_level(c: &Cite) -> i32 {
+    (c.conv as i32).clamp(-CONV_STEPS, CONV_STEPS)
 }
 
-/// Masse brûlée par la Cité `k` du joueur `p` la seconde `sec` : sa capacité (dixièmes répartis d'une seconde à
-/// l'autre, sans état), dans la limite de la masse du compte et de la place pour l'énergie (rien n'est brûlé en pure
-/// perte).
-pub fn burn_mass(w: &World, k: usize, p: u8, sec: u32) -> i32 {
-    let t = burn_tenths(&w.cites[k]) as i64;
-    let due = ((t * (sec as i64 + 1)) / 10 - (t * sec as i64) / 10) as i32;
+/// Capacité de la Cité `c` au réglage `level`, en dixièmes de masse par seconde : (masse brûlée, masse synthétisée),
+/// l'une des deux à zéro.
+pub fn conv_tenths(c: &Cite, level: i32) -> (i32, i32) {
+    if level > 0 {
+        (BRULEUR_M * batiments::count(c, batiments::BRULEUR) * level, 0)
+    } else {
+        (0, SYNTHE_M * batiments::count(c, batiments::SYNTHE) * -level)
+    }
+}
+
+/// Part de la seconde `sec` d'un débit de `tenths` dixièmes par seconde (les dixièmes se répartissent d'une seconde à
+/// l'autre, sans état).
+fn tenths_due(tenths: i32, sec: u32) -> i32 {
+    let t = tenths as i64;
+    ((t * (sec as i64 + 1)) / 10 - (t * sec as i64) / 10) as i32
+}
+
+/// Conversion de la Cité `k` du joueur `p` la seconde `sec` : (masse brûlée, masse synthétisée), dans la limite du
+/// compte et de la place pour ce qui est produit (rien n'est converti en pure perte).
+pub fn conv_mass(w: &World, k: usize, p: u8, sec: u32) -> (i32, i32) {
+    let (b, y) = conv_tenths(&w.cites[k], conv_level(&w.cites[k]));
     let pl = &w.players[p as usize];
-    let room = cap(w, p, ENERGIE) - pl.purse[ENERGIE as usize];
-    due.min(pl.purse[MASSE as usize]).min(room / BRULEUR_E).max(0)
+    let burn = tenths_due(b, sec).min(pl.purse[MASSE as usize]).min((cap(w, p, ENERGIE) - pl.purse[ENERGIE as usize]) / BRULEUR_E).max(0);
+    let synth = tenths_due(y, sec).min(pl.purse[ENERGIE as usize] / SYNTH_E).min(cap(w, p, MASSE) - pl.purse[MASSE as usize]).max(0);
+    (burn, synth)
 }
 
-/// Brûleurs de masse de la Cité `k` : la masse brûlée cette seconde quitte le compte, l'énergie y entre.
-pub fn burn(w: &mut World, k: usize, p: u8) {
-    let m = burn_mass(w, k, p, w.tick / 20);
-    if m > 0 {
-        w.players[p as usize].purse[MASSE as usize] -= m;
-        w.players[p as usize].consumed[MASSE as usize] += m as u32;
-        credit(w, p, ENERGIE, m * BRULEUR_E);
+/// Brûleurs et synthétiseurs de la Cité `k` : ce qui est converti cette seconde quitte le compte, ce qui est produit y
+/// entre.
+pub fn convert(w: &mut World, k: usize, p: u8) {
+    let (burn, synth) = conv_mass(w, k, p, w.tick / 20);
+    if burn > 0 {
+        w.players[p as usize].purse[MASSE as usize] -= burn;
+        w.players[p as usize].consumed[MASSE as usize] += burn as u32;
+        credit(w, p, ENERGIE, burn * BRULEUR_E);
+    }
+    if synth > 0 {
+        w.players[p as usize].purse[ENERGIE as usize] -= synth * SYNTH_E;
+        w.players[p as usize].consumed[ENERGIE as usize] += (synth * SYNTH_E) as u32;
+        credit(w, p, MASSE, synth);
+    }
+}
+
+/// Sauvegarde du format 63 : le réglage des brûleurs (dixièmes retirés, `burn_cut`) devient le côté brûlage du
+/// curseur de conversion. Plus ancienne : curseur au milieu.
+pub fn upgrade_conv(w: &mut World, version: u32) {
+    for c in &mut w.cites {
+        c.conv = if version == 63 { (CONV_STEPS - (c.burn_cut as i32).min(CONV_STEPS)) as i8 } else { 0 };
+        c.burn_cut = 0;
     }
 }
 
 /// Une seconde d'énergie de la Cité `s` (état `k`), après le revenu du cœur et le prix du vol.
 pub fn second(w: &mut World, k: usize, s: usize) {
     let p = w.units.owner[s];
-    let mode = w.cites[k].mode;
-    burn(w, k, p);
-    if mode & MODE_SYNTH != 0 && w.players[p as usize].has_tech(T_L_SYNTHESE) {
-        let room = cap(w, p, MASSE) - w.players[p as usize].purse[MASSE as usize];
-        let m = (w.players[p as usize].purse[ENERGIE as usize] / SYNTH_E).min(SYNTH_M).min(room.max(0));
-        if m > 0 {
-            w.players[p as usize].purse[ENERGIE as usize] -= m * SYNTH_E;
-            w.players[p as usize].consumed[ENERGIE as usize] += (m * SYNTH_E) as u32;
-            credit(w, p, MASSE, m);
-        }
-    }
+    convert(w, k, p);
     // entretien de la flotte et des dalles, payé avant tout le reste
     let due = upkeep_due(upkeep_pm(w, p), w.tick / 20);
     let paid = due.min(w.players[p as usize].purse[ENERGIE as usize]).max(0);

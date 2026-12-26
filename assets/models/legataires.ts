@@ -181,11 +181,11 @@ export function extPlace(n: number): ExtPlace {
 
 /**
  * Bâtiments d'une dalle, dans l'ordre de la simulation (1 hangars, 2 défense, 3 savoir, 4 réacteur, 5 silo de masse,
- * 6 antiaérien, 7 forge à drones, 8 anneaux, 9 dock amiral, 10 canon à longue portée, 11 brûleur de masse) : lettre de
- * leur clé (CITE_SLOT_LETTERS du code partagé).
+ * 6 antiaérien, 7 forge à drones, 8 anneaux, 9 dock amiral, 10 canon à longue portée, 11 brûleur de masse,
+ * 12 synthétiseur de masse) : lettre de leur clé (CITE_SLOT_LETTERS du code partagé).
  */
-const SLOT_LETTERS = "hdsrmafnqcb";
-/** Clé de condition du bâtiment `kind` (1 à 11) sur la dalle du stade `n` : « dalle7_d ». */
+const SLOT_LETTERS = "hdsrmafnqcby";
+/** Clé de condition du bâtiment `kind` (1 à 12) sur la dalle du stade `n` : « dalle7_d ». */
 export const slotKey = (n: number, kind: number): string => `dalle${n}_${SLOT_LETTERS[kind - 1]}`;
 
 /**
@@ -451,6 +451,38 @@ function quartierBruleur(z: number, y: number): Part[] {
 }
 
 /**
+ * Synthétiseur de masse d'une dalle : socle carré, presse à deux mâchoires lumineuses qui enserrent un lingot de masse
+ * gris sombre posé sur un plateau, deux bobines cerclées qui l'alimentent, et un lit de petits lingots à côté.
+ */
+function quartierSynthetiseur(z: number, y: number): Part[] {
+  const s = y + 0.035; // dessus du socle
+  const out: Part[] = [
+    { shape: "box", size: [0.44, 0.035, 0.4], pos: [0, y + 0.0175, z], bevel: 0.012, color: "steel" },
+    { shape: "box", size: [0.45, 0.008, 0.41], pos: [0, s + 0.001, z], color: "faction", fine: true },
+    // plateau et lingot de masse
+    { shape: "cylinder", sides: 6, radius: 0.09, height: 0.04, pos: [0, s + 0.02, z], color: "light" },
+    { shape: "box", size: [0.1, 0.06, 0.07], pos: [0, s + 0.07, z], bevel: 0.01, color: "dark" },
+    // mâchoires de la presse, de part et d'autre, et leur arche
+    ...[-1, 1].map((side): Part => ({ shape: "box", size: [0.04, 0.16, 0.12], pos: [side * 0.1, s + 0.08, z], bevel: 0.01, color: "light" })),
+    ...[-1, 1].map((side): Part => ({ shape: "box", size: [0.008, 0.11, 0.08], pos: [side * 0.078, s + 0.08, z], color: "glow", fine: true })),
+    { shape: "box", size: [0.26, 0.035, 0.12], pos: [0, s + 0.175, z], bevel: 0.01, color: "light" },
+    { shape: "box", size: [0.2, 0.01, 0.125], pos: [0, s + 0.16, z], color: "faction", fine: true },
+    // bobines d'alimentation
+    { shape: "cylinder", sides: 12, radius: 0.045, height: 0.2, pos: [0.15, s + 0.1, z - 0.11], color: "light" },
+    { shape: "cylinder", sides: 12, radius: 0.045, height: 0.2, pos: [-0.15, s + 0.1, z - 0.11], color: "light" },
+    // petits lingots faits, en pile
+    { shape: "box", size: [0.07, 0.03, 0.045], pos: [0.13, s + 0.015, z + 0.13], color: "dark" },
+    { shape: "box", size: [0.07, 0.03, 0.045], pos: [0.13, s + 0.015, z + 0.08], color: "dark" },
+    { shape: "box", size: [0.07, 0.03, 0.045], pos: [0.13, s + 0.045, z + 0.105], color: "dark" },
+  ];
+  for (const x of [0.15, -0.15]) {
+    for (const h of [0.05, 0.1, 0.15]) out.push({ shape: "torus", sides: 12, radius: 0.048, tube: 0.007, pos: [x, s + h, z - 0.11], color: "glow", fine: true });
+    out.push({ shape: "sphere", radius: 0.02, pos: [x, s + 0.215, z - 0.11], color: "glow", fine: true });
+  }
+  return out;
+}
+
+/**
  * Passerelle de `from` à `to` (distances au centre) : tablier, quille, liseré, filets lumineux, garde-corps vitrés,
  * appui au sol. Une longue passerelle (plus d'une unité) porte deux pavillons.
  */
@@ -476,16 +508,16 @@ function passerelle(from: number, to: number, w: number): Part[] {
  * Passerelle et dalle vide du stade `n` (1 à 36), à sa place (`extPlace`), puis chacun des neuf bâtiments qu'elle
  * peut porter, montré seulement s'il y est bâti.
  */
-/** Pièces possibles de la dalle du stade `n`, par bâtiment (1 à 11, rangés de 0) : la grande dalle du premier rang
+/** Pièces possibles de la dalle du stade `n`, par bâtiment (1 à 12, rangés de 0) : la grande dalle du premier rang
  * porte une tour vitrée ou un hall à coupole, les autres un bâtiment plus petit. */
 function slotMakers(n: number): ((z: number, y: number) => Part[])[] {
   const at = extPlace(n);
   const big = !at.inter && at.rank === 1;
-  return [quartierHangars, ...(big ? [tourVitree, hall] : [quartierDefense, quartierSavoir]), quartierReacteur, quartierSilo, quartierAntiaerien, quartierForge, quartierAnneaux, quartierDock, quartierCanon, quartierBruleur];
+  return [quartierHangars, ...(big ? [tourVitree, hall] : [quartierDefense, quartierSavoir]), quartierReacteur, quartierSilo, quartierAntiaerien, quartierForge, quartierAnneaux, quartierDock, quartierCanon, quartierBruleur, quartierSynthetiseur];
 }
 
 /**
- * Bâtiment `kind` (1 à 11) de la dalle du stade `n`, seul, posé à l'origine sur le plan y = 0 (pas sur la dalle) et
+ * Bâtiment `kind` (1 à 12) de la dalle du stade `n`, seul, posé à l'origine sur le plan y = 0 (pas sur la dalle) et
  * tourné comme dans la Cité moins l'angle de sa branche : le chantier d'une dalle le monte pièce par pièce comme les
  * autres bâtiments (render/entities/sites.ts, `drawModel`).
  */

@@ -1024,7 +1024,7 @@ pub const TECHS: [TechDef; 189] = [
     t!("l_plans3", "Plans de la Cité III", 4, 5000, 0, [T_L_PLANS2, T_L_REACTEUR], "La Cité peut croître des stades 13 à 18", race: RACE_LEGAT),
     t!("l_bulle", "Bulle de la Cité renforcée", 4, 5000, 0, [T_L_SURCHARGE], "Points de la bulle de la Cité +50 %", race: RACE_LEGAT),
     t!("l_prismes", "Croiseurs", 5, 12000, 0, [T_L_LAMES, T_L_PLANS3], "Croiseur : grand vaisseau à rayon continu, contre le sol et les bâtiments", race: RACE_LEGAT),
-    t!("l_synthese", "Synthèse de masse", 5, 12000, 0, [T_L_REACTEUR], "La Cité peut changer 10 énergie en 1 masse, jusqu'à 5 masse par seconde", race: RACE_LEGAT),
+    t!("l_synthese", "Synthèse de masse", 5, 12000, 0, [T_L_REACTEUR], "Synthétiseurs de masse sur les dalles : chacun change jusqu'à 20 énergie en 1 masse par seconde", race: RACE_LEGAT),
     t!("l_immersion", "Immersion", 2, 800, 0, [T_L_ACCUS], "Posée sur l'eau, la Cité peut plonger : seuls le sonar et les torpilles la trouvent ; elle ne collecte, ne produit ni ne tire, et paie 10 énergie par seconde", race: RACE_LEGAT),
     t!("l_anneaux", "Anneaux", 2, 800, 0, [T_L_EGIDES], "L'éclaireur au sol pose une plateforme d'anneaux, qui échange les unités au sol avec la Cité posée, à 60 cases au plus", race: RACE_LEGAT),
     t!("l_voile", "Camouflage de la Cité", 3, 2000, 0, [T_L_ACCUS], "La bulle de la Cité peut la camoufler : la Cité ne se voit que de près ou par une détection, mais la bulle ne tient que la moitié de ses points", race: RACE_LEGAT),
