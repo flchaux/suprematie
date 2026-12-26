@@ -1,6 +1,6 @@
 // Curseurs d'énergie de la Cité des Anciens (game/cite.ts).
 import { describe, expect, it } from "vitest";
-import { citeStep, PH_DIVING, PH_IMMERSED, PH_RISING, SLOT_KINDS, citeGuns, collectLines, diveAction, divePhase, flowCost, hangarSecs, levelLock, moveCursor, rateText, presetOf, PRESETS, queueLock, slotLock, slotPlace, slotState } from "../src/game/cite.ts";
+import { burnFlow, CITE_TABS, rateNum, citeStep, PH_DIVING, PH_IMMERSED, PH_RISING, SLOT_KINDS, citeGuns, collectLines, diveAction, divePhase, flowCost, hangarSecs, levelLock, moveCursor, rateText, presetOf, PRESETS, queueLock, slotLock, slotPlace, slotState } from "../src/game/cite.ts";
 import * as Ord from "@supreme/shared/orders.ts";
 import { O, CITE_ACT } from "@supreme/shared";
 
@@ -92,7 +92,7 @@ describe("dalles de la Cité", () => {
     expect(slotState(ct, 3)).toEqual({ state: "chantier", kind: 4, done: 0, left: 5 });
     expect(slotState(ct, 1)).toEqual({ state: "bati", kind: 1 });
     expect(slotState({ ...ct, jobs: [] }, 0)).toEqual({ state: "vide" });
-    expect(SLOT_KINDS.map((k) => k.kind)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(SLOT_KINDS.map((k) => k.kind)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
     // forge : recherche Drones, trois au plus, chantier compris ; dock amiral : un seul
     const [forge, dock] = [SLOT_KINDS[6], SLOT_KINDS[8]];
     const yes = () => true;
@@ -104,6 +104,8 @@ describe("dalles de la Cité", () => {
     expect(slotLock({ slots: [0], jobs: [] }, SLOT_KINDS[3], () => false)).toBeNull();
     // canon à longue portée : recherche, deux au plus
     expect(slotLock({ slots: [10, 0], jobs: [[1, 10, 0, 100]] }, SLOT_KINDS[9], yes)).toBe("2 au plus");
+    // brûleur de masse : sans recherche ni nombre maximal
+    expect(slotLock({ slots: [11, 11, 0], jobs: [] }, SLOT_KINDS[10], () => false)).toBeNull();
     expect([slotPlace(1), slotPlace(8), slotPlace(19), slotPlace(36)]).toEqual(["bout de branche", "2e cercle", "branche intermédiaire", "branche intermédiaire, 3e rang"]);
   });
 });
@@ -203,5 +205,20 @@ describe("fiche du collecteur posé", () => {
     // rien ne part : en attente
     expect(collectLines({ flow: 0, cost: 0, len: -1, relay: 0, energy: 0 }).waiting).toMatch(/en vol/);
     expect(collectLines({ flow: 0, cost: 0, len: 40 * 256, relay: 0, energy: 0 }).waiting).toMatch(/énergie/);
+  });
+});
+
+describe("brûleurs de masse et onglets de la fiche de la Cité", () => {
+  it("donne le débit des brûleurs au réglage et à 100 %", () => {
+    const ct = { burners: 2, burnRate: [3, 4] as [number, number] };
+    expect(burnFlow(ct, 10)).toEqual({ mass: 6, energy: 24 });
+    expect(burnFlow(ct, 5)).toEqual({ mass: 3, energy: 12 });
+    expect(burnFlow(ct, 0)).toEqual({ mass: 0, energy: 0 });
+    expect(burnFlow({ burners: 0, burnRate: [3, 4] }, 10).mass).toBe(0);
+    expect(burnFlow({}, 10).mass).toBe(0);
+    expect(rateNum(burnFlow({ burners: 1, burnRate: [3, 4] }, 3).mass)).toBe("0,9");
+  });
+  it("met les évolutions dans un onglet à part, sans onglet Recherche", () => {
+    expect(CITE_TABS.map((t) => t.name)).toEqual(["Production", "Énergie", "Évolutions", "Combat", "Dalles"]);
   });
 });
