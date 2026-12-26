@@ -41,7 +41,7 @@ const WOBBLE_MAX = 0.35;
  * il part en biais d'un côté (20° à 40°) et revient sur sa cible en arc large (courbe de Hermite dont les tangentes
  * ont la longueur de la course : son cap tourne peu à peu, jamais de demi-tour, jamais de recul), avec une lente
  * ondulation et une montée en cloche douce, tirées pour chaque drone. Écart latéral : 15 % de la distance environ,
- * 4 cases au plus. L'allure est régulière : le temps de vol reste celui de la simulation (une case par tick). Tout se
+ * 4 cases au plus. L'allure est régulière : le temps de vol reste celui de la simulation (16 cases par seconde). Tout se
  * tire de `seed` (départ et tick du tir) : la course ne change pas d'une image à l'autre, et deux drones ne font pas
  * la même. Pas d'allocation : appelé pour chaque drone à chaque image.
  */

@@ -80,16 +80,16 @@ describe("stand de tir : rendu", () => {
     expect(unit("l_prisme").weapons).not.toContain(wi);
     expect(data.weapons[wi].aoe).toBe(0);
     // un drone toutes les 0,5 s (le premier après 0,15 s) : en 3 s, six drones ; chacun a 1 200 PV et perd ses 400
-    // dégâts à chaque contact (la cible du stand ne meurt pas) : trois contacts par drone (20 cases par seconde : 0,5 s
-    // jusqu'à la cible à 10 cases, 0,2 s par rebond de 4 cases) : l'avant-dernier, parti à 2,15 s, n'en fait que deux, et
-    // le dernier, parti à 2,65 s, n'arrive pas avant 3 s
+    // dégâts à chaque contact (la cible du stand ne meurt pas) : trois contacts par drone (16 cases par seconde : 0,6 s
+    // jusqu'à la cible à 10 cases, 0,25 s par rebond de 4 cases) : l'avant-dernier, parti à 2,15 s, n'en fait qu'un
+    // (à 2,75 s ; le suivant tombe à 3 s, hors de l'essai), et le dernier, parti à 2,65 s, n'arrive pas avant 3 s
     const [n, salvo, range, period, hp] = unit("l_prisme").droneBay!;
     expect(n).toBe(6);
-    expect(data.weapons[wi].speed).toBe(20);
+    expect(data.weapons[wi].speed).toBe(16);
     const drone = { wi, w: { ...data.weapons[wi], salvo, range, cooldown: period }, hp };
     const r = run([drone], 10, 3);
     expect(r.fired).toBe(6);
-    expect(r.hits).toBe(4 * 3 + 2);
+    expect(r.hits).toBe(4 * 3 + 1);
     expect(r.glow).toBeGreaterThan(0);
   });
 
