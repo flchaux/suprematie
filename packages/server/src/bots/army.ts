@@ -23,11 +23,11 @@
 import type { BotUnit, Cmd } from "@supreme/shared";
 import { move, moveFormation, target, O, Layer, BUILD_FULL, BClass } from "@supreme/shared";
 import { TILE, dist2, unitsNear, type ViewIndex } from "./util.ts";
-import { T, kindPowers, type Distress } from "./intel.ts";
+import { T, citeKinds, kindPowers, type Distress } from "./intel.ts";
 import { isShip } from "./navy.ts";
 import { convoy, isTransport, landingOwns } from "./landing.ts";
 import { landNear } from "./land.ts";
-import { pickTarget, objective, postDistress, distressFor, distressList } from "./strategy.ts";
+import { pickTarget, objective, postDistress, distressFor, distressList, preyOf } from "./strategy.ts";
 import { route, pathSafe } from "./paths.ts";
 import type { SkirmishAI } from "./ai.ts";
 import type { Persona } from "./personas.ts";
@@ -72,6 +72,8 @@ interface Platoon {
   reinf?: boolean;
   /** en formation : plus grand effectif atteint, et quand (armée qui ne grossit plus, `stalled`) */
   peak?: number;
+  /** dernier tick où une attaque sans espoir a été retenue (journal) */
+  hopelessLog?: number;
   peakAt?: number;
   /** rapport de force (notre puissance / défense de l'objectif) au choix de l'objectif, prochain réexamen en route,
    * changements d'objectif en route déjà faits */
@@ -97,6 +99,10 @@ interface Platoon {
 }
 
 const R_LOCAL = 26; // rayon (cases) du jugement local d'un combat
+/** Rapport puissance / défense de l'objectif sous lequel aucune attaque ne part (`formLand`). */
+export const HOPELESS = 0.5;
+/** Durée (ticks) d'une menace sur la base au-delà de laquelle un peloton est rappelé de n'importe où. */
+const RECALL_LASTING = 400;
 /** rayon (cases) où la faune compte dans le jugement local : la cellule du peloton et ses voisines (`localThreat`) ;
  * de même autour du commandant (commander.ts, `faunaEscape`) */
 export const R_FAUNA = 16;
@@ -157,7 +163,8 @@ export class Army {
   /** assauts repoussés par adversaire (indice du joueur -> nombre) : l'IA change de cible */
   repelled: Record<number, number> = {};
   /** menace sur nos installations (la plus forte), pour le commandant et la production */
-  threat: { x: number; y: number; n: number; power: number; air: number; tick: number } | null = null;
+  /** menace la plus forte sur nos sites ; `since` : son début (absent d'une sauvegarde plus ancienne) */
+  threat: { x: number; y: number; n: number; power: number; air: number; tick: number; since?: number } | null = null;
   /** points où un peloton a échoué, mis de côté jusqu'au tick `until` (absent d'une sauvegarde plus ancienne : aucun) */
   failed: { x: number; y: number; until: number }[] = [];
   /** points harcelés : gardes parties pour rien de suite (`n`), dernier tick ; le retour de l'ennemi y est moins suivi */
@@ -311,11 +318,16 @@ export class Army {
       p.vip = true;
       ai.log("rappel du peloton", p.id, "pour protéger le commandant");
     }
-    // une grosse menace sur notre base rappelle les pelotons d'attaque proches
+    // une grosse menace sur notre base rappelle les pelotons d'attaque proches ; de plus loin, quand elle dure depuis
+    // 20 s et dépasse nettement notre défense (partie du 26 décembre 2026, Souche contre Anciens, bases à 370 cases :
+    // à 43,5 et 88,8 minutes, une attaque partie pendant que l'ennemi arrivait est allée mourir sur la Cité pendant que
+    // des chars détruisaient la Matrice ; le rappel ne portait qu'à 110 cases)
     if ((p.mission === "attack" || p.mission === "raid") && this.threat && ai.level !== "facile") {
       const home = this.threat;
       const ours = ai.defensePower(home.x, home.y);
-      if (home.power > ours * 1.2 && dist2(cx, cy, home.x, home.y) < (110 * TILE) ** 2 && home.power > power * 0.3) {
+      const near = dist2(cx, cy, home.x, home.y) < (110 * TILE) ** 2;
+      const lasting = tick - (home.since ?? tick) >= RECALL_LASTING && home.power > ours * 1.5;
+      if (home.power > ours * 1.2 && (near || lasting) && home.power > power * 0.3) {
         p.mission = "guard";
         p.ox = home.x;
         p.oy = home.y;
@@ -418,6 +430,8 @@ export class Army {
     // fois), et on continue en deçà. (Un assaut lancé n'est plus réexaminé : le jugement local s'en charge ; un raid l'est
     // jusqu'au bout, il ne doit frapper que du peu défendu.)
     const mode = p.mission === "raid" ? 3 : 1;
+    // raid qui tire en l'air : les collecteurs isolés des Anciens sont aussi des proies (`preyOf`)
+    const prey = p.mission === "raid" && hitsAir(ai, us);
     if (p.ox !== 0 && p.objRatio !== undefined && (!p.staged || p.mission === "raid") && (p.switched ?? 0) < MAX_SWITCH && ai.level !== "facile" && tick >= (p.checkAt ?? 0)) {
       p.checkAt = tick + RECHECK;
       const keep = keepRatio(p.objRatio) * KEEP_MARGIN;
@@ -425,7 +439,7 @@ export class Army {
       if (r < keep) {
         const failed = this.failed.slice();
         this.setAside(p.ox, p.oy, tick);
-        const obj = objective(ai, p.targetPlayer, power, !amphib, mode);
+        const obj = objective(ai, p.targetPlayer, power, !amphib, mode, prey);
         const r1 = obj ? this.ratioAt(ai, power, obj[0], obj[1]) : 0;
         if (obj && r1 >= keep && !this.setAsideNear(obj[0], obj[1], tick)) {
           ai.log("peloton", p.id, "change d'objectif en route : rapport", r.toFixed(2), "contre", p.objRatio.toFixed(2), "au choix ; nouveau", r1.toFixed(2));
@@ -446,7 +460,13 @@ export class Army {
     }
     // objectif atteint ou invalide : choisir le suivant
     if (p.ox === 0 || this.cleared(ai, p)) {
-      const obj = objective(ai, p.targetPlayer, power, !amphib, mode);
+      const obj = objective(ai, p.targetPlayer, power, !amphib, mode, prey);
+      if (!obj && p.mission === "raid") {
+        // rien d'isolé à harceler : le raid rentre (il marchait sur le départ adverse, la Cité des Anciens, pour s'y
+        // replier ; partie du 26 décembre 2026 : une quarantaine d'allers-retours de 600 cases)
+        this.merge(p, form, us);
+        return;
+      }
       if (!obj) {
         const st = ai.ctx.map.starts[p.targetPlayer];
         p.ox = st[0] * TILE;
@@ -592,7 +612,8 @@ export class Army {
     const big = us.length >= need * 2;
     let launchTgt = tgt;
     let launchObj = obj;
-    if (us.length >= need && !strongEnough && !big && waited) {
+    // une armée nombreuse (`big`) cherche aussi un objectif abordable plutôt que de partir sur un objectif sans espoir
+    if (us.length >= need && !strongEnough && (waited || big)) {
       // trop faible pour cet objectif : une installation moins défendue, chez n'importe quel adversaire
       // joignable (plutôt que de se faire repousser sans rien détruire)
       let bestDef = Infinity;
@@ -609,16 +630,32 @@ export class Army {
         }
       }
       if (!launchObj || power <= bestDef * 1.3) {
-        // rien d'abordable : attendre d'être deux fois plus nombreux ; une armée plafonnée par l'eau ne le sera
-        // jamais : elle part sur l'objectif le moins défendu (le jugement local du combat la replie au besoin)
-        if (!capped) return;
+        // rien d'abordable : attendre d'être deux fois plus nombreux ; une armée nombreuse, ou plafonnée par l'eau (elle
+        // ne le sera jamais), part sur l'objectif le moins défendu (le jugement local du combat la replie au besoin),
+        // sauf sans espoir (`HOPELESS`)
+        if (!capped && !big) return;
         if (!launchObj) {
           launchTgt = tgt;
           launchObj = obj;
         }
       }
     }
-    if ((us.length >= need && (strongEnough || waited)) || big) {
+    // sans espoir : la défense de l'objectif vaut plus du double de notre puissance (partie du 26 décembre 2026, Souche
+    // contre une Cité des Anciens : huit assauts décimés sans une victime, lancés parce que l'armée était nombreuse,
+    // plafonnée par l'eau ou prête depuis longtemps). Elle reste en défense ; le harcèlement continue.
+    const launchDef = launchObj && ai.level !== "facile" ? ai.enemySum(T.Surface, launchObj[0], launchObj[1], R_LOCAL) + airDef : 0;
+    // (seulement sous une Cité des Anciens, qui ne s'en ira pas et que seul un siège prend ; ailleurs, la règle « Ne
+    // jamais rester figé » fait partir l'armée qui ne grossit plus, même devant des tourelles)
+    const cite = launchObj ? ai.unitById(ai.view.players[launchTgt]?.commander ?? 0) : undefined;
+    const underCite = !!cite && cite.kind === citeKinds(ai.ctx.data).cite && dist2(cite.x, cite.y, launchObj![0], launchObj![1]) < ((R_LOCAL + 20) * TILE) ** 2;
+    const hopeless = underCite && launchDef > 0 && power < launchDef * HOPELESS;
+    // base sous pression : rien ne part, le peloton en formation la défend (appels à l'aide)
+    const go = ((us.length >= need && (strongEnough || waited)) || big) && !(ai.underPressure && ai.level !== "facile");
+    if (go && hopeless && tick - (p.hopelessLog ?? 0) > 2400) {
+      p.hopelessLog = tick;
+      ai.log("attaque retenue : défense", launchDef.toFixed(0), "contre", power.toFixed(0));
+    }
+    if (go && !hopeless) {
       p.readySince = 0;
       const np = this.newPlatoon(p.family, "attack", launchTgt, tick);
       np.launched = us.length;
@@ -671,7 +708,7 @@ export class Army {
     let obj: [number, number] | null = null;
     for (const e of ai.enemyIds) {
       if (!ai.reachable(e)) continue;
-      const o = objective(ai, e, power, true, 3);
+      const o = objective(ai, e, power, true, 3, hitsAir(ai, fast));
       if (!o) continue;
       const d = ai.enemySum(T.Surface, o[0], o[1], R_LOCAL);
       if (d < bestDef) {
@@ -680,6 +717,8 @@ export class Army {
         obj = o;
       }
     }
+    // rien à harceler : pas de raid
+    if (!obj) return;
     const np = this.newPlatoon("land", "raid", best, tick);
     np.launched = fast.length;
     if (obj) {
@@ -961,6 +1000,8 @@ export class Army {
   /** L'objectif ne vaut plus rien : plus de bâtiments ni de défense autour. */
   cleared(ai: SkirmishAI, p: Platoon): boolean {
     const who = [p.targetPlayer];
+    // raid sur des collecteurs : atteint quand il n'en reste plus là
+    if (p.mission === "raid" && preyOf(ai, p.targetPlayer).some((u) => dist2(u.x, u.y, p.ox, p.oy) < (8 * TILE) ** 2)) return false;
     return ai.intel.sum(who, T.Eco, p.ox, p.oy, 8) < 1 && ai.intel.sum(who, T.Surface, p.ox, p.oy, 8) < 1;
   }
 
@@ -1233,7 +1274,8 @@ export class Army {
         else power += k.ground;
       });
       if (n === 0) continue;
-      const t = { x: x / n, y: y / n, n, power: power + air, air, tick };
+      const since = this.threat && tick - this.threat.tick <= 100 ? (this.threat.since ?? tick) : tick;
+      const t = { x: x / n, y: y / n, n, power: power + air, air, tick, since };
       postDistress(ai, t.x, t.y, power, air > power);
       if (!worst || t.power > worst.power) worst = t;
     }
@@ -1263,6 +1305,12 @@ function foesNear(ai: SkirmishAI, x: number, y: number, r: number): boolean {
     if (k && (k.ground > 0 || k.aa > 0)) found = true;
   });
   return found;
+}
+
+/** Une unité du groupe tire-t-elle en l'air ? */
+export function hitsAir(ai: SkirmishAI, us: BotUnit[]): boolean {
+  const kp = kindPowers(ai.ctx.data).units;
+  return us.some((u) => (kp[u.kind]?.aa ?? 0) > 0);
 }
 
 function centroid(us: BotUnit[]): [number, number] {

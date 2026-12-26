@@ -22,8 +22,12 @@ export function soucheWeights(ai: SkirmishAI): Record<string, number> {
   const p = aaPressure(ai);
   if (p > AA_RESPONSE) {
     w.dart = (w.dart ?? 0) + 2 + p * 2;
-    w.hornet = (w.hornet ?? 0) + 1.5;
+    // frelons selon la menace aussi (partie du 26 décembre 2026 : 5 croiseurs des Anciens, 70 000 PV et 30 drones, contre
+    // 8 frelons et 8 dards ; leurs drones comptent désormais dans la puissance aérienne, intel.ts)
+    w.hornet = (w.hornet ?? 0) + 1.5 + Math.min(4, p);
     w.spitter = (w.spitter ?? 1) * 0.8;
+    // grands cracheurs (sol et air, portée 36) contre une aviation lourde
+    if (p > 2 * AA_RESPONSE) w.great_spitter = (w.great_spitter ?? 0) + 1;
   }
   // (pas de cracheurs en plus : fragiles et à courte portée tant qu'ils ne sont pas vétérans, ils ont besoin d'une
   // ligne de carapaces devant eux)
@@ -231,8 +235,13 @@ export function broodUpgrades(ai: SkirmishAI, S: SoucheState, T: Terrain, out: C
   const lv = ai.ctx.data.broodLevels;
   if (!lv) return;
   const it = ai.ids.item;
+  // la simulation paie l'amélioration sur le seul réseau de racines de la graine-mère, que la vue du bot ne détaille pas :
+  // un ordre refusé (réserve totale suffisante, celle de ce réseau non) n'est pas renvoyé avant 2 minutes (partie du 26
+  // décembre 2026 : le même ordre refusé 41 fois, toutes les 10 secondes)
+  const tried = S.upgradeTry;
   for (const h of T.hearts) {
     if (h.upgrading || h.level + 1 >= lv.length) continue;
+    if (tried && tried.ref === h.ref && ai.tick - tried.tick < 2 * MIN) continue;
     const next = lv[h.level + 1];
     const cost = next.cost;
     const ok = cost.every(([i, n]) => (i === it.seve ? ai.me.seve : i === it.sels ? ai.me.sels : ai.stock(i)) >= n * 1.1);
@@ -242,7 +251,7 @@ export function broodUpgrades(ai: SkirmishAI, S: SoucheState, T: Terrain, out: C
     if (!ok || min < (h.level === 0 ? (full ? 2.5 : 4) : full ? 6 : 10) || ai.underPressure) continue;
     out.push(upgrade(h.ref));
     ai.log("amélioration de la graine-mère", h.ref, "niveau", h.level + 1);
-    void S;
+    S.upgradeTry = { ref: h.ref, tick: ai.tick };
     return;
   }
 }

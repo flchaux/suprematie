@@ -7,7 +7,7 @@ import type { Terrain } from "./grid.ts";
 import { SOUCHE_PERSONA } from "./personas.ts";
 import type { SoucheState } from "./state.ts";
 import { aaPressure, AA_RESPONSE } from "../strategy.ts";
-import { defenseAirRatio, DEF_AIR_RESPONSE } from "../counter.ts";
+import { citeFortress, defenseAirRatio, DEF_AIR_RESPONSE } from "../counter.ts";
 
 /** Prérequis satisfaits ? Un prérequis à choix exclusif l'est aussi par l'autre mutation de la paire. */
 export function prereqOk(ai: SkirmishAI, t: number): boolean {
@@ -27,6 +27,10 @@ export function soucheResearchList(ai: SkirmishAI, S?: SoucheState): string[] {
   if (aaPressure(ai) > AA_RESPONSE || defenseAirRatio(ai) > DEF_AIR_RESPONSE) urgent.push("s_spitters", "s_darts");
   // base menacée : épines plus solides (Racines profondes)
   if (ai.level !== "facile" && ai.landRatio > 1.5) urgent.push("s_spitters", "s_shells", "s_deep_roots");
+  // aviation ennemie forte (croiseurs des Anciens, drones compris) : frelons, après les dards
+  if (aaPressure(ai) > 2 * AA_RESPONSE) urgent.push("s_membranes", "s_hornets");
+  // Cité des Anciens plus forte que notre armée : pilonneurs (siège hors de portée de ses tourelles et de ses drones)
+  if (citeFortress(ai)) urgent.push("s_sporangia", "s_bile_glands", "s_great_spitters", "s_pounders");
   return [...urgent, ...P.research];
 }
 

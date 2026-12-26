@@ -15,6 +15,8 @@ import { aaPressure, aaBaseDue, AA_RESPONSE } from "../strategy.ts";
 import { oreLevels } from "../mines.ts";
 
 const MIN = 1200;
+/** Frondaisons au plus au-delà de `maxLeaves` quand les sels débordent et que la sève manque. */
+const EXTRA_LEAVES = 12;
 
 /** Une tâche à donner : où elle se passe et les ordres (pour le semeur choisi). */
 export interface Task {
@@ -297,7 +299,15 @@ export function soucheBuilders(ai: SkirmishAI, S: SoucheState, T: Terrain): SBui
     L.push({ name: "bulbe", prio: 120, make: () => organTask(ai, "bulbe", b.bulb, placeNear(ai, S, T, keep, b.bulb, hx - ex * 5, hy - ey * 5, 12, 0, 3)) });
   }
   // frondaisons : la sève vient de l'herbe mangée
-  const wantLeaves = Math.min(P.maxLeaves, Math.floor(P.leaves + min * P.leavesPerMin * (easy ? 0.6 : 1)));
+  // les sels débordent et la sève manque : des frondaisons au-delà du plafond, deux de plus par tranche de 2 minutes,
+  // douze au plus (partie du 26 décembre 2026 : 36 frondaisons de 15 à 45 minutes, sève presque toujours à 0, sels au
+  // plafond de 22 à 70 minutes)
+  const sappy = ai.me.sels > store * 0.9 && ai.me.seve < store * 0.3 && min > 10;
+  if (sappy && !easy && ai.tick - (S.extraLeavesAt ?? 0) >= 2 * MIN && (S.extraLeaves ?? 0) < EXTRA_LEAVES) {
+    S.extraLeaves = (S.extraLeaves ?? 0) + 2;
+    S.extraLeavesAt = ai.tick;
+  }
+  const wantLeaves = Math.min(P.maxLeaves + (S.extraLeaves ?? 0), Math.floor(P.leaves + min * P.leavesPerMin * (easy ? 0.6 : 1)));
   if (n(b.leaves) < wantLeaves && organRoom && affordable(ai, b.leaves, 0.8)) {
     L.push({ name: "frondaison", prio: n(b.leaves) < 2 ? 110 : 80, make: () => organTask(ai, "frondaison", b.leaves, bestLeaf(ai, S, T, keep)) });
   }
@@ -633,7 +643,7 @@ function nearestShore(ai: SkirmishAI, hx: number, hy: number, r: number, avoid: 
  * l'état sauvegardé (`SoucheState.live`) : un bot repris d'une sauvegarde relit les puits au même tick que l'original
  * (gardé à part, le bot repris relisait tout de suite et ne décidait plus comme l'original).
  */
-function liveWells(ai: SkirmishAI, S: SoucheState, T: Terrain): number {
+export function liveWells(ai: SkirmishAI, S: SoucheState, T: Terrain): number {
   const c = S.live;
   if (c && ai.tick - c.tick < 600 && ai.tick >= c.tick) return c.n;
   let n = 0;

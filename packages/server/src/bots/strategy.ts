@@ -1,7 +1,7 @@
 // Stratégie militaire de l'IA : choix de l'adversaire, rapports de force, objectifs d'attaque sur les cartes
 // de menace (intel.ts) et appels à l'aide entre alliés. Les pelotons (army.ts), les usines et les builders
 // s'en servent pour savoir qui attaquer et où.
-import type { BotBuilding, GameData } from "@supreme/shared";
+import type { BotBuilding, BotUnit, GameData } from "@supreme/shared";
 import { isFauna, hasTech, BUILD_FULL, Layer } from "@supreme/shared";
 import { TILE, dist2 } from "./util.ts";
 import { T, kindPowers, type Distress } from "./intel.ts";
@@ -114,14 +114,37 @@ export function aaBaseDue(ai: SkirmishAI): boolean {
   return ai.tick >= (AA_BASE_MINUTE[ai.level] ?? 15) * 1200;
 }
 
+/** Valeur d'un collecteur des Anciens comme objectif de raid (son prix est de 75 ; il est leur seul revenu de masse). */
+const COLLECTOR_VALUE = 300;
+/** Distance (cases) à la Cité en deçà de laquelle un collecteur n'est pas une proie : ses drones portent à 45 cases. */
+const COLLECTOR_SAFE = 50;
+
+/**
+ * Collecteurs des Anciens du joueur `p` hors de portée de sa Cité (`COLLECTOR_SAFE`) : unités volantes sans arme, posées
+ * sur leur gisement, souvent loin de toute défense. Proies des raids qui tirent en l'air (`objective`, `prey`).
+ */
+export function preyOf(ai: SkirmishAI, p: number): BotUnit[] {
+  const k = ai.ids.u.l_collector;
+  if (k === undefined) return [];
+  const c = ai.unitById(ai.view.players[p]?.commander ?? 0);
+  const out: BotUnit[] = [];
+  for (const u of ai.view.units) {
+    if (u.owner !== p || u.kind !== k || u.carried) continue;
+    if (c && dist2(u.x, u.y, c.x, c.y) < (COLLECTOR_SAFE * TILE) ** 2) continue;
+    out.push(u);
+  }
+  return out;
+}
+
 /**
  * Objectif d'attaque chez un adversaire (LOUD : plan d'attaque sur les cartes de menace).
  * mode 1 : assaut terrestre (valeur / défense au sol), 2 : frappe aérienne (valeur / antiaérien),
  * 3 : raid (installations isolées, la défense compte beaucoup).
  * Au sol, un point où un peloton vient d'échouer (repli, objectif trop défendu en route) passe après les autres
- * pendant 4 minutes (`Army.setAside`).
+ * pendant 4 minutes (`Army.setAside`). `prey` (raid qui tire en l'air) : les collecteurs isolés des Anciens aussi
+ * (`preyOf`).
  */
-export function objective(ai: SkirmishAI, p: number, power: number, landOnly: boolean, mode: number): [number, number] | null {
+export function objective(ai: SkirmishAI, p: number, power: number, landOnly: boolean, mode: number, prey = false): [number, number] | null {
   const I = ai.intel;
   const seen = new Set<number>();
   const comp = landOnly ? landComponents(ai.ctx.map) : null;
@@ -146,6 +169,28 @@ export function objective(ai: SkirmishAI, p: number, power: number, landOnly: bo
     if (score > bs) {
       bs = score;
       best = [x, y];
+    }
+  }
+  // raid qui tire en l'air : les collecteurs isolés, par cellule (moins défendus que tout bâtiment, en général)
+  if (prey && mode === 3) {
+    const cells = new Map<number, [number, number, number]>();
+    for (const u of preyOf(ai, p)) {
+      if (comp && comp[Math.floor(u.y / TILE) * ai.ctx.map.w + Math.floor(u.x / TILE)] !== home) continue;
+      const c = I.cell(u.x, u.y);
+      const e = cells.get(c);
+      if (e) e[2] += COLLECTOR_VALUE;
+      else cells.set(c, [u.x, u.y, COLLECTOR_VALUE]);
+    }
+    for (const [x, y, value] of cells.values()) {
+      const threat = ai.enemySum(T.Surface, x, y, 22) + ai.enemySum(T.AntiAir, x, y, 22) * 0.5;
+      const dist = Math.sqrt(dist2(x, y, bx, by)) / TILE;
+      let score = Math.pow(value, 0.6) / (1 + (threat / Math.max(1, power)) * 5) / (1 + dist / 250);
+      if (threat > power * 1.3) score *= 0.15;
+      if (ai.army.setAsideNear(x, y, ai.tick)) score *= 0.1;
+      if (score > bs) {
+        bs = score;
+        best = [x, y];
+      }
     }
   }
   // le commandant adverse : sa destruction élimine le joueur (assaut seulement)

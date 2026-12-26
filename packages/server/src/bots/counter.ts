@@ -9,7 +9,7 @@
 import type { GameData } from "@supreme/shared";
 import { BUILD_FULL, CAT, Layer, unitMult } from "@supreme/shared";
 import { TILE, unitsNear } from "./util.ts";
-import { kindPowers } from "./intel.ts";
+import { citeKinds, citePower, kindPowers } from "./intel.ts";
 import { AIR_REAL, AA_FLOOR, SIEGE_RANGE } from "./strategy.ts";
 import type { SkirmishAI } from "./ai.ts";
 
@@ -57,7 +57,11 @@ export function defenseProfile(ai: SkirmishAI): DefenseProfile | null {
   const bs = ai.ix.buildingsBy[t] ?? [];
   let x = 0;
   let y = 0;
-  if (bs.length) {
+  const ck = citeKinds(data);
+  const cite = ai.unitById(ai.view.players[t].commander);
+  // Anciens : la base est la Cité posée (leurs relais, loin d'elle, déplaceraient le barycentre)
+  if (cite && cite.kind === ck.cite) [x, y] = [cite.x, cite.y];
+  else if (bs.length) {
     for (const b of bs) {
       x += b.x * TILE + TILE;
       y += b.y * TILE + TILE;
@@ -75,6 +79,13 @@ export function defenseProfile(ai: SkirmishAI): DefenseProfile | null {
     const k = kp.units[u.kind];
     if (!ud || !k) return;
     if (ud.shieldR > 0) d.shields++;
+    // Cité posée et bâtiments de dalle : défenses fixes (`CiteKinds`, intel.ts)
+    if (u.kind === ck.slab || u.kind === ck.cite) {
+      const p = u.kind === ck.slab ? ck.slabPower : citePower(data, slabsOf(ai, u.owner), Math.min(1, u.hp / Math.max(1, ud.hp)));
+      d.fixed += p;
+      d.aa += p;
+      return;
+    }
     const hpf = Math.sqrt(Math.max(0.05, Math.min(1, u.hp / Math.max(1, ud.hp))));
     d.aa += k.aa * hpf;
     if (k.air) {
@@ -102,6 +113,26 @@ export function defenseProfile(ai: SkirmishAI): DefenseProfile | null {
   }
   d.armor = hp > 0 ? armored / hp : 0;
   return d;
+}
+
+/**
+ * L'adversaire visé est une Cité des Anciens dont la défense fixe (Cité, bâtiments de dalle, drones : `CiteKinds`)
+ * dépasse notre armée mobile : son siège demande des pilonneurs (portée 70, hors des tourelles à 30 cases et des
+ * drones à 45), qui viennent tard dans la liste de recherche de la Souche (souche/research.ts).
+ */
+export function citeFortress(ai: SkirmishAI): boolean {
+  const d = ai.defense;
+  if (!d || ai.level === "facile") return false;
+  const c = ai.unitById(ai.view.players[d.player]?.commander ?? 0);
+  return !!c && c.kind === citeKinds(ai.ctx.data).cite && d.fixed > Math.max(100, ai.intel.land[ai.ctx.slot]);
+}
+
+/** Bâtiments de dalle (unités `l_dalle`) d'un joueur des Anciens. */
+export function slabsOf(ai: SkirmishAI, owner: number): number {
+  const slab = citeKinds(ai.ctx.data).slab;
+  let n = 0;
+  if (slab >= 0) for (const u of ai.view.units) if (u.owner === owner && u.kind === slab) n++;
+  return n;
 }
 
 /** Aviation en défense de la cible rapportée à notre antiaérien mobile (unités au sol, au moins 150) ; 0 sans aviation

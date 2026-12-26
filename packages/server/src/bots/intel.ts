@@ -29,6 +29,8 @@ export const T = {
 } as const;
 export type T = (typeof T)[keyof typeof T];
 const NL = 5;
+/** Durée d'un combat (s) sur laquelle une soute à drones des Anciens se vide (puissance de ses drones). */
+const DRONE_FIGHT_S = 30;
 
 interface KindPower {
   ground: number; // puissance contre le sol
@@ -37,6 +39,58 @@ interface KindPower {
 }
 
 const kindCache = new WeakMap<GameData, { units: KindPower[]; buildings: KindPower[]; value: number[] }>();
+
+/**
+ * Défense d'une Cité des Anciens posée, que les armes des fiches ne disent pas (partie du 26 décembre 2026, Souche contre
+ * Anciens : huit assauts de 25 à 78 organismes décimés à 35-45 cases de la Cité, sa défense estimée de 563 à 1 804) :
+ * - chaque bâtiment de dalle (`l_dalle`, sans arme dans sa fiche) compte comme une tourelle de défense (arme de la
+ *   tourelle de dalle, `citeGuns.slab[2]`, sol et air, 3 000 PV) : la vue ne dit pas ce qui est bâti sur la dalle ;
+ * - la Cité elle-même : ses points de vie plus ceux de sa bulle (niveau 1 : 4 000 points, plus 1 500 par dalle), et à
+ *   ses canons s'ajoutent ses drones (soute `droneBay` : 8 drones, plus 2 par tourelle, de 1 200 points de dégâts
+ *   chacun en comptant leurs rebonds, lâchés en 30 s de combat ; une dalle sur deux comptée comme tourelle).
+ * Les deux vont dans les défenses fixes (`T.Fixed`, `turrets`) : la Cité posée ne bouge pas, et son siège se prépare
+ * comme celui d'une base de tourelles (`siegeRatio`, `counterDefense`).
+ */
+export interface CiteKinds {
+  /** types de la Cité posée et du bâtiment de dalle (-1 : absents des données) */
+  cite: number;
+  slab: number;
+  /** puissance d'un bâtiment de dalle (sol et air) */
+  slabPower: number;
+  /** dégâts par seconde de la Cité nue (canons) et des drones de sa soute de départ */
+  citeDps: number;
+  droneDps: number;
+  /** dégâts par seconde de drones de plus par dalle */
+  droneDpsPerSlab: number;
+}
+const CITE_BUBBLE = 4000;
+const SLAB_BUBBLE = 1500;
+const citeCache = new WeakMap<GameData, CiteKinds>();
+export function citeKinds(data: GameData): CiteKinds {
+  let c = citeCache.get(data);
+  if (c) return c;
+  const cite = data.units.findIndex((u) => u.key === "cite");
+  const slab = data.units.findIndex((u) => u.key === "l_dalle");
+  const gun = (data as { citeGuns?: { slab?: number[][] } }).citeGuns?.slab?.[1]?.[0];
+  const w = gun !== undefined ? data.weapons[gun] : undefined;
+  const slabHp = slab >= 0 ? data.units[slab].hp : 3000;
+  const slabPower = w ? Math.sqrt(slabHp * dps(w)) : 0;
+  let citeDps = 0;
+  if (cite >= 0) for (const wi of data.units[cite].weapons) if (data.weapons[wi]) citeDps += dps(data.weapons[wi]);
+  const bay = cite >= 0 ? data.units[cite].droneBay : null;
+  const droneDps = bay ? (bay[0] * bay[4]) / DRONE_FIGHT_S : 0;
+  const droneDpsPerSlab = bay ? bay[4] / DRONE_FIGHT_S : 0;
+  c = { cite, slab, slabPower, citeDps, droneDps, droneDpsPerSlab };
+  citeCache.set(data, c);
+  return c;
+}
+/** Puissance d'une Cité posée qui a `slabs` bâtiments de dalle (voir `CiteKinds`), à `hpf` de ses points de vie. */
+export function citePower(data: GameData, slabs: number, hpf: number): number {
+  const c = citeKinds(data);
+  if (c.cite < 0) return 0;
+  const hp = data.units[c.cite].hp * hpf + CITE_BUBBLE + SLAB_BUBBLE * slabs;
+  return Math.sqrt(hp * (c.citeDps + c.droneDps + c.droneDpsPerSlab * slabs));
+}
 
 /** dégâts par seconde de l'arme `w` tirée par une unité de puissance `power` (%, puissance du palier) */
 function dps(w: { dmg: number; cooldown: number; salvo: number }, power = 100): number {
@@ -55,6 +109,13 @@ export function kindPowers(data: GameData): { units: KindPower[]; buildings: Kin
       if (!w) continue;
       if (w.mask & M_GROUND) g += dps(w, u.power);
       if (w.mask & M_AIR) a += dps(w, u.power);
+    }
+    // Anciens : les drones de la soute (sol et air ; voir `CiteKinds`) comptent avec les armes (le croiseur, dont le
+    // rayon ne fait que 7,5 dégâts par seconde, en lance 6 de 1 200 points : il paraissait sans danger)
+    const bay = u.droneBay;
+    if (bay) {
+      g += (bay[0] * bay[4]) / DRONE_FIGHT_S;
+      a += (bay[0] * bay[4]) / DRONE_FIGHT_S;
     }
     return { ground: Math.sqrt(u.hp * g), aa: Math.sqrt(u.hp * a), air: u.layer === Layer.Air };
   });
@@ -117,8 +178,29 @@ export class Intel {
     const kp = kindPowers(data);
     // unités de commandement de toutes les races (robot, Reine, Arche) : hors de l'armée de terre
     const cmd = data.units.map((u) => !!u.commander);
+    // Cité des Anciens posée : ses bâtiments de dalle et sa défense réelle (`CiteKinds`)
+    const ck = citeKinds(data);
+    const slabs = new Array(np).fill(0);
+    if (ck.slab >= 0) for (const u of view.units) if (u.kind === ck.slab && u.owner < np) slabs[u.owner]++;
+    const fixed = (owner: number, x: number, y: number, power: number) => {
+      const L = this.layers[owner];
+      const c = this.cell(x, y);
+      L[T.Surface][c] += power;
+      L[T.Fixed][c] += power;
+      L[T.AntiAir][c] += power;
+      this.turrets[owner] += power;
+      this.aaTurrets[owner] += power;
+    };
     for (const u of view.units) {
       if (u.carried || u.owner >= np) continue;
+      if (u.kind === ck.slab) {
+        fixed(u.owner, u.x, u.y, ck.slabPower * Math.sqrt(Math.max(0.05, Math.min(1, u.hp / Math.max(1, data.units[u.kind].hp)))));
+        continue;
+      }
+      if (u.kind === ck.cite) {
+        fixed(u.owner, u.x, u.y, citePower(data, slabs[u.owner], Math.max(0.05, Math.min(1, u.hp / Math.max(1, data.units[u.kind].hp)))));
+        continue;
+      }
       const k = kp.units[u.kind];
       if (!k || (k.ground === 0 && k.aa === 0)) continue;
       // les points de vie restants comptent : une unité blessée pèse moins

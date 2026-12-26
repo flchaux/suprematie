@@ -12,6 +12,7 @@ import type { SkirmishAI } from "../ai.ts";
 import { isWater, type Terrain } from "./grid.ts";
 import type { SoucheState } from "./state.ts";
 import { waterCapped } from "./water.ts";
+import { liveWells } from "./growth.ts";
 
 const MIN = 1200;
 
@@ -118,7 +119,7 @@ function shoreNear(ai: SkirmishAI, cx: number, cy: number, r: number): boolean {
  * Nourrir la graine-mère qui pousse : des graines-mères poussées y sont ralliées (leurs organismes y vont se
  * sacrifier dès l'éclosion, ponte.rs) et pondent l'espèce qui rapporte le plus de sève par seconde de couvée
  * (brood.ts). Avec une seule graine-mère poussée, seulement quand la sève déborde ou que l'eau plafonne l'armée (sinon
- * l'armée d'abord) ; avec plusieurs, la plus proche nourrit, les autres font l'armée. Sous la menace : on arrête.
+ * l'armée d'abord) ou que l'eau manque, puits au plafond ; avec plusieurs, la plus proche nourrit, les autres font l'armée. Sous la menace : on arrête.
  */
 export function feedHearts(ai: SkirmishAI, S: SoucheState, T: Terrain, out: Cmd[]): void {
   const g = growingHearts(ai, T)[0];
@@ -126,7 +127,12 @@ export function feedHearts(ai: SkirmishAI, S: SoucheState, T: Terrain, out: Cmd[
   let want: number[] = [];
   if (g && grown.length && !ai.underPressure && !ai.baseInvaded()) {
     const rich = ai.me.seve > Math.max(1, ai.me.store) * 0.5 || waterCapped(ai, S);
-    if (grown.length >= 2 || rich) {
+    // l'eau manque et les puits sont au plafond (dix par graine-mère poussée, growth.ts) : seule la nouvelle graine-mère
+    // donne plus d'eau, donc plus d'armée (partie du 26 décembre 2026 : apport d'eau figé de 12 à 50 minutes, deuxième
+    // graine-mère poussée en 43 minutes, nourrie seulement de la sève en surplus)
+    const need = ai.me.eauNeed ?? 0;
+    const thirsty = ai.tick > 12 * 1200 && need > (ai.me.eauSupply ?? 0) * 0.8 && liveWells(ai, S, T) >= 10 * grown.length;
+    if (grown.length >= 2 || rich || thirsty) {
       let best = grown[0];
       for (const h of grown) if (Math.hypot(h.x - g.x, h.y - g.y) < Math.hypot(best.x - g.x, best.y - g.y)) best = h;
       want = [best.ref];

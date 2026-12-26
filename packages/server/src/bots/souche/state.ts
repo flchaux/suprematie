@@ -86,6 +86,11 @@ export interface SoucheState {
   reachBonus?: number;
   /** graines-mères ralliées sur la graine-mère en croissance : leurs portées s'y sacrifient (absent : aucune) */
   feeders?: number[];
+  /** frondaisons voulues au-delà de `maxLeaves` (sels qui débordent, sève vide : growth.ts) et tick du dernier ajout */
+  extraLeaves?: number;
+  extraLeavesAt?: number;
+  /** amélioration de graine-mère refusée : graine-mère et tick, pour ne pas renvoyer l'ordre aussitôt (brood.ts) */
+  upgradeTry?: { ref: number; tick: number };
   /** dernière recherche d'une place de graine-mère */
   heartTry?: number;
   /** portées pondues pour une graine-mère en croissance (tick, sève, durée en ticks) : comptées tant qu'elles couvent ou marchent */
