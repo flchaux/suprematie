@@ -526,10 +526,11 @@ export const CITE_VIEW_MODS = 1 << 9;
 /** Dalles de la Cité (sim legataires::croissance::STAGES). */
 export const CITE_SLOTS = 36;
 /**
- * Lettre de chaque bâtiment de dalle, dans l'ordre de leurs numéros (1 à 10, sim legataires::batiments) : hangars,
- * défense, savoir, réacteur, silo de masse, antiaérien, forge, anneaux, dock amiral, canon à longue portée.
+ * Lettre de chaque bâtiment de dalle, dans l'ordre de leurs numéros (1 à 11, sim legataires::batiments) : hangars,
+ * défense, savoir, réacteur, silo de masse, antiaérien, forge, anneaux, dock amiral, canon à longue portée, brûleur de
+ * masse.
  */
-export const CITE_SLOT_LETTERS = "hdsrmafnqc";
+export const CITE_SLOT_LETTERS = "hdsrmafnqcb";
 /**
  * Clés de condition des bâtiments de dalle dans le modèle de la Cité (« dalle7_d » : la tourelle de la dalle du stade
  * 7 ; assets/models/legataires.ts, `slotKey`) : dalle (de 0) × 16 + numéro du bâtiment.
