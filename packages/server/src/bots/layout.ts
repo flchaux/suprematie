@@ -209,6 +209,8 @@ export interface Module {
 export const ARSENAL_ID = 100;
 /** Réseau des tapis de combustible (fuel.ts, `fuelBeltBuilder`) : ni un module ni l'arsenal. */
 export const FUEL_NET = 250;
+/** Niveau du milieu d'un tapis de combustible (voir `planFuelBelt`). */
+const FUEL_FLOOR = 2;
 /** Coût d'une case de couloir pour un tapis de combustible (une case libre : 1). */
 const LANE_COST = 2;
 /** Coût d'une case de la zone de tête d'un module pour un tapis de combustible. */
@@ -1394,17 +1396,19 @@ export class Planner {
 
 
   /**
-   * Emplacement d'un bâtiment 2 × 2 (`kind`) collé à une face du bâtiment carré (bx, by, s) : générateur de secours
-   * collé au dépôt qui a l'hydrocarbure (fuel.ts, panne totale). Les cases libres du plan d'abord ; sinon toute place
-   * que la simulation accepte (les abords d'un dépôt de mine sont gardés libres par le plan).
+   * Emplacement d'un bâtiment carré (`kind`, 2 × 2 ou plus) collé à une face du bâtiment carré (bx, by, s) : générateur
+   * collé au dépôt qui a l'hydrocarbure (fuel.ts, power.ts), réacteur à cristal collé au dépôt de l'arsenal (reactor.ts).
+   * Les cases libres du plan d'abord ; sinon toute place que la simulation accepte (les abords d'un dépôt de mine sont
+   * gardés libres par le plan).
    */
   gluedSpot(kind: number, bx: number, by: number, s: number, avoid: [number, number][] = []): [number, number] | null {
+    const n = this.ids.data.buildings[kind].w;
     const cands: [number, number][] = [];
-    for (let k = -1; k < s; k++) cands.push([bx - 2, by + k], [bx + s, by + k], [bx + k, by - 2], [bx + k, by + s]);
+    for (let k = 1 - n; k < s; k++) cands.push([bx - n, by + k], [bx + s, by + k], [bx + k, by - n], [bx + k, by + s]);
     // (`avoid` : coins de bâtiments 2 × 2 déjà prévus là, pas encore posés)
-    const clash = (x: number, y: number) => avoid.some(([ax, ay]) => Math.abs(ax - x) < 2 && Math.abs(ay - y) < 2);
+    const clash = (x: number, y: number) => avoid.some(([ax, ay]) => ax < x + n && x < ax + 2 && ay < y + n && y < ay + 2);
     for (const strict of [true, false]) {
-      for (const [x, y] of cands) if (!clash(x, y) && (!strict || this.areaFree(x, y, 2)) && this.sim.canPlace(this.slot, kind, x, y, 0)) return [x, y];
+      for (const [x, y] of cands) if (!clash(x, y) && (!strict || this.areaFree(x, y, n)) && this.sim.canPlace(this.slot, kind, x, y, 0)) return [x, y];
     }
     return null;
   }
@@ -1614,15 +1618,28 @@ export class Planner {
     if (!best) return this.fail("pas de chemin du dépôt de la mine au dépôt du générateur");
     const belt = this.ids.b.belt1;
     const out: Placement[] = [];
-    for (let k = 0; k < best.length; k++) {
+    const n = best.length;
+    const dirs = best.map((i, k) => (k + 1 < n ? dirOf((best[k + 1] % W) - (i % W), ((best[k + 1] / W) | 0) - ((i / W) | 0)) : bestEnd));
+    // Niveaux : le tapis monte au niveau 2 dès qu'il le peut et ne redescend au sol que pour entrer dans le dépôt
+    // d'arrivée (un changement de niveau ne se fait que tout droit : deux cases de même sens). Au-dessus du sol, il ne
+    // fait plus mur aux tapis des liaisons et des modules posés plus tard ; au niveau 2, aucun tapis au sol ne s'y
+    // branche (un ascenseur ne relie que deux niveaux voisins). Partie solo, graine 7001 : deux tapis au sol autour de
+    // la zone de tête du module principal, plus aucune liaison du dépôt principal, recherche bloquée au palier 3.
+    const up: number[] = new Array(n).fill(0);
+    const dn: number[] = new Array(n).fill(0);
+    for (let k = 1; k < n; k++) up[k] = Math.min(FUEL_FLOOR, up[k - 1] + (dirs[k] === dirs[k - 1] ? 1 : 0));
+    for (let k = n - 2; k >= 0; k--) dn[k] = Math.min(FUEL_FLOOR, dn[k + 1] + (dirs[k] === dirs[k + 1] ? 1 : 0));
+    for (let k = 0; k < n; k++) {
       const i = best[k];
       const x = i % W;
       const y = (i / W) | 0;
-      const d = k + 1 < best.length ? dirOf((best[k + 1] % W) - x, ((best[k + 1] / W) | 0) - y) : bestEnd;
-      this.plan[i] = P_BELT;
-      this.bdir[i] = d;
-      this.bnet[i] = FUEL_NET;
-      out.push({ kind: belt, x, y, dir: d, tag: "fuel" });
+      const f = Math.min(up[k], dn[k]);
+      if (f === 0) {
+        this.plan[i] = P_BELT;
+        this.bdir[i] = dirs[k];
+        this.bnet[i] = FUEL_NET;
+      }
+      out.push({ kind: belt, x, y, dir: dirs[k] | (f << 3), tag: "fuel" });
     }
     // relais du tapis sans compter la zone du générateur principal
     const k = this.poles.findIndex((p) => p.x === main[0] && p.y === main[1] && p.s === main[2]);

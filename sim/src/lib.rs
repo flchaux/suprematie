@@ -533,6 +533,25 @@ pub extern "C" fn tile_info(x: i32, y: i32) -> i32 {
     )
 }
 
+/// Comme `tile_info`, au niveau `floor` (0 : le sol ; 1 et 2 : tapis surélevés), -1 hors de la carte ou du niveau.
+#[no_mangle]
+pub extern "C" fn tile_info_floor(x: i32, y: i32, floor: i32) -> i32 {
+    with_world(
+        |w| {
+            if !w.map.inside(x, y) || !(0..crate::map::FLOORS as i32).contains(&floor) {
+                return -1;
+            }
+            let o = w.map.occ_floor(w.map.idx(x, y), floor as u8);
+            if o == 0 {
+                return 0;
+            }
+            let b = &w.buildings[(o - 1) as usize];
+            (b.kind as i32 + 1) | (b.owner as i32) << 8 | (b.dir as i32) << 16 | (b.complete() as i32) << 20
+        },
+        -1,
+    )
+}
+
 /// Référence du bâtiment sur une case, ou 0.
 #[no_mangle]
 pub extern "C" fn building_at(x: i32, y: i32) -> u32 {

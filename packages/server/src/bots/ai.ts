@@ -416,7 +416,9 @@ export class SkirmishAI implements Bot {
   unitMap: Map<number, BotUnit> | null = null;
 
   placementState(p: Placement): number {
-    const ti = this.ctx.sim.tileInfo(p.x, p.y);
+    // tapis surélevé (niveau dans les bits 3 et 4 de la direction) : la case à son niveau
+    const floor = (p.dir >> 3) & 3;
+    const ti = floor ? this.ctx.sim.tileInfoFloor(p.x, p.y, floor) : this.ctx.sim.tileInfo(p.x, p.y);
     if (ti <= 0) return 0; // vide
     if (this.ids.sameKind((ti & 0xff) - 1, p.kind) && ((ti >> 8) & 0xff) === this.ctx.slot) return (ti >> 20) & 1 ? 3 : 1; // 1 en chantier, 3 fini
     return 2; // occupé par autre chose

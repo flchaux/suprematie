@@ -255,10 +255,32 @@ function rescueBuilder(ai: SkirmishAI, L: EngBuilder[]): void {
   });
 }
 
-/** Distance (cases) au plus entre le générateur principal et une mine de combustible qui l'alimente par tapis. */
+/** Distance (cases) au plus entre le générateur principal et une mine de combustible qui l'alimente par tapis ; plus
+ * loin (`FUEL_BELT_FAR`, coût du chemin 160 au plus) quand aucun tapis ne vit plus. */
 const FUEL_BELT_DIST = 60;
-/** Tapis de combustible au plus vers le générateur principal. */
+const FUEL_BELT_FAR = 110;
+/** Tapis de combustible vivants au plus vers le générateur principal, et tapis en tout (les morts compris). */
 const MAX_FUEL_BELTS = 3;
+const MAX_FUEL_BELTS_ALL = 8;
+/** Valeur (`wellValue`) sous laquelle le puits d'un tapis ne le nourrit plus : un puits normal au plancher vaut 0,25. */
+const BELT_WELL_MIN = 0.3;
+
+/** Dépôts (x * 4096 + y) des mines de combustible dont le puits est au plancher (`BELT_WELL_MIN`) : leurs générateurs
+ * collés n'ont plus de quoi brûler, et ne l'auront plus (`dryGens`, economy.ts). */
+export function deadFuelDepots(ai: SkirmishAI): Set<number> {
+  const out = new Set<number>();
+  for (const i of ai.fuelMines) {
+    if (wellValue(ai, i) >= BELT_WELL_MIN) continue;
+    const d = mineDepotOf(ai, i);
+    if (d) out.add(d.x * 4096 + d.y);
+  }
+  return out;
+}
+
+/** Le tapis de combustible `fb` verse encore : le dépôt de sa mine existe et son puits n'est pas au plancher. */
+function beltAlive(ai: SkirmishAI, fb: { mine: number }): boolean {
+  return !!mineDepotOf(ai, fb.mine) && wellValue(ai, fb.mine) >= BELT_WELL_MIN;
+}
 
 /** Dépôt achevé de la mine de combustible du gisement `i` (null : pas encore, ou perdu). */
 function mineDepotOf(ai: SkirmishAI, i: number): BotBuilding | null {
@@ -321,7 +343,7 @@ function fuelBeltBuilder(ai: SkirmishAI, L: EngBuilder[]): void {
     }
   }
   for (const fb of ai.fuelBelts) {
-    if (!mineDepotOf(ai, fb.mine) || fb.places.every((p) => ai.placementState(p) !== 0)) continue;
+    if (!beltAlive(ai, fb) || fb.places.every((p) => ai.placementState(p) !== 0)) continue;
     // seulement les cases manquantes, à leur coût : un tapis de 70 cases ne se repose pas en entier quand la base,
     // privée de courant, ne fait plus de plaques
     const miss = fb.places.filter((p) => ai.placementState(p) === 0);
@@ -329,16 +351,20 @@ function fuelBeltBuilder(ai: SkirmishAI, L: EngBuilder[]): void {
     return;
   }
   const dry = ai.mainGenDry.filter((d) => d).length >= 2;
-  // tapis vivants : ceux dont le dépôt de la mine existe encore (un dépôt détruit par un raid ne verse plus rien)
-  const liveN = ai.fuelBelts.filter((b) => mineDepotOf(ai, b.mine)).length;
+  // tapis vivants : ceux dont le dépôt de la mine existe encore (un dépôt détruit par un raid ne verse plus rien) et dont
+  // le puits n'est pas au plancher (partie solo, graine 7001 : les trois tapis venaient de puits proches épuisés vers 50
+  // minutes, le générateur principal est resté à sec de 60 à 95 minutes et de 110 à la fin, recherche bloquée au palier 3)
+  const liveN = ai.fuelBelts.filter((b) => beltAlive(ai, b)).length;
   // tapis de secours (deuxième, réservoir plein) : pas avant la 6e minute, quand la base n'attend plus son fer de départ
   if (liveN >= MAX_FUEL_BELTS || (liveN >= 2 && !dry) || (liveN === 1 && !dry && ai.tick < 6 * 1200)) return;
+  if (ai.fuelBelts.length >= MAX_FUEL_BELTS_ALL) return;
   const s = ai.ctx.data.buildings[mg.kind].w;
   const [cx, cy] = [mg.x + s / 2, mg.y + s / 2];
+  const far = liveN === 0 && ai.fuelBelts.length > 0;
   const mines = ai.fuelMines
-    .filter((i) => !ai.fuelBelts.some((b) => b.mine === i))
+    .filter((i) => !ai.fuelBelts.some((b) => b.mine === i) && wellValue(ai, i) >= BELT_WELL_MIN)
     .map((i) => ({ i, dep: mineDepotOf(ai, i) }))
-    .filter((m): m is { i: number; dep: BotBuilding } => !!m.dep && !arsenalFuelDepot(ai, m.dep) && Math.hypot(m.dep.x + 1 - cx, m.dep.y + 1 - cy) <= FUEL_BELT_DIST)
+    .filter((m): m is { i: number; dep: BotBuilding } => !!m.dep && !arsenalFuelDepot(ai, m.dep) && Math.hypot(m.dep.x + 1 - cx, m.dep.y + 1 - cy) <= (far ? FUEL_BELT_FAR : FUEL_BELT_DIST))
     .sort((a, b) => Math.hypot(a.dep.x - cx, a.dep.y - cy) - Math.hypot(b.dep.x - cx, b.dep.y - cy) || a.i - b.i);
   if (!mines.length) {
     // le générateur principal manque de combustible et aucune mine n'est à portée de tapis : une mine de plus
@@ -362,7 +388,7 @@ function fuelBeltBuilder(ai: SkirmishAI, L: EngBuilder[]): void {
         for (const { i, dep } of mines.slice(0, 3)) {
           // tapis de secours (un tapis vivant déjà, réservoir plein) : court seulement (graine 7304, J0 : 113 cases, autant
           // de plaques, pour une mine à 18 cases)
-          const belt = P.planFuelBelt(dep.x, dep.y, at[0], at[1], [mg.x, mg.y, s], avoid, 20000, liveN > 0 && !dry ? 60 : 120);
+          const belt = P.planFuelBelt(dep.x, dep.y, at[0], at[1], [mg.x, mg.y, s], avoid, far ? 40000 : 20000, liveN > 0 && !dry ? 60 : far ? 160 : 120);
           if (!belt) continue;
           const places = depot ? [depot, ...belt] : belt;
           ai.fuelBelts.push({ mine: i, places });
