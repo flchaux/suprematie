@@ -346,6 +346,8 @@ fn overlapping_wells_share_their_zone() {
     steps(&mut w, 400);
     let got = w.nets[net].eau - gift(t0, w.tick);
     assert!(got <= (eau::WELL_MAX * 20 / 100) as i32 + 2, "deux puits collés : {got} eau en 20 s");
+    // l'apport compté pour l'entretien (barre de l'eau, bots) est ce qu'ils tirent vraiment, partage compris
+    assert_eq!(w.players[0].thirst.supply, eau::SOURCE * 60 + (r1 + r2) * 60, "apport de deux puits collés");
     // un troisième à l'écart : zone à lui, tout son débit, sans rien changer aux deux autres
     let p3 = mk(&mut w, hx + 3 + eau::WELL_SPREAD, hy);
     assert_eq!(eau::well_rate(&w, p3), eau::WELL_MAX, "à l'écart");

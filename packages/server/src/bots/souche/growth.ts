@@ -611,9 +611,15 @@ function wreckNearSoil(ai: SkirmishAI, T: Terrain): [number, number] | null {
 
 // ---------- Eau ----------
 
-/** Écart (cases) gardé entre un nouveau puits au bord de l'eau et nos autres puits : leurs zones se chevauchent en
- * deçà, et chaque maille commune est partagée (eau::share_at ; plus de chevauchement du tout à 32 cases). */
+/** Écart (cases) gardé entre un nouveau puits (au bord de l'eau ou sur un forage) et nos autres puits : leurs zones se
+ * chevauchent en deçà, et chaque maille commune est partagée (eau::share_at ; plus de chevauchement du tout à 32 cases,
+ * à peine 6 % de leur zone à 24). */
 const WELL_GAP = 24;
+
+/** Le puits (ou forage) en (x, y) est-il à moins de `WELL_GAP` cases d'un des puits `others` (coins d'emprise) ? */
+function crowded(x: number, y: number, others: readonly { x: number; y: number; ref: number }[], self = -1): boolean {
+  return others.some((o) => o.ref !== self && (o.x - x) ** 2 + (o.y - y) ** 2 < WELL_GAP * WELL_GAP);
+}
 
 /** Case d'eau la plus proche du cœur à moins de `r` cases (bord d'un lac) ; à `WELL_GAP` cases au moins des puits
  * `avoid` (cases d'emprise). `fresh` : eau douce seulement (sans la Désalinisation, pas de puits au bord de la mer). */
@@ -639,7 +645,8 @@ function nearestShore(ai: SkirmishAI, hx: number, hy: number, r: number, avoid: 
 }
 
 /**
- * Puits qui tirent encore au moins 15 % du débit maximal (fiche ; relu toutes les 30 s). Le compte gardé est dans
+ * Puits qui tirent encore au moins 15 % du débit maximal (fiche ; relu toutes les 30 s), et leur débit total compté en
+ * puits pleins (`S.live.flow`, partage des zones compris : `wellFlow`). Le compte gardé est dans
  * l'état sauvegardé (`SoucheState.live`) : un bot repris d'une sauvegarde relit les puits au même tick que l'original
  * (gardé à part, le bot repris relisait tout de suite et ne décidait plus comme l'original).
  */
@@ -647,17 +654,26 @@ export function liveWells(ai: SkirmishAI, S: SoucheState, T: Terrain): number {
   const c = S.live;
   if (c && ai.tick - c.tick < 600 && ai.tick >= c.tick) return c.n;
   let n = 0;
+  let flow = 0;
   for (const w of T.byKind.get(ai.ids.b.well) ?? []) {
     if (w.build < BUILD_FULL) {
       n++;
+      flow++;
       continue;
     }
     const info = ai.ctx.sim.infoBuilding(w.ref) as { souche?: { well?: { rate: number; max: number } } } | null;
     const well = info?.souche?.well;
     if (!well || well.rate * 1000 >= well.max * 150) n++;
+    flow += well ? Math.min(1, well.rate / Math.max(1, well.max)) : 1;
   }
-  S.live = { tick: ai.tick, n };
+  S.live = { tick: ai.tick, n, flow };
   return n;
+}
+
+/** Débit de nos puits en puits pleins (partage des zones et nappes entamées compris ; relu avec `liveWells`). */
+export function wellFlow(ai: SkirmishAI, S: SoucheState, T: Terrain): number {
+  const n = liveWells(ai, S, T);
+  return S.live?.flow ?? n;
 }
 
 /** Graine-mère poussée autour de laquelle forer : celle qui a le moins de forages et de puits à 45 cases (centre, nombre). */
@@ -684,18 +700,19 @@ function waterBuilders(ai: SkirmishAI, S: SoucheState, T: Terrain, keep: Uint8Ar
   const wells = liveWells(ai, S, T);
   // l'eau entretient l'armée (chaque organisme boit selon sa taille) : c'est elle qui limite l'armée. Un puits de plus
   // dès que le besoin (œufs qui couvent compris) approche l'apport, ou que la sève déborde (de quoi pondre plus) ;
-  // dix puits qui tirent par graine-mère poussée : l'eau grandit avec l'expansion (nouvelles nappes autour de chaque
-  // graine-mère), pas d'un coup en début de partie
+  // l'équivalent de dix puits pleins par graine-mère poussée (des puits qui se partagent une zone ou tirent une nappe
+  // entamée comptent pour leur débit) : l'eau grandit avec l'expansion (nouvelles nappes autour de chaque graine-mère),
+  // pas d'un coup en début de partie
   const need = (ai.me.eauNeed ?? 0) + pendingThirst(ai, S);
   const supply = ai.me.eauSupply ?? 0;
   const short = need > supply * 0.8 || (ai.me.eauDry ?? 0) > 0;
   const rich = ai.me.seve > ai.me.store * 0.6 && min > 4;
   const base = Math.min(maxWells, min < 0.4 ? 0 : min < 6 ? 1 : min < 12 ? 2 : 3);
-  const want = Math.min(10 * Math.max(1, T.hearts.length), Math.max(base, short || rich ? wells + 1 : 0));
-  if (wells >= want) return;
+  const want = Math.max(base, short || rich ? wells + 1 : 0);
+  if (wells >= want || wellFlow(ai, S, T) >= 10 * Math.max(1, T.hearts.length)) return;
   const low = ai.me.eau < 120 || need > supply;
-  // loin de nos autres puits : des puits serrés sur la même côte se partagent la même zone
-  const ours = T.byKind.get(b.well) ?? [];
+  // loin de nos autres puits : des puits serrés se partagent la même zone (forages en cours d'amélioration compris)
+  const ours = [...(T.byKind.get(b.well) ?? []), ...(T.byKind.get(b.borehole) ?? []).filter((h) => h.upgrading)];
   // sans la Désalinisation, le rivage d'un lac seulement (la mer ne donne rien)
   const fresh = !ai.has(ai.ids.t.s_desalination);
   let shore = nearestShore(ai, hx, hy, 40, ours, fresh);
@@ -729,7 +746,8 @@ function waterBuilders(ai: SkirmishAI, S: SoucheState, T: Terrain, keep: Uint8Ar
   // un forage faible vaut mieux que rien quand on n'a encore aucun puits ; 28 essais au plus autour de chaque graine-mère
   const tried = Math.min(S.boreholes.size, near);
   const minRate = wells === 0 && tried >= 4 ? 60 : 160;
-  const good = holes.filter((h) => rate(h) >= minRate).sort((p, q) => rate(q) - rate(p) || p.ref - q.ref);
+  // un forage trop près de nos puits ne devient pas un puits : il ne ferait que prendre leur eau
+  const good = holes.filter((h) => rate(h) >= minRate && !crowded(h.x, h.y, ours, h.ref)).sort((p, q) => rate(q) - rate(p) || p.ref - q.ref);
   for (const h of good.slice(0, 2)) {
     const onSoil = T.soil[h.y * T.w + h.x] || T.soil[(h.y + 1) * T.w + h.x + 1];
     if (onSoil && !h.unpowered) {
@@ -746,17 +764,21 @@ function waterBuilders(ai: SkirmishAI, S: SoucheState, T: Terrain, keep: Uint8Ar
   const maxDig = min < 3 ? 2 : 3;
   if (digging >= maxDig || tried > 28) return;
   // la nappe est un bruit lisse : on sonde autour du meilleur forage s'il en a un peu, sinon de plus en plus loin
-  const probe = holes.filter((h) => rate(h) > 0 && rate(h) < minRate && Math.hypot(h.x - hx, h.y - hy) <= 45).sort((p, q) => rate(q) - rate(p) || p.ref - q.ref)[0];
+  // (pas autour d'un forage dans la zone de nos puits : le puits qu'on y trouverait ne ferait que prendre leur eau)
+  const probe = holes.filter((h) => rate(h) > 0 && rate(h) < minRate && Math.hypot(h.x - hx, h.y - hy) <= 45 && !crowded(h.x, h.y, ours, h.ref)).sort((p, q) => rate(q) - rate(p) || p.ref - q.ref)[0];
   out.push({
     name: "forage",
     prio: low ? 100 : 74,
     make: () => {
-      for (let k = 0; k < 12; k++) {
+      // abords de la graine-mère déjà pris par nos puits : les essais s'éloignent (2 cases de plus à chacun, 64 au plus)
+      for (let k = 0; k < 16; k++) {
         const a = ai.random() * Math.PI * 2;
-        const [ox, oy, r] = probe ? [probe.x + 1, probe.y + 1, 10 + Math.floor(ai.random() * 5)] : [hx, hy, Math.min(40, 7 + tried * 3) + Math.floor(ai.random() * 8)];
+        const [ox, oy, r] = probe && k < 8 ? [probe.x + 1, probe.y + 1, 10 + Math.floor(ai.random() * 5)] : [hx, hy, Math.min(64, Math.min(40, 7 + tried * 3) + Math.floor(ai.random() * 8) + 2 * k)];
         const x = Math.round(ox + Math.cos(a) * r);
         const y = Math.round(oy + Math.sin(a) * r);
         if (all.some((h) => Math.abs(h.x - x) < 9 && Math.abs(h.y - y) < 9)) continue;
+        // pas de forage dans la zone d'un de nos puits : il n'en deviendrait pas un
+        if (crowded(x, y, ours)) continue;
         if ([...S.reserved.keys()].some((kk) => kk.startsWith(b.borehole + ":") && Math.abs(Number(kk.split(":")[1]) - x) < 9 && Math.abs(Number(kk.split(":")[2]) - y) < 9)) continue;
         if (ai.enemySum(IT.Surface, x * TILE, y * TILE, 14) > 0) continue;
         const at = placeAny(ai, S, keep, b.borehole, x, y, 3);

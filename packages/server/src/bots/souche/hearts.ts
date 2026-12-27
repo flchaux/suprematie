@@ -139,8 +139,14 @@ export function feedHearts(ai: SkirmishAI, S: SoucheState, T: Terrain, out: Cmd[
     }
   }
   const had = S.feeders ?? [];
-  if (want.length === had.length && want.every((r, k) => r === had[k])) return;
-  for (const r of want) if (!had.includes(r)) out.push(rally(r, (g.x + 1.5) * TILE, (g.y + 1.5) * TILE));
+  // la graine-mère qui pousse a changé (l'autre a fini de pousser, une nouvelle est plantée) : les nourricières sont
+  // ralliées de nouveau sur elle. Sans cela, leur point de ralliement restait sur la graine-mère poussée, leurs
+  // portées n'allaient plus s'y sacrifier et restaient dans l'armée, où elles buvaient (partie du 26 décembre 2026,
+  // rejouée : 70 grands cracheurs pondus pour une graine-mère qui ne recevait rien, armée à sec)
+  const moved = want.length > 0 && S.feedFor !== g?.ref;
+  if (!moved && want.length === had.length && want.every((r, k) => r === had[k])) return;
+  for (const r of want) if (moved || !had.includes(r)) out.push(rally(r, (g.x + 1.5) * TILE, (g.y + 1.5) * TILE));
+  S.feedFor = want.length ? g?.ref : undefined;
   // celles qui ne nourrissent plus reprennent le point de ralliement de l'armée (brood.ts)
   for (const r of had) if (!want.includes(r)) S.rallied.delete(r);
   S.feeders = want;

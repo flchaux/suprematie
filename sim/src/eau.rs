@@ -136,8 +136,8 @@ pub fn upkeep(w: &mut World) -> Vec<bool> {
                 crate::souche::feed_eau(w, owner, net, gift);
             }
         } else {
-            let (cx, cy) = bb.center();
-            supply[owner as usize] += (rate_at(w, cx, cy, salt_ok(w, owner)) as u64 * crate::aide::mult_now(w, b) as u64 / 1000) as u32 * 60;
+            // ce que le puits tire vraiment (tick_well) : partage de sa zone avec les puits voisins compris
+            supply[owner as usize] += (well_rate(w, b) as u64 * crate::aide::mult_now(w, b) as u64 / 1000) as u32 * 60;
         }
     }
     // besoin des organismes, par joueur

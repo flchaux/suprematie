@@ -86,6 +86,8 @@ export interface SoucheState {
   reachBonus?: number;
   /** graines-mères ralliées sur la graine-mère en croissance : leurs portées s'y sacrifient (absent : aucune) */
   feeders?: number[];
+  /** graine-mère en croissance sur laquelle les nourricières sont ralliées (hearts.ts, feedHearts) */
+  feedFor?: number;
   /** frondaisons voulues au-delà de `maxLeaves` (sels qui débordent, sève vide : growth.ts) et tick du dernier ajout */
   extraLeaves?: number;
   extraLeavesAt?: number;
@@ -100,8 +102,9 @@ export interface SoucheState {
   /** ticks passés réserve pleine depuis la dernière épine de plus */
   fullTicks?: number;
   fullTick?: number;
-  /** puits qui tirent encore, comptés au tick `tick` (growth.ts, liveWells ; absent : à relire) */
-  live?: { tick: number; n: number };
+  /** puits qui tirent encore, et leur débit total en puits pleins (`flow`), comptés au tick `tick` (growth.ts, liveWells ;
+   * absent : à relire) */
+  live?: { tick: number; n: number; flow?: number };
 }
 
 export function newSouche(): SoucheState {
