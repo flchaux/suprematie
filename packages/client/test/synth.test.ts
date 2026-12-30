@@ -1,7 +1,7 @@
 // Synthèse des sons de combat : chaque arme du jeu et chaque classe d'explosion donne un son fini,
 // audible, borné, reproductible, et dont les variantes diffèrent.
 import { describe, expect, it } from "vitest";
-import { boomClass, BOOM_MIX, loudness, outdoorImpulse, PROJ_DEPLOY, PROJ_MANDIBLE, renderExplosion, renderOrbital, renderShot, shotMix, shotSpec, specKey, type ShotSpec } from "../src/audio/synth.ts";
+import { ARK_MIX, ARK_SET, ARK_VENT, ARK_WORK, ARK_WORK_LOOP, renderArk, boomClass, BOOM_MIX, loudness, outdoorImpulse, PROJ_DEPLOY, PROJ_MANDIBLE, renderExplosion, renderOrbital, renderShot, shotMix, shotSpec, specKey, type ShotSpec } from "../src/audio/synth.ts";
 import { weaponSounds } from "../src/audio/weaponSounds.ts";
 import type { GameData } from "@supreme/shared";
 import data from "../../../tools/viewer/data.json";
@@ -103,5 +103,24 @@ describe("synthèse des sons de combat", () => {
     expect(e / 2).toBeCloseTo(1, 2);
     // les deux canaux sont décorrélés (sauf le silence du début)
     expect(same).toBeLessThan(l.length * 0.1);
+  });
+});
+
+describe("sons de l'Arche", () => {
+  it("un relâchement de pression fort, une mécanique bouclée sans couture, une pose", () => {
+    const vent = renderArk(ARK_VENT, 0, SR);
+    check(vent, 1.5, 3.2);
+    const set = renderArk(ARK_SET, 0, SR);
+    check(set, 0.4, 1.5);
+    const work = renderArk(ARK_WORK, 0, SR);
+    expect(work.length).toBe(Math.ceil(ARK_WORK_LOOP * SR));
+    expect(work.every((v) => Number.isFinite(v) && Math.abs(v) <= 1)).toBe(true);
+    // boucle : la fin rejoint le début sans saut (bien moins que la crête)
+    expect(Math.abs(work[work.length - 1] - work[0])).toBeLessThan(0.2);
+    expect(loudness(work, SR)).toBeGreaterThan(0.03);
+    // le souffle domine au début ; la mécanique reste discrète
+    expect(ARK_MIX[ARK_VENT].target).toBeGreaterThan(ARK_MIX[ARK_WORK].target + 10);
+    // reproductible
+    expect(renderArk(ARK_VENT, 0, SR)).toEqual(vent);
   });
 });

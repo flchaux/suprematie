@@ -857,6 +857,108 @@ function deployRig(sr: number, rng: Rng): Float32Array {
   return finish(svf(o, sr, "lp", 7000, 0.7), sr, 45);
 }
 
+// ---------- Arche des Transhumants ----------
+
+/** Sons du déploiement et du repli de l'Arche (voir sfx.arkStart) : 0 le relâchement de pression du début, 1 la
+ * mécanique tenue (boucle), 2 l'Arche qui se pose à la fin. */
+export const ARK_VENT = 0;
+export const ARK_WORK = 1;
+export const ARK_SET = 2;
+/** Durée de la boucle de mécanique (s). */
+export const ARK_WORK_LOOP = 4;
+
+/**
+ * Relâchement de pression (3 s) : le clapet qui cède (claquement, tôle qui sonne), puis un grand souffle d'air
+ * comprimé qui part dans l'aigu et retombe en s'élargissant, un « whoomp » grave de la purge et une seconde bouffée
+ * plus faible quand le reste de la pression s'échappe.
+ */
+function arkVent(sr: number, rng: Rng): Float32Array {
+  const dur = 3;
+  const o = new Float32Array(Math.ceil(dur * sr));
+  const p = rng.range(0.93, 1.07);
+  const flutter = wobble(rng, 14, dur);
+  crack(o, sr, rng, { at: 0.005, gain: 0.55, width: 0.0012, fc: 1800, tau: 0.012 });
+  modes(o, sr, 0.005, [[212 * p, 0.14, 0.35], [547 * p, 0.09, 0.22], [1310 * p, 0.05, 0.12]]);
+  // souffle : bande de bruit qui part haut et descend, flottement de la turbulence
+  noiseLayer(o, sr, rng, { at: 0.02, mode: "bp", f: (t) => (1500 + 5200 * Math.exp(-t / 1.1)) * p, q: 0.75, attack: 0.012, hold: 0.4, tau: 0.6, gain: 1, am: (t) => 0.8 + 0.2 * flutter(t) });
+  noiseLayer(o, sr, rng, { at: 0.02, mode: "hp", f: 6500, q: 0.7, attack: 0.008, hold: 0.25, tau: 0.32, gain: 0.4 });
+  // purge : corps grave et coup sourd
+  noiseLayer(o, sr, rng, { at: 0.01, mode: "lp", f: 380, q: 0.8, attack: 0.01, hold: 0.12, tau: 0.35, gain: 0.75, color: "pink" });
+  toneLayer(o, sr, { at: 0.01, f0: 78 * p, f1: 40, tauPitch: 0.12, attack: 0.004, tau: 0.16, gain: 0.55 });
+  // seconde bouffée
+  noiseLayer(o, sr, rng, { at: 1.35, mode: "bp", f: 2600 * p, q: 1.1, attack: 0.05, hold: 0.12, tau: 0.28, gain: 0.3 });
+  saturate(o, 1.3);
+  return finish(svf(o, sr, "lp", 11000, 0.7), sr, 35);
+}
+
+/**
+ * Mécanique tenue de l'Arche qui se déploie (ARK_WORK_LOOP s, bouclée sans couture) : moteur grave, pompe hydraulique
+ * qui geint, écoulement d'huile, crémaillère et coups de tôle épars.
+ */
+function arkWork(sr: number, rng: Rng): Float32Array {
+  const loop = Math.ceil(ARK_WORK_LOOP * sr);
+  const fade = Math.ceil(0.5 * sr);
+  const dur = (loop + fade) / sr;
+  const o = new Float32Array(loop + fade);
+  const p = rng.range(0.94, 1.06);
+  const w1 = wobble(rng, 1.3, dur);
+  const w2 = wobble(rng, 3, dur);
+  const motor = new Float32Array(o.length);
+  toneLayer(motor, sr, { f0: 0, fn: (t) => 46 * p * (0.97 + 0.06 * w1(t)), shape: "saw", attack: 0.001, hold: dur, tau: 1, gain: 1 });
+  const mt = svf(motor, sr, "bp", 260 * p, 1.2);
+  for (let i = 0; i < o.length; i++) o[i] += mt[i] * 0.5;
+  toneLayer(o, sr, { f0: 0, fn: (t) => 212 * p * (0.96 + 0.08 * w2(t)), attack: 0.001, hold: dur, tau: 1, gain: 0.07 });
+  noiseLayer(o, sr, rng, { mode: "bp", f: 900 * p, q: 1.4, attack: 0.001, hold: dur, tau: 1, gain: 0.16, am: (t) => 0.6 + 0.4 * w2(t) });
+  // crémaillère : salves de cliquetis
+  for (let x = 0.3; x < ARK_WORK_LOOP; x += rng.range(1.1, 1.7)) {
+    for (let k = 0; k < 6; k++) noiseLayer(o, sr, rng, { at: x + k * 0.07, mode: "bp", f: 3000 * p, q: 4, attack: 0.0003, tau: 0.003, gain: 0.12 });
+  }
+  // coups de tôle et de vérins
+  for (let x = rng.range(0.1, 0.5); x < ARK_WORK_LOOP; x += rng.range(0.6, 1.2)) {
+    const f = rng.range(150, 320) * p;
+    const g = rng.range(0.15, 0.3);
+    modes(o, sr, x, [[f, 0.12, g], [f * 2.63, 0.07, g * 0.6], [f * 5.1, 0.03, g * 0.3]]);
+    noiseLayer(o, sr, rng, { at: x, mode: "lp", f: 600, q: 0.7, attack: 0.001, tau: 0.02, gain: g * 0.6 });
+  }
+  const f = svf(svf(o, sr, "lp", 6000, 0.7), sr, "hp", 30, 0.7);
+  // boucle : la fin se fond dans le début (puissance constante)
+  const y = f.slice(0, loop);
+  for (let i = 0; i < fade; i++) {
+    const u = i / fade;
+    y[i] = f[i] * Math.sqrt(u) + f[loop + i] * Math.sqrt(1 - u);
+  }
+  const pk = peak(y);
+  if (pk > 1e-9) for (let i = 0; i < y.length; i++) y[i] *= 0.97 / pk;
+  return y;
+}
+
+/** L'Arche se pose (1,4 s) : deux coups lourds des stabilisateurs, la coque qui sonne, un dernier soupir de pression. */
+function arkSet(sr: number, rng: Rng): Float32Array {
+  const o = new Float32Array(Math.ceil(1.4 * sr));
+  const p = rng.range(0.93, 1.07);
+  for (const [at, g] of [[0.02, 1], [0.17, 0.7]] as [number, number][]) {
+    toneLayer(o, sr, { at, f0: 96 * p, f1: 42, tauPitch: 0.05, attack: 0.002, tau: 0.12, gain: g });
+    noiseLayer(o, sr, rng, { at, mode: "lp", f: 420, q: 0.7, attack: 0.001, tau: 0.05, gain: g * 0.6 });
+  }
+  modes(o, sr, 0.02, [[178 * p, 0.25, 0.22], [433 * p, 0.15, 0.16], [962 * p, 0.08, 0.09]]);
+  noiseLayer(o, sr, rng, { at: 0.32, mode: "bp", f: 3000 * p, q: 1, attack: 0.02, hold: 0.05, tau: 0.2, gain: 0.22 });
+  saturate(o, 1.6);
+  return finish(svf(o, sr, "lp", 8000, 0.7), sr, 30);
+}
+
+/** Son `cls` de l'Arche (ARK_VENT, ARK_WORK, ARK_SET), variante `seed`. */
+export function renderArk(cls: number, seed: number, sr: number): Float32Array {
+  const rng = new Rng(0x4a7c1 + cls * 977 + seed * 7919);
+  return cls === ARK_VENT ? arkVent(sr, rng) : cls === ARK_WORK ? arkWork(sr, rng) : arkSet(sr, rng);
+}
+
+/** Mixage des sons de l'Arche : un relâchement fort, une mécanique discrète, une pose entre les deux. */
+export const ARK_MIX: Mix[] = [
+  { target: -26, wet: 0.45, variants: 2 },
+  { target: -41, wet: 0.25, variants: 1 },
+  { target: -32, wet: 0.4, variants: 2 },
+];
+
 /** Paramètres d'un son de tir, tirés de la définition de l'arme. */
 export interface ShotSpec {
   /** famille de projectile (Proj dans sim/src/data.rs) */
@@ -1149,7 +1251,7 @@ export function loudness(x: Float32Array, sr: number): number {
 /** Travail de synthèse confié au Worker (audio/synthWorker.ts) : un tir, une explosion, la frappe orbitale ou la réponse du terrain. */
 export interface SynthJob {
   id: number;
-  kind: "shot" | "boom" | "orbital" | "ir" | "step";
+  kind: "shot" | "boom" | "orbital" | "ir" | "step" | "ark";
   spec?: ShotSpec;
   cls?: number;
   seed: number;
@@ -1163,6 +1265,6 @@ export interface SynthResult {
 }
 
 export function runJob(j: SynthJob): SynthResult {
-  const chans = j.kind === "shot" ? [renderShot(j.spec!, j.seed, j.sr)] : j.kind === "boom" ? [renderExplosion(j.cls ?? 0, j.seed, j.sr)] : j.kind === "orbital" ? [renderOrbital(j.seed, j.sr)] : j.kind === "step" ? [renderStep(j.cls ?? 0, j.seed, j.sr)] : outdoorImpulse(j.sr);
+  const chans = j.kind === "shot" ? [renderShot(j.spec!, j.seed, j.sr)] : j.kind === "boom" ? [renderExplosion(j.cls ?? 0, j.seed, j.sr)] : j.kind === "orbital" ? [renderOrbital(j.seed, j.sr)] : j.kind === "step" ? [renderStep(j.cls ?? 0, j.seed, j.sr)] : j.kind === "ark" ? [renderArk(j.cls ?? 0, j.seed, j.sr)] : outdoorImpulse(j.sr);
   return { id: j.id, chans, loud: j.kind === "ir" ? 1 : loudness(chans[0], j.sr) };
 }

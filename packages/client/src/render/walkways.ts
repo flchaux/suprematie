@@ -17,10 +17,14 @@ import type { FrameCtx } from "./entities/common.ts";
 const RACE_TRANSH = 2;
 /** Nombre maximal de passerelles dessinées. */
 export const WALKWAYS_MAX = 4000;
-/** Longueur de la passerelle en travers de la jonction, largeur, hauteur du plancher des modules (cases). */
+/** Longueur de la passerelle en travers de la jonction, largeur, hauteur (cases) : un peu sous le plancher des modules
+ * (0,4), discrète (30 décembre 2026, demandé par l'utilisateur ; avant : largeur 0,56, hauteur 0,4, garde-corps de 0,3,
+ * acier clair brillant). */
 export const WALK_LEN = 1.1;
-export const WALK_WIDTH = 0.56;
-export const WALK_Y = 0.4;
+export const WALK_WIDTH = 0.46;
+export const WALK_Y = 0.32;
+/** Hauteur du garde-corps (main courante). */
+const RAIL_H = 0.2;
 
 /** Emprise d'un bâtiment transhumant terminé (cases), et son joueur. */
 export interface WalkBuilding {
@@ -149,16 +153,16 @@ function walkwayGeometry(): THREE.BufferGeometry {
   };
   const hw = WALK_WIDTH / 2;
   // longerons et caillebotis : barreaux en travers et deux lisses en long
-  box(1, 0.05, 0.04, 0, -0.03, hw - 0.02);
-  box(1, 0.05, 0.04, 0, -0.03, -hw + 0.02);
-  for (let k = 0; k < 9; k++) box(0.035, 0.025, WALK_WIDTH - 0.06, -0.45 + k * 0.1125, 0, 0);
-  box(1, 0.02, 0.025, 0, 0, hw / 3);
-  box(1, 0.02, 0.025, 0, 0, -hw / 3);
+  box(1, 0.04, 0.03, 0, -0.025, hw - 0.015);
+  box(1, 0.04, 0.03, 0, -0.025, -hw + 0.015);
+  for (let k = 0; k < 9; k++) box(0.03, 0.02, WALK_WIDTH - 0.05, -0.45 + k * 0.1125, 0, 0);
+  box(1, 0.015, 0.02, 0, 0, hw / 3);
+  box(1, 0.015, 0.02, 0, 0, -hw / 3);
   // garde-corps : poteaux, main courante et lisse intermédiaire de chaque côté
   for (const s of [1, -1]) {
-    for (const x of [-0.46, 0, 0.46]) box(0.03, 0.3, 0.03, x, 0.15, s * (hw - 0.02));
-    box(1, 0.03, 0.035, 0, 0.3, s * (hw - 0.02));
-    box(1, 0.02, 0.02, 0, 0.16, s * (hw - 0.02));
+    for (const x of [-0.46, 0, 0.46]) box(0.022, RAIL_H, 0.022, x, RAIL_H / 2, s * (hw - 0.015));
+    box(1, 0.022, 0.025, 0, RAIL_H, s * (hw - 0.015));
+    box(1, 0.015, 0.015, 0, RAIL_H * 0.53, s * (hw - 0.015));
   }
   const g = mergeGeometries(parts, false) ?? new THREE.BoxGeometry(1, 0.05, WALK_WIDTH);
   for (const p of parts) p.dispose();
@@ -189,7 +193,8 @@ export class Walkways {
   builds = 0;
 
   constructor() {
-    const mat = new THREE.MeshStandardNodeMaterial({ color: 0x8c949c, roughness: 0.42, metalness: 0.75 });
+    // acier terni, presque couleur de terre : il ne brille plus au soleil (avant : 0x8c949c, rugosité 0,42, métal 0,75)
+    const mat = new THREE.MeshStandardNodeMaterial({ color: 0x6b665c, roughness: 0.72, metalness: 0.35 });
     this.mesh = new THREE.InstancedMesh(walkwayGeometry(), mat, WALKWAYS_MAX);
     this.mesh.count = 0;
     this.mesh.frustumCulled = false;
