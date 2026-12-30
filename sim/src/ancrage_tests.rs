@@ -706,3 +706,108 @@ fn only_one_mining_cart_leaves_for_a_site() {
     assert_eq!(miners(&w), 2, "un seul mineur détourné");
     assert_eq!(carts[..3].iter().filter(|&&c| crate::chariots::detoured(&w, c)).count(), 1);
 }
+
+/// Le camp repart : les chariots de l'Arche rentrent à bord (un chariot loin la rattrape, sans retarder le départ),
+/// voyagent avec elle, et ressortent autour d'elle au déploiement suivant ; celui qui extrayait reprend son gisement.
+#[test]
+fn the_ark_carries_its_carts_and_lets_them_out_when_it_deploys() {
+    let (mut w, ark) = game();
+    let (bx, by) = (w.arks[0].bx, w.arks[0].by);
+    let mut carts = crate::chariots::ark_carts(&w, ark);
+    while carts.len() < 3 {
+        carts.push(crate::chariots::spawn_cart(&mut w, crate::drones::Store::U(ark)).expect("chariot"));
+    }
+    let (miner, far) = (carts[0], carts[2]);
+    spot(&mut w, IRON_ORE, bx + 20, by);
+    let id = w.unit_id(miner) as i32;
+    order(&mut w, O_HARVEST, &[0, bx + 20, by, 1, id]);
+    // un chariot envoyé loin
+    let fid = w.unit_id(far) as i32;
+    let (fx, fy) = ((bx - 34) * TILE, by * TILE);
+    order(&mut w, O_MOVE, &[0, fx, fy, 1, fid, fx, fy]);
+    steps(&mut w, 300);
+    fold(&mut w, ark);
+    steps(&mut w, LIFT_TICKS + 2);
+    assert_eq!(w.arks[0].anchor, ST_FREE, "l'Arche n'attend personne");
+    let aid = w.unit_id(ark);
+    assert!(carts[..2].iter().all(|&c| w.units.cold[c].carried_by == aid), "les chariots proches sont à bord");
+    assert_ne!(w.units.cold[far].carried_by, aid, "le chariot loin n'est pas encore arrivé");
+    assert!(matches!(w.units.cold[far].orders.first(), Some(&Order::Enter { target }) if target == aid), "il la rejoint");
+    assert!(matches!(w.units.cold[miner].orders.first(), Some(&Order::Harvest { .. })), "son extraction attend à bord");
+    steps(&mut w, 400);
+    assert_eq!(w.units.cold[far].carried_by, aid, "le chariot loin l'a rattrapée");
+    assert_eq!(w.units.cold[ark].cargo.len(), 3);
+    assert!(crate::render::info_unit(&w, aid).contains(&format!("\"cargoKinds\":[{0},{0},{0}]", U_T_CART)), "fiche de l'Arche : chariots à bord");
+    // en route : ils voyagent avec elle
+    let (x, y) = (w.units.x[ark], w.units.y[ark]);
+    move_to(&mut w, ark, x + 12 * TILE, y);
+    steps(&mut w, 600);
+    assert!(carts.iter().all(|&c| (w.units.x[c], w.units.y[c]) == (w.units.x[ark], w.units.y[ark])));
+    // déployée : ils ressortent autour d'elle, l'extracteur retourne à son gisement (à portée)
+    deploy(&mut w, ark);
+    steps(&mut w, ANCHOR_TICKS + 5);
+    assert_eq!(w.arks[0].anchor, ST_ANCHORED);
+    assert!(w.units.cold[ark].cargo.is_empty());
+    for &c in &carts {
+        assert_eq!(w.units.cold[c].carried_by, NONE, "sorti");
+        assert!(crate::fixed::dist(w.units.x[c], w.units.y[c], w.units.x[ark], w.units.y[ark]) < 8 * TILE, "autour de l'Arche");
+    }
+    assert!(matches!(w.units.cold[miner].orders.first(), Some(&Order::Harvest { x, y }) if (x, y) == (bx + 20, by)), "il reprend son gisement");
+}
+
+/// L'Arche détruite : ses chariots à bord sortent vivants autour d'elle.
+#[test]
+fn carts_aboard_a_destroyed_ark_get_out_alive() {
+    let (mut w, ark) = game();
+    let carts = crate::chariots::ark_carts(&w, ark);
+    assert!(!carts.is_empty());
+    fold(&mut w, ark);
+    steps(&mut w, LIFT_TICKS + 2);
+    let aid = w.unit_id(ark);
+    assert!(carts.iter().all(|&c| w.units.cold[c].carried_by == aid));
+    // une seconde Arche garde le joueur en vie
+    w.spawn_unit(U_ARK, 0, w.units.x[ark] + 60 * TILE, w.units.y[ark]);
+    w.units.hp[ark] = 0;
+    w.dead_units.push(ark as u32);
+    steps(&mut w, 2);
+    for &c in &carts {
+        assert!(w.units.alive[c] && w.units.hp[c] > 0, "vivant");
+        assert_eq!(w.units.cold[c].carried_by, NONE, "sorti");
+    }
+}
+
+/// Une foreuse reliée au camp par une passerelle (de l'autre côté d'une allée d'une case) se replie avec lui, et se
+/// redéploie au déploiement suivant sur un gisement libre de son minerai à portée de l'Arche (sa place d'avant n'en a
+/// pas).
+#[test]
+fn a_drill_across_an_alley_folds_with_the_camp_and_redeploys_on_a_deposit() {
+    let (mut w, ark) = game();
+    let (bx, by) = (w.arks[0].bx, w.arks[0].by);
+    // allée d'une case entre l'emprise de l'Arche (4 × 4) et la foreuse
+    spot(&mut w, IRON_ORE, bx + BASE + 1, by + 1);
+    let f = crate::buildings::place_building(&mut w, 0, B_T_DRILL, bx + BASE + 1, by + 1, 0).expect("pose");
+    crate::buildings::complete_building(&mut w, f);
+    w.tnets.dirty = true;
+    steps(&mut w, 2);
+    assert!(crate::ancrage::linked(&w, f), "reliée au camp par la passerelle");
+    fold(&mut w, ark);
+    steps(&mut w, 2);
+    assert!(buildings(&w, B_T_DRILL).is_empty(), "la foreuse se replie avec le camp");
+    let drills = units(&w, U_CH_DRILL);
+    assert_eq!(drills.len(), 1);
+    steps(&mut w, LIFT_TICKS + crate::transhumants::FOLD_TICKS as u32 + 40);
+    // plus loin, un gisement de fer à portée, mais pas à la place d'avant de la foreuse
+    let (x, y) = (w.units.x[ark], w.units.y[ark]);
+    move_to(&mut w, ark, x - 30 * TILE, y);
+    steps(&mut w, 1600);
+    let (nx, ny) = (w.units.x[ark] / TILE, w.units.y[ark] / TILE);
+    spot(&mut w, IRON_ORE, nx - 12, ny + 8);
+    deploy(&mut w, ark);
+    steps(&mut w, ANCHOR_TICKS + 5);
+    assert_eq!(w.arks[0].anchor, ST_ANCHORED);
+    steps(&mut w, 1200);
+    let d = buildings(&w, B_T_DRILL);
+    assert_eq!(d.len(), 1, "redéployée");
+    let bb = &w.buildings[d[0]];
+    assert_eq!(crate::transhumants::spot_under(&w, bb.x, bb.y, 2, 2), (w.map.spots.len() - 1) as u32, "sur le gisement libre");
+}

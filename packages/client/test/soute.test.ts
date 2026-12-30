@@ -32,3 +32,13 @@ describe("bouton de la rampe du Porte-faix", () => {
     expect(rampButton(3, 3, 3)).toMatchObject({ lower: false, label: "Se relever", state: "3 sur 3 posés" });
   });
 });
+
+describe("chariots à bord de l'Arche", () => {
+  it("la fiche de l'Arche compte ses chariots, six places ; un transport garde les siennes", async () => {
+    const { aboardCap, ARK_CARTS } = await import("../src/game/soute.ts");
+    expect(aboardCap("ark", 0)).toBe(ARK_CARTS);
+    expect(ARK_CARTS).toBe(6);
+    expect(aboardCap("hauler", 12)).toBe(12);
+    expect(aboardCap("tank", 0)).toBe(0);
+  });
+});

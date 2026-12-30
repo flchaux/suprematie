@@ -39,7 +39,7 @@
   import { PRIO_BUTTONS, priorityNote, prioritySummary } from "../game/priority.ts";
   import { SURPLUS_BUTTONS, SURPLUS_KEEPS, surplusKeepShown, surplusRule, surplusSame, surplusSummary } from "../game/surplus.ts";
   import { STANCES, STANCE_HOLD, stanceBuilding, stanceTitle, stanceUnit } from "../game/stances.ts";
-  import { cargoGroups, rampButton } from "../game/soute.ts";
+  import { aboardCap, cargoGroups, rampButton } from "../game/soute.ts";
   import { modeState } from "../render/unitMode.ts";
   import { droneCarriers, rackHeld, rackState } from "../game/citeDrones.ts";
   import OutpostPanel from "./OutpostPanel.svelte";
@@ -1537,10 +1537,10 @@
         <div class="status build"><span class="led"></span>Livre {dv.item ? (d.items[dv.item]?.name.toLowerCase() ?? "un objet") : "sa soute"}{dv.x >= 0 ? ` au dépôt (${dv.x}, ${dv.y})` : ""}</div>
       {/if}
       {@const ud = d.units[ui.selUnits[0].kind]}
-      {#if carryOf(ud) > 0 && ui.unitInfo.cargoKinds}
-        <!-- transport : unités à bord, par type (soute.ts) -->
+      {#if aboardCap(ud.key, carryOf(ud)) > 0 && ui.unitInfo.cargoKinds && (ud.key !== "ark" || ui.unitInfo.cargoKinds.length > 0)}
+        <!-- transport : unités à bord, par type (soute.ts) ; Arche : ses chariots, embarqués au repli du camp -->
         {@const aboard = cargoGroups(ui.unitInfo.cargoKinds)}
-        <div class="row"><span class="kicker">À bord</span><span class="num small">{ui.unitInfo.cargoKinds.length} / {carryOf(ud)}</span>{#if !aboard.length}<span class="dim small">· soute vide</span>{/if}</div>
+        <div class="row"><span class="kicker">{ud.key === "ark" ? "Chariots à bord" : "À bord"}</span><span class="num small">{ui.unitInfo.cargoKinds.length} / {aboardCap(ud.key, carryOf(ud))}</span>{#if !aboard.length}<span class="dim small">· soute vide</span>{/if}</div>
         {#if aboard.length}
           <div class="groups">
             {#each aboard as a}

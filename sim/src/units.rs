@@ -1869,6 +1869,10 @@ pub fn carry_of(kind: u16) -> usize {
 
 /// Le transport `carrier` peut-il embarquer l'unité `t` (place à bord, même joueur, taille, couche) ?
 pub fn can_load(w: &World, carrier: usize, t: usize) -> bool {
+    // Arche des Transhumants : ses chariots de convoi seulement, au repli du camp (arche_bord.rs)
+    if w.units.kind[carrier] == U_ARK {
+        return crate::arche_bord::boards(w, carrier, t);
+    }
     let cap = carry_of(w.units.kind[carrier]);
     let tk = w.units.kind[t];
     let td = udef(tk);
@@ -1892,7 +1896,10 @@ pub fn load_unit(w: &mut World, carrier: usize, t: usize) {
     if !can_load(w, carrier, t) {
         return;
     }
-    clear_orders(w, t);
+    // (un chariot qui monte dans l'Arche garde ses ordres suivants : il les reprend en sortant, arche_bord.rs)
+    if w.units.kind[carrier] != U_ARK {
+        clear_orders(w, t);
+    }
     let cid = w.unit_id(carrier);
     let tid = w.unit_id(t);
     w.units.cold[t].carried_by = cid;
