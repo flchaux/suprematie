@@ -451,6 +451,26 @@ fn nomad_crafters_eat_twice_the_raw_resources() {
     assert_eq!(input_need(B_T_FURNACE, RECIPES[rec("steel") as usize].inputs[0]), 4, "les plaques ne comptent pas double");
 }
 
+/// L'assembleur nomade fait un engrenage en 3 s, pas en 1 s comme la recette (`GEAR_TIME_TRANSH`, `craft_time`) : 20 par
+/// minute au plus, qui mangent 40 plaques. Les autres recettes et l'assembleur des Industriels gardent leur durée.
+#[test]
+fn the_nomad_assembler_makes_a_gear_in_three_seconds() {
+    let (mut w, x, y) = base();
+    let h = put(&mut w, B_T_HOLD, x, y + 20, RECIPE_NONE);
+    put(&mut w, B_T_ASSEMBLER, x + 2, y + 20, rec("gear"));
+    stock(&mut w, h, IRON_PLATE, 400);
+    steps(&mut w, 200);
+    let made = w.players[0].produced[GEAR as usize];
+    steps(&mut w, 1200);
+    let made = w.players[0].produced[GEAR as usize] - made;
+    assert!((19..=21).contains(&made), "une minute : {made} engrenages, pas 60");
+    let g = rec("gear") as usize;
+    assert_eq!(craft_time(B_T_ASSEMBLER, g), 3 * RECIPES[g].time as u32);
+    assert_eq!(craft_time(B_ASSEMBLER1, g), RECIPES[g].time as u32, "Industriels : inchangé");
+    let c = rec("cable") as usize;
+    assert_eq!(craft_time(B_T_ASSEMBLER, c), RECIPES[c].time as u32, "câbles : inchangé");
+}
+
 /// Une fonderie automatique servie par une foreuse collée garde son minerai, même à côté d'une soute qui en a un autre.
 #[test]
 fn a_hold_does_not_change_the_ore_of_a_furnace_fed_by_a_drill() {

@@ -363,7 +363,7 @@ fn building_words(w: &World, b: usize, broods: &[(u32, u32)], out: &mut Vec<i32>
     let (aux1, aux2) = match def.class {
         BClass::Crafter => {
             let pr = if bb.recipe != RECIPE_NONE && bb.working {
-                (bb.progress as u64 * 1000 / (RECIPES[bb.recipe as usize].time as u64 * crate::buildings::RECIPE_SCALE as u64).max(1)) as i32
+                (bb.progress as u64 * 1000 / (craft_time(bb.kind, bb.recipe as usize) as u64 * crate::buildings::RECIPE_SCALE as u64).max(1)) as i32
             } else {
                 0
             };

@@ -595,7 +595,7 @@ fn craft_info(w: &World, i: usize) -> (u8, u32) {
         return (RECIPE_NONE, 0);
     }
     let r = (c - 1) as usize;
-    let pct = w.building(w.arks[i].dock).map_or(0, |d| w.buildings[d].progress * 1000 / (RECIPES[r].time as u32).max(1));
+    let pct = w.building(w.arks[i].dock).map_or(0, |d| w.buildings[d].progress * 1000 / craft_time(craft_kind(r), r).max(1));
     (r as u8, pct.min(1000))
 }
 
@@ -617,7 +617,7 @@ pub fn craft(w: &mut World, i: usize) {
     let st = crate::drones::Store::B(d);
     let owner = w.buildings[d].owner as usize;
     // une fois par seconde, et à la fin d'un cycle : les ingrédients sont-ils là, le produit a-t-il sa place ?
-    let done = w.buildings[d].progress >= rec.time as u32;
+    let done = w.buildings[d].progress >= craft_time(kind, r);
     if done || !w.buildings[d].working {
         if !done && !(w.tick + d as u32).is_multiple_of(20) {
             return;

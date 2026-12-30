@@ -447,7 +447,11 @@ fn the_deployed_ark_smelts_in_its_hold() {
     let gear = RECIPES.iter().position(|r| r.key == "gear").unwrap();
     order(&mut w, O_SET_RECIPE, &[dr, gear as i32]);
     let gears = stock(&w, d, GEAR);
+    // (engrenages : trois fois la durée de la recette, comme l'assembleur nomade, `craft_time`)
+    assert_eq!(craft_time(B_T_ASSEMBLER, gear), 3 * RECIPES[gear].time as u32);
     steps(&mut w, RECIPES[gear].time as u32 + 40);
+    assert_eq!(stock(&w, d, GEAR), gears, "pas encore : un engrenage en 3 s");
+    steps(&mut w, 2 * RECIPES[gear].time as u32 + 20);
     assert!(stock(&w, d, GEAR) > gears, "engrenages assemblés");
     // le camp repart et revient : elle garde sa recette
     fold(&mut w, ark);

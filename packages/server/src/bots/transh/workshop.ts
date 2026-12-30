@@ -83,7 +83,9 @@ export function econWants(ai: TranshAI): [string, number][] {
   else if (camp && geyserFor(ai, camp) >= 0) w.push(["ch_generator", ai.buildingsOf("t_generator").length + 1]);
   w.push(["ch_furnace", 4], ["ch_lab", 1], ["ch_furnace", 6]);
   w.push(["ch_drill", 4], ["ch_hold", 1 + Math.max(2, outs)]);
-  w.push(["ch_assembler", 3], ["ch_furnace", 8]);
+  // quatre assembleurs : le quatrième fait des engrenages (`assemblerRoles` ; 20 par minute depuis le 30 décembre 2026,
+  // un seul n'en donnait pas assez : armée et attaques en retard sur les graines 8001 à 9112)
+  w.push(["ch_assembler", asm(4)], ["ch_furnace", 8]);
   if (m > 4) w.push(["ch_workshop", 2]);
   w.push(["ch_lab", 2], ["ch_furnace", 10]);
   // foreuses de fer : une de plus toutes les trois minutes (avant-postes), avec leur soute
@@ -309,7 +311,9 @@ function craftWanted(ai: TranshAI): string | null {
   const n = (k: string) => ai.core(ai.ids.item[k]);
   // (aussi tant qu'ils sont moins de 60 et les plaques abondantes : l'atelier en demande 48, et le camp restait à 22
   // engrenages et 300 plaques de 3 à 12 minutes, sans atelier ; graine 7001)
-  if ((n("gear") < 20 && n("iron_plate") >= 30) || (n("gear") < 60 && n("iron_plate") >= 80)) return "gear";
+  // (120 depuis le 30 décembre 2026 : l'assembleur nomade n'en fait plus que 20 par minute, et les plaques abondaient
+  // pendant que modules et unités attendaient leurs engrenages ; graine 8203)
+  if ((n("gear") < 20 && n("iron_plate") >= 30) || (n("gear") < 120 && n("iron_plate") >= 80)) return "gear";
   // (minerai métallique de la Fonte mixte : les plaques qui manquent le plus ; sans lui, 90 en dormaient dans la soute)
   const mixed = n("iron_plate") <= n("copper_plate") ? "iron_plate_mixed" : "copper_plate_mixed";
   const ores: [string, string][] = [["iron_ore", "iron_plate"], ["copper_ore", "copper_plate"], ["metal_ore", mixed]];

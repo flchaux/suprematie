@@ -512,9 +512,12 @@ function steelWanted(ai: TranshAI): boolean {
   });
 }
 
-/** Recettes voulues pour les assembleurs, dans l'ordre (les recettes pas encore permises sont sautées). */
+/** Recettes voulues pour les assembleurs, dans l'ordre (les recettes pas encore permises sont sautées). Un deuxième
+ *  assembleur d'engrenages dès le quatrième : depuis le 30 décembre 2026, l'assembleur nomade en fait 20 par minute (60
+ *  avant), et tout module, l'atelier et la plupart des unités en demandent (seul, le second venait en huitième place : armée
+ *  et attaques en retard, 8 jalons manqués au lieu de 2 sur les graines 8001 à 9112). */
 export function assemblerRoles(ai: TranshAI): string[] {
-  const roles = ["gear", "cable", "circuit"];
+  const roles = ["gear", "cable", "circuit", "gear"];
   if (ai.tp.troops.harrow || ai.tp.troops.towed_gun || ai.tp.bastions) roles.push("ammo");
   if (recipeOk(ai, "engine")) roles.push("engine");
   roles.push("circuit", "cable", "gear");
