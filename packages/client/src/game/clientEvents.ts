@@ -27,6 +27,15 @@ import { fuseRefusalText } from "./chimere.ts";
 import type { AlertKind } from "./alertPings.ts";
 import { PROJ_BITE } from "../render/meleeStrike.ts";
 import { shieldHit } from "../render/shieldImpacts.ts";
+import { ArkSoundTracker, type ArkSoundSink } from "./arkSound.ts";
+
+/** Son du déploiement et du repli des Arches (game/arkSound.ts), suivi d'une image à l'autre. */
+const arkSound = new ArkSoundTracker();
+const ARK_SINK: ArkSoundSink = {
+  start: (id, near, pan, fold, vent) => sfx.arkStart(id, near, pan, fold, vent),
+  move: (id, near, pan) => sfx.arkMove(id, near, pan),
+  stop: (id, done) => sfx.arkStop(id, done),
+};
 
 // ---------- pings ----------
 /** Signale un point (cases) à son équipe ; dans une démo, seulement à soi. */
@@ -106,6 +115,8 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
     return (vis[cz * vw + cx] & 1) !== 0;
   };
   const fx = sc.entities?.effects; // absent en mode sans rendu
+  const units = gc.data!.units;
+  arkSound.update(f, TILE, (k) => units[k]?.key === "ark", near, pan, seen, ARK_SINK);
   // événements des ticks joués sans image (rattrapage, vitesse accélérée), puis ceux de l'image
   const nExtra = extra ? (extra.length / 5) | 0 : 0;
   let noSkimShown = false;

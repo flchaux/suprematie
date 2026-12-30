@@ -1587,7 +1587,11 @@ fn run_order(w: &mut World, s: usize) -> u32 {
                 pop_order(w, s);
                 return NONE;
             };
-            // chariot de convoi : cale pleine, il rentre la vider à son foyer, puis revient
+            // chariot de convoi : un chantier hors du camp manque de ce que son foyer a, il le livre puis revient ici
+            // (une fois par seconde) ; cale pleine, il rentre la vider à son foyer, puis revient
+            if kind == U_T_CART && (w.tick + s as u32).is_multiple_of(20) && crate::chariots::detour(w, s) {
+                return NONE;
+            }
             if kind == U_T_CART && crate::chariots::mine_full(w, s) {
                 w.units.cold[s].timer = HV_FULL;
                 return NONE;

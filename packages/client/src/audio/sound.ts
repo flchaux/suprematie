@@ -7,7 +7,7 @@
 // l'écho d'un terrain ouvert (convolution), puis rejoint un bus commun compressé : une grosse bataille
 // reste lisible. Le nombre de voix de combat est plafonné.
 
-import { boomClass, BOOM_MIX, BOOM_NUKE, ORBITAL_MIX, PROJ_DEPLOY, PROJ_ROAR, runJob, shotMix, shotSpec, specKey, stepClass, STEP_MIX, type Mix, type SynthJob, type SynthResult } from "./synth.ts";
+import { ARK_MIX, ARK_SET, ARK_VENT, ARK_WORK, boomClass, BOOM_MIX, BOOM_NUKE, ORBITAL_MIX, PROJ_DEPLOY, PROJ_ROAR, runJob, shotMix, shotSpec, specKey, stepClass, STEP_MIX, type Mix, type SynthJob, type SynthResult } from "./synth.ts";
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -350,6 +350,70 @@ function voice(buf: AudioBuffer, near: number, pan: number, level: number, wet: 
   src.start(c.currentTime + 0.004 + delay);
 }
 
+/** Boucle de mécanique d'une Arche qui se déploie ou se replie (voir sfx.arkStart) : sa chaîne de nœuds. */
+interface ArkLoop {
+  src: AudioBufferSourceNode;
+  lp: BiquadFilterNode;
+  g: GainNode;
+  p: StereoPannerNode;
+  send: GainNode;
+}
+/** Arches qui se déploient ou se replient, par identifiant d'unité : repli ou non, départ, boucle en cours. */
+const arks = new Map<number, { fold: boolean; t0: number; loop: ArkLoop | null; near: number; pan: number }>();
+
+/** Gain et filtre d'une voix à la proximité `near` (mêmes règles que `voice`). */
+function nearGain(near: number): number {
+  return 0.08 + 0.92 * Math.pow(near, 1.5);
+}
+function nearCut(c: BaseAudioContext, near: number): number {
+  return Math.min(c.sampleRate * 0.45, 650 + 19000 * Math.pow(near, 2.4));
+}
+
+/** Lance la boucle de mécanique de l'Arche `a` (si son tampon est prêt), en fondu depuis `delay` s. */
+function arkLoopStart(a: { fold: boolean; loop: ArkLoop | null; near: number; pan: number }, delay: number): void {
+  const c = ctx;
+  if (!c || !bus || !room || a.loop || c.state !== "running") return;
+  const r = take("k" + ARK_WORK, ARK_MIX[ARK_WORK], { kind: "ark", cls: ARK_WORK });
+  if (!r) return;
+  const src = c.createBufferSource();
+  src.buffer = r.buf;
+  src.loop = true;
+  src.playbackRate.value = a.fold ? 0.9 : 1;
+  const lp = c.createBiquadFilter();
+  lp.type = "lowpass";
+  lp.Q.value = 0.5;
+  lp.frequency.value = nearCut(c, a.near);
+  const g = c.createGain();
+  const t = c.currentTime + 0.004 + delay;
+  const level = r.gain * nearGain(a.near);
+  g.gain.setValueAtTime(0.0001, c.currentTime);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(Math.max(0.0002, level), t + 1.5);
+  const p = c.createStereoPanner();
+  p.pan.value = Math.max(-0.8, Math.min(0.8, a.pan * 0.8));
+  src.connect(lp).connect(g).connect(p).connect(bus);
+  const send = c.createGain();
+  send.gain.value = ARK_MIX[ARK_WORK].wet * (0.2 + 0.25 * Math.pow(a.near, 0.7));
+  g.connect(send).connect(room);
+  src.start(t, Math.random() * 2);
+  a.loop = { src, lp, g, p, send };
+}
+
+/** Arrête en fondu la boucle `l` (0,35 s). */
+function arkLoopStop(l: ArkLoop): void {
+  const c = ctx;
+  if (!c) return;
+  const t = c.currentTime;
+  l.g.gain.cancelScheduledValues(t);
+  l.g.gain.setValueAtTime(Math.max(0.0001, l.g.gain.value), t);
+  l.g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+  l.src.stop(t + 0.4);
+  l.src.onended = () => {
+    l.p.disconnect();
+    l.send.disconnect();
+  };
+}
+
 /** Son des vérins d'un chenillard des Transhumants (voir sfx.deploy). */
 const DEPLOY_SOUND: WeaponSound = { proj: PROJ_DEPLOY, dmg: 0, aoe: 0, cooldown: 60, salvo: 1, sustain: 0 };
 
@@ -422,6 +486,58 @@ export const sfx = {
     if (r) voice(r.buf, near, pan, r.gain, m.wet, 0, (fold ? 0.88 : 1) * (0.97 + 0.06 * Math.random()));
   },
   /**
+   * Arche `id` qui commence à se déployer (ou à se replier, `fold` : le camp repart) : un grand relâchement de pression
+   * (souffle d'air comprimé, purge), puis une mécanique discrète, en boucle, qui monte en fondu sous le souffle et dure
+   * jusqu'à `arkStop`. `near`, `pan` : comme un tir ; `arkMove` les suit. Le repli rejoue tout un peu plus grave.
+   */
+  arkStart(id: number, near: number, pan = 0, fold = false, vent = true): void {
+    if (arks.has(id)) return;
+    const a: { fold: boolean; t0: number; loop: ArkLoop | null; near: number; pan: number } = { fold, t0: performance.now(), loop: null, near, pan };
+    arks.set(id, a);
+    if (volume <= 0 || near <= 0.04) return;
+    const r = vent ? take("k" + ARK_VENT, ARK_MIX[ARK_VENT], { kind: "ark", cls: ARK_VENT }) : null;
+    if (r) voice(r.buf, near, pan, r.gain, ARK_MIX[ARK_VENT].wet, 0, (fold ? 0.88 : 1) * (0.97 + 0.06 * Math.random()));
+    arkLoopStart(a, vent ? 0.5 : 0);
+  },
+  /** Arche `id` en cours de déploiement ou de repli : proximité et placement du moment (la boucle les suit). */
+  arkMove(id: number, near: number, pan = 0): void {
+    const a = arks.get(id);
+    const c = ctx;
+    if (!a || !c) return;
+    a.near = near;
+    a.pan = pan;
+    // boucle pas encore prête au départ (tampon en calcul) : elle démarre dès qu'il l'est
+    if (!a.loop) {
+      if (volume > 0 && near > 0.04) arkLoopStart(a, 0);
+      return;
+    }
+    const r = slotOf("k" + ARK_WORK);
+    const level = Math.pow(10, ARK_MIX[ARK_WORK].target / 20) / (r.loud[0] ?? 1);
+    const t = c.currentTime;
+    // (pendant le fondu d'entrée, le gain suit sa rampe)
+    if (performance.now() - a.t0 > 2200) a.loop.g.gain.setTargetAtTime(Math.max(0.0001, level * nearGain(near)), t, 0.15);
+    a.loop.lp.frequency.setTargetAtTime(nearCut(c, near), t, 0.15);
+    a.loop.p.pan.setTargetAtTime(Math.max(-0.8, Math.min(0.8, pan * 0.8)), t, 0.15);
+  },
+  /**
+   * Fin du déploiement ou du repli de l'Arche `id` : la boucle se tait en fondu ; arrivée au bout (`done`, et pas
+   * interrompue), l'Arche se pose (deux coups lourds, un dernier soupir).
+   */
+  arkStop(id: number, done: boolean): void {
+    const a = arks.get(id);
+    if (!a) return;
+    arks.delete(id);
+    if (a.loop) arkLoopStop(a.loop);
+    if (done && volume > 0 && a.near > 0.04) {
+      const r = take("k" + ARK_SET, ARK_MIX[ARK_SET], { kind: "ark", cls: ARK_SET });
+      if (r) voice(r.buf, a.near, a.pan, r.gain, ARK_MIX[ARK_SET].wet, 0, (a.fold ? 0.9 : 1) * (0.97 + 0.06 * Math.random()));
+    }
+  },
+  /** Arches dont le son de déploiement ou de repli est en cours (vérifications). */
+  arkPlaying(): number[] {
+    return [...arks.keys()];
+  },
+  /**
    * Explosion de rayon `radius` (cases) ; kind : 2 pour une unité expérimentale, 3 pour une arme nucléaire ; `power` :
    * dégâts de l'arme ou points de vie détruits. Le volume en suit un peu la puissance (`boomLoudness`).
    */
@@ -469,6 +585,7 @@ export const sfx = {
     for (let cls = 4; cls <= BOOM_NUKE; cls++) ask("b" + cls, 0, { kind: "boom", cls }, false);
     ask("o", 0, { kind: "orbital" }, false);
     for (let cls = 0; cls < STEP_MIX.length; cls++) ask("p" + cls, 0, { kind: "step", cls }, false);
+    for (let cls = ARK_VENT; cls <= ARK_SET; cls++) ask("k" + cls, 0, { kind: "ark", cls }, false);
     const dep = shotSpec(DEPLOY_SOUND);
     ask("s" + specKey(dep), 0, { kind: "shot", spec: dep }, false);
   },

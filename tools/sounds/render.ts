@@ -1,4 +1,4 @@
-// Outil d'écoute des sons de combat (audio/synth.ts), sans navigateur.
+// Outil d'écoute des sons de combat et de l'Arche (audio/synth.ts), sans navigateur.
 // Usage : node tools/sounds/render.ts <dossier>
 // Écrit dans le dossier :
 // - un WAV par arme distincte et par classe d'explosion (son brut, pour l'analyse au spectrogramme) ;
@@ -6,7 +6,7 @@
 // - montage.wav : tous les sons à la suite, mixés comme en jeu (niveau visé, écho du terrain, distance,
 //   placement gauche-droite, compression du bus), puis une escarmouche ; montage.txt : repères de temps.
 import { mkdirSync, writeFileSync } from "node:fs";
-import { renderShot, renderExplosion, renderOrbital, outdoorImpulse, shotSpec, specKey, shotMix, loudness, svf, BOOM_MIX, ORBITAL_MIX, Rng, type ShotSpec, type Mix } from "../../packages/client/src/audio/synth.ts";
+import { renderArk, ARK_VENT, ARK_WORK, ARK_SET, renderShot, renderExplosion, renderOrbital, outdoorImpulse, shotSpec, specKey, shotMix, loudness, svf, BOOM_MIX, ORBITAL_MIX, Rng, type ShotSpec, type Mix } from "../../packages/client/src/audio/synth.ts";
 import data from "../viewer/data.json" with { type: "json" };
 
 const out = process.argv[2] ?? "sons";
@@ -124,6 +124,8 @@ weapons.forEach((w, i) => {
 for (const [, list] of [...seen].sort((a, b) => weapons[a[1][0]].proj - weapons[b[1][0]].proj)) shot(shotSpec(weapons[list[0]]), 0, `[${list.join(",")}]`);
 for (let cls = 0; cls <= 6; cls++) boom(cls, 0);
 const orbital = sound("o", "orbital", () => renderOrbital(0, sr));
+// Arche des Transhumants qui se déploie : relâchement de pression, mécanique bouclée, pose (audio/sound.ts, sfx.arkStart)
+for (const [cls, name] of [[ARK_VENT, "arche-souffle"], [ARK_WORK, "arche-mecanique"], [ARK_SET, "arche-pose"]] as const) sound(`k${cls}`, name, () => renderArk(cls, 0, sr));
 const ir = outdoorImpulse(sr);
 wav(`${out}/ir.wav`, ir);
 writeFileSync(`${out}/liste.txt`, lines.join("\n") + "\n");

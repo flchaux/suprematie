@@ -632,3 +632,77 @@ fn an_idle_cart_takes_the_drill_no_cart_serves() {
     steps(&mut w, 1200);
     assert!(stock(&w, d, COPPER_ORE) > copper, "le minerai arrive à la soute du camp");
 }
+
+/// Un chariot qui extrait s'interrompt de lui-même pour livrer un chantier hors du camp qui manque de ce que la soute du
+/// camp a, puis reprend son extraction au même gisement, pour le même foyer (`chariots::detour`).
+#[test]
+fn a_mining_cart_delivers_a_site_then_mines_again() {
+    let (mut w, ark) = game();
+    let (bx, by) = (w.arks[0].bx, w.arks[0].by);
+    let d = dock(&w);
+    let carts = crate::chariots::ark_carts(&w, ark);
+    for &o in &carts[1..] {
+        w.units.alive[o] = false;
+    }
+    let c = carts[0];
+    let home = w.units.cold[c].parent;
+    spot(&mut w, IRON_ORE, bx + 12, by);
+    let id = w.unit_id(c) as i32;
+    order(&mut w, O_HARVEST, &[0, bx + 12, by, 1, id]);
+    steps(&mut w, 200);
+    assert!(matches!(w.units.cold[c].orders.first(), Some(&Order::Harvest { .. })), "il extrait");
+    // un chantier hors du camp, auquel il manque des plaques que la soute du camp a
+    spot(&mut w, COPPER_ORE, bx - 12, by - 10);
+    build(&mut w, ark, B_T_DRILL, bx - 12, by - 10);
+    let f = buildings(&w, B_T_DRILL)[0];
+    assert!(crate::chariots::site_ok(&w, f));
+    let iron = stock(&w, d, IRON_PLATE);
+    steps(&mut w, 21);
+    let site = w.building_ref(f);
+    assert!(matches!(w.units.cold[c].orders.first(), Some(&Order::Haul { site: s, feed: true }) if s == site), "il s'interrompt pour le chantier : {:?}", w.units.cold[c].orders.first());
+    assert!(matches!(w.units.cold[c].orders.get(1), Some(&Order::Harvest { x, y }) if (x, y) == (bx + 12, by)), "son extraction attend derrière");
+    steps(&mut w, grow_ticks(B_T_DRILL) + 1500);
+    assert!(w.buildings[f].complete(), "construit avec ce que le chariot apporte");
+    let cost = bdef(B_T_DRILL).cost.iter().find(|e| e.0 == IRON_PLATE).unwrap().1;
+    assert_eq!(iron - stock(&w, d, IRON_PLATE), cost, "pris dans la soute du camp, par le chariot");
+    assert!(matches!(w.units.cold[c].orders.first(), Some(&Order::Harvest { x, y }) if (x, y) == (bx + 12, by)), "il reprend l'extraction au même gisement : {:?}", w.units.cold[c].orders);
+    assert_eq!(w.units.cold[c].orders.len(), 1);
+    assert_eq!(w.units.cold[c].parent, home, "même foyer");
+    let ore = crate::drones::has(&w.units.cold[c].hold, IRON_ORE) as u32 + stock(&w, d, IRON_ORE) as u32;
+    steps(&mut w, crate::chariots::CART_HARVEST_TICKS * 3 + 200);
+    assert!(crate::drones::has(&w.units.cold[c].hold, IRON_ORE) as u32 + stock(&w, d, IRON_ORE) as u32 > ore, "il extrait de nouveau");
+}
+
+/// Un seul chariot détourné à la fois par foyer, et aucun tant qu'un chariot sans ordre peut livrer le chantier : les
+/// autres continuent d'extraire.
+#[test]
+fn only_one_mining_cart_leaves_for_a_site() {
+    let (mut w, ark) = game();
+    let (bx, by) = (w.arks[0].bx, w.arks[0].by);
+    let mut carts = crate::chariots::ark_carts(&w, ark);
+    while carts.len() < 3 {
+        carts.push(crate::chariots::spawn_cart(&mut w, crate::drones::Store::U(ark)).expect("chariot"));
+    }
+    spot(&mut w, IRON_ORE, bx + 12, by);
+    for &c in &carts[..3] {
+        let id = w.unit_id(c) as i32;
+        order(&mut w, O_HARVEST, &[0, bx + 12, by, 1, id]);
+    }
+    // un chariot sans ordre : c'est lui qui livre
+    let idle = crate::chariots::spawn_cart(&mut w, crate::drones::Store::U(ark)).expect("chariot sans ordre");
+    w.units.cold[idle].orders.clear();
+    steps(&mut w, 100);
+    spot(&mut w, COPPER_ORE, bx - 12, by - 10);
+    build(&mut w, ark, B_T_DRILL, bx - 12, by - 10);
+    steps(&mut w, 41);
+    let miners = |w: &World| carts[..3].iter().filter(|&&c| matches!(w.units.cold[c].orders.first(), Some(&Order::Harvest { .. }))).count();
+    assert!(matches!(w.units.cold[idle].orders.first(), Some(&Order::Haul { feed: true, .. })), "le chariot sans ordre livre");
+    assert_eq!(miners(&w), 3, "les mineurs continuent tant qu'un chariot sans ordre peut livrer");
+    // le chariot sans ordre perdu : un seul mineur part, même pour deux chantiers
+    w.units.alive[idle] = false;
+    spot(&mut w, IRON_ORE, bx + 14, by - 14);
+    build(&mut w, ark, B_T_DRILL, bx + 14, by - 14);
+    steps(&mut w, 41);
+    assert_eq!(miners(&w), 2, "un seul mineur détourné");
+    assert_eq!(carts[..3].iter().filter(|&&c| crate::chariots::detoured(&w, c)).count(), 1);
+}

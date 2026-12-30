@@ -316,7 +316,9 @@ pub fn haul_step(w: &mut World, s: usize, site: u32, feed: bool) {
         }
         roaming = !ark_resting(w, a);
     }
-    let Some(b) = w.building(site).filter(|&b| Store::B(b) != h && haul_ok(w, owner, b, feed)) else {
+    // (chariot détourné de son extraction, `detour` : le chantier fini, il y retourne, sans servir le module)
+    let back = feed && detoured(w, s);
+    let Some(b) = w.building(site).filter(|&b| Store::B(b) != h && haul_ok(w, owner, b, feed) && !(back && w.buildings[b].complete())) else {
         if crate::drones::total(&w.units.cold[s].hold) > 0 {
             if !cart_home_at(w, s, h) {
                 return;
@@ -755,6 +757,39 @@ pub fn supply(w: &mut World, s: usize) {
     }
 }
 
+/// Le chariot `s` est-il détourné de son extraction pour livrer un chantier (`detour`) : une navette de livraison en
+/// tête de ses ordres, l'extraction juste derrière ?
+pub fn detoured(w: &World, s: usize) -> bool {
+    let o = &w.units.cold[s].orders;
+    matches!(o.first(), Some(&Order::Haul { feed: true, .. })) && matches!(o.get(1), Some(&Order::Harvest { .. }))
+}
+
+/// Chariot `s` en extraction (ordre Harvest, du joueur ou non), une fois par seconde : un chantier hors du camp à
+/// GATHER_RANGE au plus de son foyer à l'arrêt (soute, Arche déployée) manque de quelque chose que ce foyer a (sans ce
+/// qu'il garde pour les ateliers) ou que le chariot porte, et aucun chariot ne le sert : il s'interrompt. La navette de
+/// livraison passe devant l'extraction (même gisement, même foyer), qui reprend quand le chantier est fini ou que le
+/// foyer n'a plus rien à lui porter. Pas tant qu'un chariot sans ordre du même foyer peut s'en charger (`supply`), et un
+/// seul chariot détourné à la fois par foyer : les autres continuent d'extraire. Vrai s'il s'interrompt.
+pub fn detour(w: &mut World, s: usize) -> bool {
+    let Some(h) = cart_home(w, s) else { return false };
+    if matches!(h, Store::U(_)) {
+        return false; // Arche en route : rien à livrer
+    }
+    let (owner, home) = (w.units.owner[s], w.units.cold[s].parent);
+    let busy = (0..w.units.alive.len()).any(|o| {
+        o != s && w.units.alive[o] && w.units.kind[o] == U_T_CART && w.units.owner[o] == owner && w.units.cold[o].parent == home && w.units.cold[o].carried_by == NONE && (w.units.cold[o].orders.is_empty() || detoured(w, o))
+    });
+    if busy {
+        return false;
+    }
+    let Some((site, true)) = mission(w, s, h, true) else { return false };
+    crate::units::clear_goal(w, s);
+    w.units.cold[s].orders.insert(0, Order::Haul { site, feed: true });
+    set_phase(w, s, HAUL_OUT);
+    w.units.cold[s].work = 0;
+    true
+}
+
 /// Mission du chariot `s` (foyer `h` à l'arrêt) pour `supply` : (référence du module, livraison) ; seulement un
 /// chantier avec `sites`.
 fn mission(w: &World, s: usize, h: Store, sites: bool) -> Option<(u32, bool)> {
@@ -788,7 +823,12 @@ fn mission(w: &World, s: usize, h: Store, sites: bool) -> Option<(u32, bool)> {
     let site = cand
         .iter()
         .copied()
-        .filter(|&b| near(w, b) && !w.buildings[b].complete() && site_ok(w, b) && crate::transhumants::site_need(w, b).iter().any(|&(it, _)| h.has(w, it) > keep[it as usize]))
+        .filter(|&b| {
+            near(w, b)
+                && !w.buildings[b].complete()
+                && site_ok(w, b)
+                && crate::transhumants::site_need(w, b).iter().any(|&(it, _)| h.has(w, it) > keep[it as usize] || crate::drones::has(&w.units.cold[s].hold, it) > 0)
+        })
         .min_by_key(|&b| (d2(w, b), b));
     if let Some(b) = site {
         return Some((w.building_ref(b), true));
