@@ -1113,7 +1113,7 @@ pub fn info_unit(w: &World, id: u32) -> String {
     let reach = if d.drones > 0 { js_list(crate::drones::in_reach(w, w.units.owner[s], w.units.x[s], w.units.y[s], d.supply * TILE, Some(crate::drones::Store::U(s))).iter()) } else { "[]".into() };
     let drones = w.carriers.iter().filter(|k| k.alive && k.kind == crate::drones::DRONE && k.a == id && k.relay == 0).count();
     format!(
-        "{{\"kind\":{},\"owner\":{},\"hp\":{},\"shield\":{},\"orders\":{},\"cargo\":{},\"cargoKinds\":{},\"deployed\":{},\"ready\":{},\"children\":{},\"xp\":{},\"lvl\":{},\"maxHp\":{},\"cloaked\":{},\"radarStealth\":{},\"harvest\":{},\"hold\":{},\"reach\":{},\"drones\":{},\"loading\":{},\"pack\":{},\"packLeft\":{},\"pickup\":{},\"deliver\":{},\"mods\":{},\"egg\":{},\"soil\":{},\"tame\":{},\"tow\":{},\"morph\":{},\"thirst\":{},\"home\":{},\"haul\":{},\"requests\":{},\"guerilla\":{}{}{},\"chimera\":{},\"rack\":{},\"cite\":{},\"collect\":{},\"battery\":{}}}",
+        "{{\"kind\":{},\"owner\":{},\"hp\":{},\"shield\":{},\"orders\":{},\"cargo\":{},\"cargoKinds\":{},\"deployed\":{},\"ready\":{},\"children\":{},\"xp\":{},\"lvl\":{},\"maxHp\":{},\"cloaked\":{},\"radarStealth\":{},\"harvest\":{},\"hold\":{},\"reach\":{},\"drones\":{},\"loading\":{},\"pack\":{},\"packLeft\":{},\"pickup\":{},\"deliver\":{},\"mods\":{},\"egg\":{},\"soil\":{},\"tame\":{},\"tow\":{},\"morph\":{},\"thirst\":{},\"home\":{},\"haul\":{},\"requests\":{},\"guerilla\":{}{}{},\"chimera\":{},\"rack\":{},\"cite\":{},\"collect\":{},\"battery\":{},\"cartJob\":{}}}",
         w.units.kind[s],
         w.units.owner[s],
         w.units.hp[s],
@@ -1178,7 +1178,9 @@ pub fn info_unit(w: &World, id: u32) -> String {
         match crate::combat::battery_delay(w, s) {
             0 => "null".into(),
             n => format!("[{},{}]", if c.deployed { n } else { c.timer.min(n) }, n),
-        }
+        },
+        // chariot de convoi : sa mission en cours [mission, sujet] (chariots::job_info), ou null
+        crate::chariots::job_info(w, s)
     )
 }
 

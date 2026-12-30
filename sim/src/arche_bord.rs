@@ -4,7 +4,8 @@
 //! - Au repli du camp (`ancrage::begin_lift`), chaque chariot attelé à l'Arche (`chariots::ark_carts`, six au plus)
 //!   reçoit en tête de ses ordres « monter à bord » (`Order::Enter`, celui d'un passager de transport) : il roule
 //!   jusqu'à elle et y monte (`units::can_load`, `load_unit`), sans perdre ses ordres suivants (extraction, navette).
-//!   L'Arche n'attend personne : un chariot pas encore arrivé à la fin du repli la rattrape en route.
+//!   L'Arche n'attend personne : un chariot pas encore arrivé à la fin du repli la rattrape en route. Une mission
+//!   qu'il avait prise d'office (chariots/missions.rs) est oubliée : au camp suivant, il en choisit une autre.
 //! - À bord, il est un passager comme ceux d'un transport (`UnitCold::carried_by`, `cargo` de l'Arche) : il suit
 //!   l'Arche, ne fait rien, ne peut être visé ; la fiche de l'Arche les montre.
 //! - À la fin du déploiement suivant (`ancrage::settle`), ils ressortent autour d'elle et reprennent leur tâche ; une
@@ -39,6 +40,10 @@ pub fn recall(w: &mut World, s: usize) {
     for c in ark_carts(w, s) {
         if w.units.cold[c].carried_by != NONE || matches!(w.units.cold[c].orders.first(), Some(&Order::Enter { target }) if target == ark) {
             continue;
+        }
+        // une mission prise d'office (chariots/missions.rs) n'est pas gardée : au camp suivant, il en prendra une autre
+        if crate::chariots::auto_mission(w, c) {
+            crate::units::clear_orders(w, c);
         }
         crate::units::clear_goal(w, c);
         let cc = &mut w.units.cold[c];

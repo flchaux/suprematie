@@ -1588,8 +1588,9 @@ fn run_order(w: &mut World, s: usize) -> u32 {
                 return NONE;
             };
             // chariot de convoi : un chantier hors du camp manque de ce que son foyer a, il le livre puis revient ici
-            // (une fois par seconde) ; cale pleine, il rentre la vider à son foyer, puis revient
-            if kind == U_T_CART && (w.tick + s as u32).is_multiple_of(20) && crate::chariots::detour(w, s) {
+            // (une fois par seconde ; extraction prise d'office, chariots/missions.rs : un module à vider passe avant,
+            // et il ne revient pas) ; cale pleine, il rentre la vider à son foyer, puis revient
+            if kind == U_T_CART && (w.tick + s as u32).is_multiple_of(20) && (crate::chariots::rethink(w, s) || crate::chariots::detour(w, s)) {
                 return NONE;
             }
             if kind == U_T_CART && crate::chariots::mine_full(w, s) {
@@ -1797,7 +1798,8 @@ fn target_seen(w: &World, s: usize, target: u32) -> bool {
 /// Unité sans ordre. Renvoie la cible imposée aux armes (entraide, postures.rs), ou NONE.
 fn idle(w: &mut World, s: usize) -> u32 {
     let kind = w.units.kind[s];
-    // chariot de convoi sans ordre : il livre de lui-même les chantiers hors du camp (une fois par seconde)
+    // chariot de convoi sans ordre : il prend de lui-même une mission (chantier hors du camp, module à vider, gisement ;
+    // une fois par seconde)
     if kind == U_T_CART && (w.tick + s as u32).is_multiple_of(20) {
         crate::chariots::supply(w, s);
     }

@@ -292,6 +292,8 @@ fn researched_or_current(pl: &crate::world::Player) -> crate::world::Techs {
 }
 
 pub(crate) fn give(w: &mut World, s: usize, queue: bool, o: Order) {
+    // chariot de convoi : un ordre, même mis en file, remplace la mission qu'il a prise d'office (chariots/missions.rs)
+    let queue = queue && !crate::chariots::auto_mission(w, s);
     // un ordre du joueur arrête l'exploration automatique de la navette (legataires/artefacts.rs)
     w.units.cold[s].auto = crate::legataires::artefacts::AUTO_OFF;
     // un ordre, même mis en file, passe avant la reconstruction automatique (buildings/pose.rs)

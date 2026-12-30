@@ -1,5 +1,6 @@
-// Fiche d'un transport d'unités : ce qu'il a à bord, et le bouton de la rampe du Porte-faix (se baisser, se relever).
-// Module pur (test : packages/client/test/soute.test.ts) ; règle : sim/src/rampe.rs.
+// Fiche d'un transport d'unités : ce qu'il a à bord, et le bouton de la rampe du Porte-faix (se baisser, se relever) ;
+// mission d'un chariot de convoi. Module pur (test : packages/client/test/soute.test.ts) ; règles : sim/src/rampe.rs,
+// sim/src/chariots/missions.rs.
 
 /** Transport à rampe : il se pose, rampe ouverte, pour charger comme pour débarquer (sim `rampe::ramp`). */
 export function hasRamp(key: string): boolean {
@@ -39,4 +40,28 @@ export function rampButton(n: number, down: number, open: number): { lower: bool
   return lower
     ? { lower, label: "Déployer", state, title: `Se baisser et ouvrir la rampe (1,5 s) : prêt${one ? "" : "s"} à charger et à décharger. Un ordre de déplacement ${one ? "le" : "les"} relève.` }
     : { lower, label: "Se relever", state, title: `Fermer la rampe et se relever${one ? "" : " (tous)"}` };
+}
+
+/**
+ * Ligne de la fiche d'un chariot de convoi : sa mission en cours, `job` = [mission, sujet] (sim `chariots::job_info`) ;
+ * mission 0 : sans ordre, -1 : ordre du joueur (rien à dire), 1 : chantier à livrer, 2 : module à vider ou à servir,
+ * 3 : extraction ; sujet : nom du bâtiment (1, 2) ou de la ressource (3), donné par `name` (vide : inconnu). Null : rien à
+ * montrer.
+ */
+export function cartJobText(job: readonly number[] | null | undefined, name: (job: number, of: number) => string): string | null {
+  if (!job) return null;
+  const [j, of] = job;
+  const n = of > 0 ? name(j, of).toLowerCase() : "";
+  switch (j) {
+    case 0:
+      return "Sans mission : il en cherche une";
+    case 1:
+      return n ? `Mission : livrer le chantier (${n})` : "Mission : livrer un chantier";
+    case 2:
+      return n ? `Mission : vider ou servir le module (${n})` : "Mission : vider ou servir un module";
+    case 3:
+      return n ? `Mission : extraire (${n}) faute de mieux` : "Mission : extraire faute de mieux";
+    default:
+      return null;
+  }
 }

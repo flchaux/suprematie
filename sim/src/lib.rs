@@ -55,6 +55,7 @@ pub mod races;
 pub mod rampe;
 pub mod repli;
 pub mod ravitaillement;
+pub mod reglages;
 pub mod render;
 pub mod reseau_logi;
 pub mod rng;

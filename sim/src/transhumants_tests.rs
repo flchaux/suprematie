@@ -322,10 +322,16 @@ fn a_cart_without_its_module_brings_its_load_home() {
     assert!(n >= 8);
     let before = has(&w, h, IRON_ORE);
     remove_building(&mut w, d, true);
-    steps(&mut w, 1200);
+    for _ in 0..1200 {
+        w.step(&[]);
+        if !matches!(w.units.cold[c].orders.first(), Some(Order::Haul { .. })) {
+            break;
+        }
+    }
     assert_eq!(crate::drones::total(&w.units.cold[c].hold), 0, "chargement rapporté");
     assert_eq!(has(&w, h, IRON_ORE) as u32, before as u32 + n);
-    assert!(w.units.cold[c].orders.is_empty(), "et le chariot s'arrête");
+    // (sans ordre, il prend ensuite de lui-même une mission : ici, extraire au gisement que la foreuse laisse libre)
+    assert!(w.units.cold[c].orders.is_empty(), "et sa navette s'arrête");
 }
 
 /// Soute repliée puis redéployée : ses chariots reprennent leurs navettes.
@@ -552,17 +558,93 @@ fn a_crafter_takes_the_last_plates_even_when_its_product_abounds() {
 
 // ---------- repli ----------
 
-/// Replier un module surcadencé rend ses fragments d'énergie.
+/// Un module surcadencé emporte ses fragments d'énergie quand il se replie, et les retrouve, avec sa cadence, quand
+/// il se redéploie (avant le 30 décembre 2026, ils revenaient au joueur et le module repartait à 100 %).
 #[test]
-fn folding_an_overclocked_module_returns_its_shards() {
+fn an_overclocked_module_keeps_its_shards_when_it_moves() {
     let (mut w, x, y) = base();
     spot(&mut w, IRON_ORE, x + 12, y + 2);
     let d = put(&mut w, B_T_DRILL, x + 12, y + 2, RECIPE_NONE);
     w.players[0].shards = 3;
     assert!(crate::buildings::set_clock(&mut w, d, 250));
     assert_eq!(w.players[0].shards, 0);
+    let before = all(&w, U_CH_DRILL);
     fold(&mut w, d);
-    assert_eq!(w.players[0].shards, 3);
+    assert_eq!(w.players[0].shards, 0, "les fragments partent avec le chenillard");
+    let c = *all(&w, U_CH_DRILL).iter().find(|s| !before.contains(s)).unwrap();
+    deploy(&mut w, c);
+    let b = *buildings(&w, B_T_DRILL).last().unwrap();
+    assert_eq!((crate::buildings::clock_of(&w.buildings[b]), w.buildings[b].shards, w.players[0].shards), (250, 3, 0));
+}
+
+/// Le chenillard `s` roule jusqu'à (x, y) (sous-unités).
+fn drive(w: &mut World, s: usize, x: i32, y: i32) {
+    let id = w.unit_id(s) as i32;
+    order(w, O_MOVE, &[0, x, y, 1, id, x, y]);
+    for _ in 0..3000 {
+        w.step(&[]);
+        if crate::fixed::dist(w.units.x[s], w.units.y[s], x, y) < 2 * TILE {
+            return;
+        }
+    }
+    panic!("le chenillard n'est pas arrivé");
+}
+
+/// Les réglages du joueur sur un module (cadence, priorité, pause ; ralliement d'un atelier) le suivent quand il se
+/// replie seul, roule ailleurs et se redéploie, même à travers une sauvegarde du chenillard replié.
+#[test]
+fn a_module_keeps_its_settings_when_it_folds_moves_and_deploys() {
+    let (mut w, x, y) = base();
+    w.players[0].shards = 2;
+    let f = put(&mut w, B_T_FURNACE, x + 10, y + 10, rec("copper_plate"));
+    let s = put(&mut w, B_T_WORKSHOP, x - 12, y + 10, RECIPE_NONE);
+    let (rf, rs) = (bref(&w, f), bref(&w, s));
+    order(&mut w, O_SET_CLOCK, &[rf, 150]);
+    order(&mut w, O_SET_PRIORITY, &[crate::priorite::PRIO_HIGH as i32, 1, rf]);
+    order(&mut w, O_SET_PAUSE, &[1, 1, rf]);
+    let (cx, cy) = w.buildings[s].center();
+    order(&mut w, O_RALLY, &[rs, cx + 5 * TILE, cy - 7 * TILE]);
+    assert_eq!((crate::buildings::clock_of(&w.buildings[f]), w.buildings[f].prio, w.buildings[f].enabled, w.players[0].shards), (150, crate::priorite::PRIO_HIGH, false, 1));
+    let (ff, fs) = (all(&w, U_CH_FURNACE), all(&w, U_CH_WORKSHOP));
+    fold(&mut w, f);
+    fold(&mut w, s);
+    let cf = *all(&w, U_CH_FURNACE).iter().find(|c| !ff.contains(c)).unwrap();
+    let cs = *all(&w, U_CH_WORKSHOP).iter().find(|c| !fs.contains(c)).unwrap();
+    // sauvegarde du chenillard replié
+    let hash = w.hash();
+    let mut w = crate::save::restore(&crate::save::snapshot(&w)).expect("relue");
+    assert_eq!(w.hash(), hash);
+    drive(&mut w, cf, (x + 24) * TILE, (y - 14) * TILE);
+    drive(&mut w, cs, (x - 4) * TILE, (y - 20) * TILE);
+    deploy(&mut w, cf);
+    deploy(&mut w, cs);
+    let b = *buildings(&w, B_T_FURNACE).last().unwrap();
+    let bb = &w.buildings[b];
+    assert!(crate::fixed::dist(bb.center().0, bb.center().1, (x + 24) * TILE, (y - 14) * TILE) < 4 * TILE, "redéployée ailleurs");
+    assert_eq!((crate::buildings::clock_of(bb), bb.shards, bb.prio, bb.enabled, w.players[0].shards), (150, 1, crate::priorite::PRIO_HIGH, false, 1));
+    assert_eq!((bb.recipe, bb.repeat), (rec("copper_plate"), true), "recette fixée, comme avant");
+    let o = *buildings(&w, B_T_WORKSHOP).last().unwrap();
+    let (ox, oy) = w.buildings[o].center();
+    assert_eq!(w.buildings[o].rally, (ox + 5 * TILE, oy - 7 * TILE), "le ralliement suit l'atelier");
+}
+
+/// Un atelier dont le joueur n'a pas changé le ralliement le refait devant lui à son redéploiement, et un module
+/// fabriqué (jamais replié) ou relu d'une sauvegarde d'avant le format 66 garde ses réglages par défaut.
+#[test]
+fn a_default_rally_is_made_again_in_front_of_the_workshop() {
+    let (mut w, x, y) = base();
+    let s = put(&mut w, B_T_WORKSHOP, x - 12, y + 10, RECIPE_NONE);
+    let fs = all(&w, U_CH_WORKSHOP);
+    fold(&mut w, s);
+    let cs = *all(&w, U_CH_WORKSHOP).iter().find(|c| !fs.contains(c)).unwrap();
+    let mut old = crate::save::restore(&crate::save::write(&w, 65, &[])).expect("format 65");
+    assert_eq!(old.units.cold[cs].pack_set, [0; 3]);
+    for w in [&mut w, &mut old] {
+        deploy(w, cs);
+        let o = *buildings(w, B_T_WORKSHOP).last().unwrap();
+        let ob = &w.buildings[o];
+        assert_eq!((ob.rally, ob.enabled, ob.prio, ob.clock), (crate::transhumants::default_rally(ob), true, 0, 0));
+    }
 }
 
 /// Début d'un repli et d'un déploiement : un événement chacun (bruit des vérins côté client), avec la phase.

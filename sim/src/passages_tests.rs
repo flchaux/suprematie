@@ -24,6 +24,13 @@ fn middle() -> (World, i32, i32) {
 }
 
 fn flatten(mut w: World, sx: i32, sy: i32) -> (World, i32, i32) {
+    // (chariots de départ retirés : sans ordre, ils extrairaient d'office au gisement le plus proche, chariots/missions.rs,
+    // sur un terrain aplani à la main que la sauvegarde ne garde pas ; ces tests portent sur les passages)
+    for s in 0..w.units.alive.len() {
+        if w.units.alive[s] && w.units.kind[s] == U_T_CART {
+            w.units.alive[s] = false;
+        }
+    }
     let (x0, y0, x1, y1) = (sx - 45, sy - 45, sx + 45, sy + 45);
     w.map.spots.retain(|s| !(s.x >= x0 - 2 && s.x <= x1 && s.y >= y0 - 2 && s.y <= y1));
     for y in y0..y1 {

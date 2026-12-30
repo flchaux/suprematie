@@ -499,6 +499,7 @@ fn deploy(w: &mut World, s: usize) {
     let aboard = std::mem::take(&mut w.units.cold[s].aboard);
     let (mods, mod_job, mod_left) = (w.units.cold[s].mods, w.units.cold[s].mod_job, w.units.cold[s].mod_left);
     let stance = w.units.cold[s].stance & crate::postures::STANCE_MASK;
+    let set = w.units.cold[s].pack_set;
     vanish(w, s);
     buildings::complete_building(w, b);
     let def = bdef(bkind);
@@ -564,6 +565,8 @@ fn deploy(w: &mut World, s: usize) {
     for o in glued(w, b) {
         orient(w, o);
     }
+    // réglages du joueur gardés au repli (reglages.rs)
+    crate::reglages::unpack_settings(w, b, set);
 }
 
 /// Modules des Transhumants du même joueur, terminés, collés à une face du bâtiment `b`, par indice croissant.
@@ -730,12 +733,16 @@ pub fn orient(w: &mut World, b: usize) {
 
 /// Point de ralliement d'un atelier : trois cases devant sa sortie.
 fn set_rally(w: &mut World, b: usize) {
-    let bb = &w.buildings[b];
+    w.buildings[b].rally = default_rally(&w.buildings[b]);
+}
+
+/// Ralliement par défaut d'un atelier : trois cases devant sa face de sortie.
+pub fn default_rally(bb: &Building) -> (i32, i32) {
     let (bw, bh) = bb.size();
     let d = bb.dir & 3;
     let (fx, fy) = buildings::front_tile(bb.x, bb.y, bw, bh, d);
     let (dx, dy) = crate::belts::DIRS[d as usize];
-    w.buildings[b].rally = (fx * TILE + TILE / 2 + dx * TILE * 3, fy * TILE + TILE / 2 + dy * TILE * 3);
+    (fx * TILE + TILE / 2 + dx * TILE * 3, fy * TILE + TILE / 2 + dy * TILE * 3)
 }
 
 /// Sens le plus logique d'un module de type `kind` posé en (x, y) (voir `front_score`) ; à égalité, `cur`.
@@ -825,9 +832,8 @@ pub fn fold(w: &mut World, b: usize) -> Option<u32> {
     }
     // posture du module, gardée par le chenillard (postures.rs)
     let stance = w.buildings[b].stance;
-    // fragments d'énergie : rendus au joueur
-    w.players[owner].shards += w.buildings[b].shards as u32;
-    w.buildings[b].shards = 0;
+    // réglages du joueur (cadence et fragments d'énergie, priorité, pause, ralliement) : gardés par le chenillard
+    let set = crate::reglages::pack_settings(w, b);
     // soute : ses chariots de convoi rentrent avec elle (nombre gardé à bord, dans `pack_fuel`)
     let mut carts = crate::chariots::Stowed { n: 0, mods: 0, routes: Vec::new() };
     if w.buildings[b].kind == B_T_HOLD {
@@ -878,8 +884,12 @@ pub fn fold(w: &mut World, b: usize) -> Option<u32> {
         c.mods = mods | carts.mods;
         c.mod_job = mod_job;
         c.mod_left = mod_left;
+        c.pack_set = set;
         w.units.hp[s] = ((max as i64 * ratio as i64 / 1000) as i32).clamp(1, max);
         w.ev(EV_PACKING, x, y, ukind as i32, owner as i32 | 2 << 8);
+    } else {
+        // (pas de chenillard : ses fragments d'énergie reviennent au joueur)
+        w.players[owner].shards += ((set[0] >> 9) & 0xff) as u32;
     }
     if shop {
         crate::mecano::stowed(w, if w.unit(id).is_some() { id } else { NONE });

@@ -514,6 +514,11 @@ fn hits_on_the_deployed_ark_go_to_the_ark() {
 #[test]
 fn deployment_survives_a_save() {
     let (mut w, ark) = game();
+    // (la carte relue est celle de la graine, sans le terrain aplani par `game` : un chariot sans ordre, qui extrait
+    // d'office au gisement le plus proche, n'y verrait pas les mêmes gisements ; ils ne servent pas ici)
+    for c in crate::chariots::ark_carts(&w, ark) {
+        w.units.alive[c] = false;
+    }
     let (bx, by) = (w.arks[0].bx, w.arks[0].by);
     build(&mut w, ark, B_T_FURNACE, bx - 2, by);
     steps(&mut w, grow_ticks(B_T_FURNACE) + 40);
@@ -815,3 +820,145 @@ fn a_drill_across_an_alley_folds_with_the_camp_and_redeploys_on_a_deposit() {
     let bb = &w.buildings[d[0]];
     assert_eq!(crate::transhumants::spot_under(&w, bb.x, bb.y, 2, 2), (w.map.spots.len() - 1) as u32, "sur le gisement libre");
 }
+
+/// Seul chariot de l'Arche, sans ordre (les autres retirés).
+fn lone_cart(w: &mut World, ark: usize) -> usize {
+    let carts = crate::chariots::ark_carts(w, ark);
+    for &o in &carts[1..] {
+        w.units.alive[o] = false;
+    }
+    let c = carts[0];
+    crate::units::clear_orders(w, c);
+    c
+}
+
+/// Module posé et terminé d'office au coin (x, y).
+fn placed(w: &mut World, kind: u16, x: i32, y: i32) -> usize {
+    let b = crate::buildings::place_building(w, 0, kind, x, y, 0).expect("pose");
+    crate::buildings::complete_building(w, b);
+    b
+}
+
+/// Un chariot sans ordre vide de lui-même deux foreuses collées l'une à l'autre, hors du camp (aucune soute dans leur
+/// réseau de transfert, rien n'y prend leur minerai), et rapporte leur minerai à la soute du camp. Avant le
+/// 30 décembre 2026, seule une foreuse isolée était servie : deux foreuses collées restaient pleines.
+#[test]
+fn an_idle_cart_empties_drills_no_network_serves() {
+    let (mut w, ark) = game();
+    let (bx, by) = (w.arks[0].bx, w.arks[0].by);
+    let d = dock(&w);
+    let c = lone_cart(&mut w, ark);
+    spot(&mut w, COPPER_ORE, bx + 20, by);
+    spot(&mut w, COPPER_ORE, bx + 22, by);
+    let a = placed(&mut w, B_T_DRILL, bx + 20, by);
+    let b = placed(&mut w, B_T_DRILL, bx + 22, by);
+    steps(&mut w, 2);
+    assert_eq!(crate::transfert::size(&w, a), 2, "les deux foreuses forment un réseau");
+    assert!(!crate::ancrage::linked(&w, a), "pas relié au camp");
+    w.buildings[a].out = 5;
+    w.buildings[b].out = 5;
+    let copper = stock(&w, d, COPPER_ORE);
+    steps(&mut w, 21);
+    let refs = [w.building_ref(a), w.building_ref(b)];
+    assert!(matches!(w.units.cold[c].orders.first(), Some(&Order::Haul { site, feed: false }) if refs.contains(&site)), "il va vider une foreuse : {:?}", w.units.cold[c].orders.first());
+    assert!(crate::chariots::auto_mission(&w, c));
+    let aid = w.unit_id(c);
+    assert!(crate::render::info_unit(&w, aid).contains(&format!("\"cartJob\":[2,{}]", B_T_DRILL)), "fiche : sa mission");
+    // (sans énergie, les foreuses ne produisent plus : vidée, l'une est laissée pour l'autre)
+    steps(&mut w, 3000);
+    assert!(stock(&w, d, COPPER_ORE) >= copper + 10, "le minerai des deux foreuses arrive à la soute du camp");
+    assert_eq!((w.buildings[a].out, w.buildings[b].out), (0, 0), "les deux vidées");
+}
+
+/// Sans rien à livrer ni à vider, un chariot sans ordre extrait au gisement libre le plus proche de son foyer ; un module
+/// à vider le fait quitter le gisement. Un ordre du joueur, même mis en file, remplace la mission prise d'office ; fini,
+/// le chariot en reprend une de lui-même.
+#[test]
+fn an_idle_cart_mines_until_something_better_comes() {
+    let (mut w, ark) = game();
+    let (bx, by) = (w.arks[0].bx, w.arks[0].by);
+    let d = dock(&w);
+    let c = lone_cart(&mut w, ark);
+    spot(&mut w, IRON_ORE, bx + 30, by + 12);
+    spot(&mut w, IRON_ORE, bx + 12, by - 10);
+    spot(&mut w, IRON_ORE, bx + 60, by);
+    steps(&mut w, 21);
+    assert!(matches!(w.units.cold[c].orders.first(), Some(&Order::Harvest { x, y }) if (x, y) == (bx + 12, by - 10)), "le gisement le plus proche : {:?}", w.units.cold[c].orders.first());
+    let aid = w.unit_id(c);
+    assert!(crate::render::info_unit(&w, aid).contains(&format!("\"cartJob\":[3,{IRON_ORE}]")), "fiche : il extrait");
+    let iron = stock(&w, d, IRON_ORE);
+    steps(&mut w, crate::chariots::CART_HARVEST_TICKS * 22 + 600);
+    assert!(stock(&w, d, IRON_ORE) > iron, "il rapporte ce qu'il extrait");
+    // une foreuse isolée à vider : il quitte le gisement pour elle
+    spot(&mut w, COPPER_ORE, bx - 20, by);
+    let f = placed(&mut w, B_T_DRILL, bx - 20, by);
+    w.buildings[f].out = 5;
+    steps(&mut w, 22);
+    assert!(matches!(w.units.cold[c].orders.first(), Some(&Order::Haul { site, feed: false }) if site == w.building_ref(f)), "la foreuse passe avant : {:?}", w.units.cold[c].orders.first());
+    // ordre du joueur mis en file : il remplace la mission
+    let (mx, my) = ((bx + 6) * TILE, (by + 14) * TILE);
+    order(&mut w, O_MOVE, &[1, mx, my, 1, aid as i32, mx, my]);
+    assert!(matches!(w.units.cold[c].orders.as_slice(), [Order::Move { .. }]), "seul l'ordre du joueur : {:?}", w.units.cold[c].orders);
+    assert!(!crate::chariots::auto_mission(&w, c));
+    assert!(crate::render::info_unit(&w, aid).contains("\"cartJob\":[-1,0]"));
+    for _ in 0..1200 {
+        w.step(&[]);
+        if !matches!(w.units.cold[c].orders.first(), Some(Order::Move { .. })) {
+            break;
+        }
+    }
+    steps(&mut w, 21);
+    assert!(crate::chariots::auto_mission(&w, c), "arrivé, il reprend une mission de lui-même : {:?}", w.units.cold[c].orders);
+}
+
+/// Au repli du camp, un chariot en mission prise d'office monte à bord comme les autres et l'oublie : au camp suivant,
+/// il en choisit une autre.
+#[test]
+fn an_automatic_mission_does_not_keep_a_cart_from_boarding() {
+    let (mut w, ark) = game();
+    let (bx, by) = (w.arks[0].bx, w.arks[0].by);
+    let c = lone_cart(&mut w, ark);
+    spot(&mut w, IRON_ORE, bx + 14, by);
+    steps(&mut w, 21);
+    assert!(crate::chariots::auto_mission(&w, c), "il extrait d'office");
+    fold(&mut w, ark);
+    steps(&mut w, LIFT_TICKS + 200);
+    let aid = w.unit_id(ark);
+    assert_eq!(w.units.cold[c].carried_by, aid, "à bord");
+    assert!(matches!(w.units.cold[c].orders.as_slice(), []), "mission oubliée : {:?}", w.units.cold[c].orders);
+}
+
+/// Au repli du camp comme au repli d'un module seul (transhumants_tests.rs), les réglages du joueur suivent les modules :
+/// cadence et fragments, priorité, pause d'une fonderie, ralliement d'un atelier.
+#[test]
+fn camp_modules_keep_their_settings_through_a_move() {
+    let (mut w, ark) = game();
+    let (bx, by) = (w.arks[0].bx, w.arks[0].by);
+    build(&mut w, ark, B_T_FURNACE, bx - 2, by);
+    build(&mut w, ark, B_T_WORKSHOP, bx, by + BASE);
+    steps(&mut w, grow_ticks(B_T_WORKSHOP) + 100);
+    let (f, s) = (buildings(&w, B_T_FURNACE)[0], buildings(&w, B_T_WORKSHOP)[0]);
+    assert!(w.buildings[f].complete() && w.buildings[s].complete());
+    w.players[0].shards = 3;
+    let (rf, rs) = (w.building_ref(f) as i32, w.building_ref(s) as i32);
+    order(&mut w, O_SET_CLOCK, &[rf, 200]);
+    order(&mut w, O_SET_PRIORITY, &[crate::priorite::PRIO_LOW as i32, 1, rf]);
+    order(&mut w, O_SET_PAUSE, &[1, 1, rf]);
+    let (cx, cy) = w.buildings[s].center();
+    order(&mut w, O_RALLY, &[rs, cx - 6 * TILE, cy + 9 * TILE]);
+    assert_eq!((w.buildings[f].shards, w.players[0].shards), (2, 1));
+    let (x, y) = (w.units.x[ark], w.units.y[ark]);
+    fold(&mut w, ark);
+    steps(&mut w, LIFT_TICKS + 5);
+    move_to(&mut w, ark, x + 40 * TILE, y);
+    steps(&mut w, 2400);
+    deployed(&mut w, ark);
+    steps(&mut w, crate::transhumants::DEPLOY_TICKS as u32 + 1200);
+    let (f, s) = (buildings(&w, B_T_FURNACE)[0], buildings(&w, B_T_WORKSHOP)[0]);
+    let fb = &w.buildings[f];
+    assert!(fb.x > bx + 20, "redéployée avec le camp");
+    assert_eq!((crate::buildings::clock_of(fb), fb.shards, fb.prio, fb.enabled, w.players[0].shards), (200, 2, crate::priorite::PRIO_LOW, false, 1));
+    let (cx, cy) = w.buildings[s].center();
+    assert_eq!(w.buildings[s].rally, (cx - 6 * TILE, cy + 9 * TILE), "le ralliement suit l'atelier");
+}
+
