@@ -8,7 +8,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import { WebSocketServer, WebSocket } from "ws";
 import type { LobbyState, LobbyPlayer, ClientMsg, SaveMeta, Fauna } from "@supreme/shared";
-import { FAUNA_LEVELS, RACE_COUNT, RACE_RANDOM, BOT_RACES, startOrder, validMapId, mapName, setPlayerColor } from "@supreme/shared";
+import { FAUNA_LEVELS, RACE_COUNT, RACE_RANDOM, BOT_RACES, startOrder, validMapId, mapName, setPlayerColor, missionLobby, validMission } from "@supreme/shared";
 import { Game, type Peer } from "./game.ts";
 import { listSaves, readSave, readSaveMeta, deleteSave, validSaveId, markRunning, clearRunning, readRunning, resumeSave, lobbyPlayersFromSave } from "./saves.ts";
 import { markAllowed, markPeers, markPoint, type MarkPeer } from "./mark.ts";
@@ -155,6 +155,8 @@ const clients = new Set<Client>();
 let lobby: LobbyState = { players: [], mapSize: 512, water: true, seed: (Math.random() * 1e9) | 0, fauna: "normal", fog: true, running: false, tick: 0, save: null };
 /** paramètres de carte avant le chargement d'une sauvegarde (rétablis si on l'annule) */
 let preLoad: { mapSize: number; water: boolean; seed: number; mapId: number; fauna: Fauna; fog: boolean } | null = null;
+/** salon d'avant une mission de campagne, et place qu'y avait l'hôte (rétablis à la fin, voir startMission) */
+let beforeMission: { lobby: LobbyState; slot: number } | null = null;
 let game: Game | null = null;
 let endTimer: NodeJS.Timeout | null = null;
 const tokens = new Map<string, number>(); // jeton -> emplacement
@@ -214,9 +216,54 @@ function freeLeaving(): void {
   for (const tok of [...leaving.keys()]) freeSlot(tok);
 }
 
+/**
+ * Lance une mission de campagne : l'hôte, seul humain du salon, y joue les Transhumants. Après une mission finie,
+ * la suivante part sans attendre le retour au salon. `kept` : ce que le clan garde, relu et vérifié par la simulation.
+ */
+function startMission(client: Client, mission: number, kept: unknown): void {
+  if (client.slot < 0 || client.slot !== hostSlot() || !mission) return;
+  if (lobby.running) {
+    if (!game?.ended) return;
+    if (endTimer) clearTimeout(endTimer);
+    endTimer = null;
+    resetLobby();
+  }
+  if (lobby.save) unloadSave();
+  freeLeaving();
+  if (lobby.players.filter((p) => !p.bot).length !== 1) {
+    client.send({ t: "error", message: "La campagne se joue seul : les autres joueurs doivent d'abord quitter le salon" });
+    sendLobby();
+    return;
+  }
+  beforeMission = { lobby, slot: client.slot };
+  lobby = missionLobby(lobby, mission, kept);
+  tokens.clear();
+  tokens.set(client.token, 0);
+  client.slot = 0;
+  void startGame();
+}
+
+/** Fin d'une mission : le salon retrouve ses joueurs et ses réglages d'avant. */
+function leaveMission(): void {
+  if (beforeMission) {
+    const { lobby: was, slot } = beforeMission;
+    const [host] = tokens.keys();
+    lobby = was;
+    tokens.clear();
+    if (host) tokens.set(host, slot);
+  } else if (lobby.mission) {
+    // mission reprise d'une sauvegarde : les Industriels ne restent pas au salon
+    lobby.players = lobby.players.filter((p) => !p.bot);
+  }
+  beforeMission = null;
+  delete lobby.mission;
+  delete lobby.kept;
+}
+
 function resetLobby(): void {
   for (const t of leaving.values()) clearTimeout(t);
   leaving.clear();
+  leaveMission();
   game?.stop();
   game = null;
   clearRunning(DATA);
@@ -278,6 +325,7 @@ function loadSaveInLobby(meta: SaveMeta): void {
   lobby.mapSize = meta.mapSize;
   lobby.water = meta.water;
   lobby.mapId = validMapId(meta.mapId);
+  lobby.mission = validMission(meta.mission);
   lobby.seed = meta.seed;
   lobby.fauna = meta.fauna ?? "none";
   lobby.fog = meta.fog ?? true;
@@ -300,6 +348,7 @@ function loadSaveInLobby(meta: SaveMeta): void {
 function unloadSave(): void {
   const humans = humanClients();
   lobby.save = null;
+  delete lobby.mission;
   if (preLoad) Object.assign(lobby, preLoad);
   preLoad = null;
   lobby.players = [];
@@ -359,6 +408,7 @@ async function startGame(): Promise<void> {
     log("échec du lancement", e);
     game = null;
     lobby.running = false;
+    if (beforeMission) resetLobby();
     broadcast({ t: "error", message: String((e as Error).message ?? e) });
     sendLobby();
     return;
@@ -439,6 +489,10 @@ wss.on("connection", (ws, req) => {
     }
     switch (msg.t) {
       case "lobby": {
+        if (msg.action === "mission") {
+          startMission(client, validMission(msg.mission), msg.kept);
+          return;
+        }
         if (lobby.running) return;
         // prendre une place libre d'une sauvegarde chargée : ouvert à tous
         if (msg.action === "claimSlot") {

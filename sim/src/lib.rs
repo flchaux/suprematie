@@ -13,6 +13,7 @@ pub mod cartes;
 pub mod bouclier;
 pub mod buildings;
 pub mod camp;
+pub mod campagne;
 pub mod chariots;
 pub mod combat;
 pub mod convoi;
@@ -266,6 +267,13 @@ pub extern "C" fn ore_levels(p: i32) -> *const u8 {
 #[no_mangle]
 pub extern "C" fn artefacts(p: i32) -> *const u8 {
     let v = with_world(|w| legataires::artefacts::words(w, p), Vec::new());
+    set_out_i32(&v)
+}
+
+/// Mission de campagne en cours (voir campagne::info) ; vide pour une partie ordinaire.
+#[no_mangle]
+pub extern "C" fn campaign_info() -> *const u8 {
+    let v = with_world(|w| campagne::info(w), Vec::new());
     set_out_i32(&v)
 }
 
@@ -852,6 +860,8 @@ pub extern "C" fn game_winner() -> i32 {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod campagne_tests;
 #[cfg(test)]
 mod missiles_tests;
 #[cfg(test)]

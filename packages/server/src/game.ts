@@ -1,7 +1,7 @@
 // Partie en cours : relais lockstep, copie de référence de la simulation, bots, hash, replays,
 // sauvegardes (à la demande et automatiques) et reprise d'une sauvegarde.
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
-import { Sim, pack, validCmd, isAdminCmd, adminText, parseBotDump, ORDER_DELAY, HASH_EVERY, TICK_MS, GAME_SPEEDS, simParams, resolveBotRaces, racesFromParams, validMapId, colorOrder } from "@supreme/shared";
+import { Sim, pack, validCmd, isAdminCmd, adminText, parseBotDump, ORDER_DELAY, HASH_EVERY, TICK_MS, GAME_SPEEDS, simParams, resolveBotRaces, racesFromParams, validMapId, colorOrder, missionFromParams, MISSION_DEFS } from "@supreme/shared";
 import type { LobbyState, GameStart, GameData, Cmd, SaveMeta, BotView, StatSample } from "@supreme/shared";
 import { createBot, type Bot, type MapInfo } from "./bots/index.ts";
 import { writeSave, pruneAutosaves, autoGroup, autosaveId, type SaveData } from "./saves.ts";
@@ -104,7 +104,8 @@ export class Game {
     // pureté de chaque gisement, dans le même ordre (turbine à vapeur des Transhumants : geysers normaux ou purs)
     for (let i = 0; i < ns && o < info.length; i++) map.spots[i].purity = info[o++];
     for (const p of this.lobby.players) {
-      if (p.bot) {
+      // campagne : la simulation conduit elle-même les Industriels, sans IA
+      if (p.bot && !missionFromParams(this.params)) {
         const race = racesFromParams(this.params)[p.slot] ?? 0;
         const bot = createBot({ slot: p.slot, aix: p.aix ?? 100, level: p.level ?? "normal", sim: this.sim, data: this.data, map, race });
         const st = save?.bots.find((b) => b.slot === p.slot);
@@ -332,9 +333,11 @@ export class Game {
       const min = Math.floor(this.tick / 1200);
       const humans = this.lobby.players.filter((p) => !p.bot).map((p) => p.name);
       const id = auto ? autosaveId(this.autoGroup, this.tick) : "s-" + now.toISOString().replace(/[^0-9]/g, "").slice(0, 17);
+      const mission = missionFromParams(this.params);
+      const what = mission ? `Campagne ${mission}, ${MISSION_DEFS[mission - 1].name} · ` : "";
       const meta: SaveMeta = {
         id,
-        name: `${auto ? "Automatique" : "Sauvegarde"} · ${humans.join(", ") || "IA seules"} · ${min} min`,
+        name: `${what}${auto ? "Automatique" : "Sauvegarde"} · ${humans.join(", ") || "IA seules"} · ${min} min`,
         savedAt: now.toISOString(),
         tick: this.tick,
         auto,
@@ -342,6 +345,7 @@ export class Game {
         water: this.lobby.water,
         seed: this.lobby.seed,
         mapId: validMapId(this.lobby.mapId),
+        ...(mission ? { mission } : {}),
         fauna: this.lobby.fauna,
         fog: this.lobby.fog,
         players: this.lobby.players.map((p, i) => ({ name: p.name, bot: p.bot, team: p.team, aix: p.aix, level: p.level, race: p.race ?? 0, color: this.colors[i] })),

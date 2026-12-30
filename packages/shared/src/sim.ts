@@ -15,6 +15,7 @@ export interface SimExports {
   well_levels(): number;
   ore_levels(p: number): number;
   artefacts(p: number): number;
+  campaign_info(): number;
   map_heights(): number;
   map_biomes(): number;
   bot_dump(): number;
@@ -157,6 +158,11 @@ export class Sim {
   oreLevels(p: number): Int32Array {
     return this.outI32(this.ex.ore_levels(p));
   }
+  /** Mission de campagne en cours, à lire avec parseCampaign (vide : partie ordinaire). */
+  campaign(): Int32Array {
+    return this.outI32(this.ex.campaign_info());
+  }
+
   /** Anciens : artefacts repérés ou trouvés par le joueur `p` ([x, y, état, fouille ‰] par artefact). */
   artefacts(p: number): Int32Array {
     return this.outI32(this.ex.artefacts(p));

@@ -477,6 +477,7 @@ fn out(w: &mut World, b: usize, h: &Hulk) {
     if mods != 0 {
         crate::ameliorations::applied(w, crate::ameliorations::Host::U(s));
     }
+    crate::campagne::repaired(w, h.owner, h.kind);
     w.ev(EV_REPAIRED, h.owner as i32, sx, sy, h.kind as i32 | (lost as i32) << 16);
 }
 

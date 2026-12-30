@@ -136,7 +136,8 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 /// - 64 : Anciens : curseur de conversion, brûleurs et synthétiseurs de masse (`Cite::conv`, à la fin) ; le réglage des
 ///   brûleurs du format 63 y devient le côté brûlage, une sauvegarde plus ancienne a le curseur au milieu
 ///   (`energie::upgrade_conv`).
-pub const VERSION: u32 = 64;
+/// - 65 : mission de campagne (`World::campaign`, à la fin ; voir campagne.rs) ; aucune dans une sauvegarde plus ancienne.
+pub const VERSION: u32 = 65;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])
@@ -210,6 +211,9 @@ pub fn write(w: &World, version: u32, team_stock: &[[i32; crate::data::NUM_ITEMS
     }
     if version >= 61 {
         w.debris.ser(&mut o);
+    }
+    if version >= 65 {
+        w.campaign.ser(&mut o);
     }
     o.buf
 }
@@ -371,6 +375,9 @@ fn read_world(r: &mut R) -> Option<(World, Vec<[i32; crate::data::NUM_ITEMS]>)> 
     }
     if r.version >= 61 {
         w.debris = Ser::de(r);
+    }
+    if r.version >= 65 {
+        w.campaign = Ser::de(r);
     }
     Some((w, team_stock))
 }

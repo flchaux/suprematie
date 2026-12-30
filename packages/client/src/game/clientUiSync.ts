@@ -24,6 +24,7 @@ import { hasRamp } from "./soute.ts";
 import { subStillValid } from "./subSelect.ts";
 import { hasModes, modeFlies } from "../render/unitMode.ts";
 import { FlowMeter } from "./legatFlow.ts";
+import { refreshCampaign } from "./clientCampaign.ts";
 
 /** Tick de la dernière demande des artefacts des Anciens. */
 let artefactsTick = -100;
@@ -132,6 +133,7 @@ export function updateUi(c: GameClient): void {
   // (un nouvel objet seulement quand un compteur change : la barre ne se redessine pas pour rien)
   // (usines : relues au plus une fois par seconde, `refreshQuickFactories`)
   if (ui.me >= 0 && performance.now() - c.quickFactoriesAt > 1000) void refreshQuickFactories(c);
+  refreshCampaign(c);
   // Anciens : artefacts de la carte et leur état pour ce joueur, une fois par seconde de jeu
   if (ui.race === RACE_LEGAT && ui.me >= 0 && (f.tick - artefactsTick >= 20 || f.tick < artefactsTick)) {
     artefactsTick = f.tick;

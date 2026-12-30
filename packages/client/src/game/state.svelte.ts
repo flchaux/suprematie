@@ -92,6 +92,8 @@ export const ui = $state({
   /** Anciens : débits du compte, en dixièmes par seconde sur les 10 dernières secondes : [masse entrée, masse sortie,
    * énergie entrée, énergie sortie] (game/legatFlow.ts) */
   legatFlow: [0, 0, 0, 0] as number[],
+  /** mission de campagne en cours (game/clientCampaign.ts) ; null : partie ordinaire */
+  campaign: null as null | import("@supreme/shared").CampaignInfo,
   /** Anciens : artefacts de la carte, avec leur état pour ce joueur ([x, y, état, étude ‰, référence] par artefact) */
   artefacts: [] as number[],
   players: [] as { name: string; alive: boolean; team: number; units: number; kills: number; losses: number; bot: boolean; power: number }[],

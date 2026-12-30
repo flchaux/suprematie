@@ -1981,6 +1981,7 @@ pub const U_SIEGE_WALKER: u16 = 16;
 pub const U_HEAVY_ARTY: u16 = 18;
 pub const U_GLIDER: u16 = 21;
 pub const U_TRANSPORT: u16 = 22;
+pub const U_FRIGATE: u16 = 27;
 pub const U_SUB: u16 = 28;
 pub const U_SPIDER: u16 = 31;
 pub const U_COLOSSUS: u16 = 32;

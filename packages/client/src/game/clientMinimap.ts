@@ -13,6 +13,7 @@ import { PING_TIME } from "../render/pings.ts";
 import type { GameClient } from "./client.ts";
 import { TILE } from "./clientConsts.ts";
 import { parseMapBuildings, type MapBuilding } from "./fogMemory.ts";
+import { drawCampaign } from "./clientCampaign.ts";
 import { FERRY_R } from "./ferryRoutes.ts";
 import { layerMiniCanvas } from "./clientLayers.ts";
 import { ALERT_COLORS, pingLook } from "./alertPings.ts";
@@ -251,6 +252,7 @@ export function drawMinimap(gc: GameClient): void {
       ctx.stroke();
     }
   }
+  drawCampaign(ctx, k, S);
   // pings : point et ondes à la couleur du joueur
   for (const p of gc.scene?.pings?.list ?? []) {
     ctx.strokeStyle = ctx.fillStyle = "#" + p.color.toString(16).padStart(6, "0");

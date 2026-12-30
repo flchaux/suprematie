@@ -5,3 +5,4 @@ export * from "./protocol.ts";
 export * from "./render.ts";
 export * from "./familles.ts";
 export * from "./chimere.ts";
+export * from "./campagne.ts";

@@ -17,6 +17,7 @@
   import Icon from "./Icon.svelte";
   import Item from "./Item.svelte";
   import SplitIcon from "./SplitIcon.svelte";
+  import Campaign from "./Campaign.svelte";
   import EndReport from "./EndReport.svelte";
   import GameMenu from "./GameMenu.svelte";
   import { keyOf } from "../game/keys.svelte.ts";
@@ -158,6 +159,7 @@
         <input bind:value={chatText} placeholder="Message à tous (Entrée)" autofocus onkeydown={(e) => e.key === "Escape" && (ui.chatOpen = false)} onblur={() => !chatText.trim() && (ui.chatOpen = false)} />
       </form>
     {/if}
+    {#if ui.campaign && !ui.menuOpen}<Campaign />{/if}
     {#if ui.speed === 0 && !ui.replay && !ui.menuOpen}
       <div class="pausebar panel"><Icon name="pause" size={14} /> Partie en pause{#if ui.pausedBy}<span class="dim">&nbsp;· par {ui.pausedBy}</span>{/if}{#if client.canPause()}<button class="ghost" onclick={() => client.togglePause()}><Icon name="play" size={12} /> Reprendre{#if keyOf("pause")} <span class="key">{keyOf("pause")}</span>{/if}</button>{/if}</div>
     {/if}

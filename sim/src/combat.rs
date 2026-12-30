@@ -1812,7 +1812,8 @@ pub fn eliminate(w: &mut World, p: u8) {
 }
 
 fn check_victory(w: &mut World) {
-    if w.winner != -1 {
+    // une mission de campagne décide elle-même de sa fin (campagne::update)
+    if w.winner != -1 || w.campaign.mission != 0 {
         return;
     }
     // la faune ne compte pas : elle ne gagne ni ne perd

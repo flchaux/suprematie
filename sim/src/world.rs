@@ -1076,6 +1076,8 @@ pub struct World {
     pub chimeras: Vec<crate::chimere::Chimera>,
     /// Anciens : état de chaque Cité, rangé par case d'unité croissante (voir legataires.rs ; sauvegardé, format 44)
     pub cites: Vec<crate::legataires::Cite>,
+    /// mission de campagne en cours (voir campagne.rs ; `mission` 0 : partie ordinaire ; sauvegardé, format 65)
+    pub campaign: crate::campagne::Campaign,
 }
 
 impl World {
@@ -1090,17 +1092,25 @@ impl World {
         let water = word & 1 != 0;
         let drawn = crate::cartes::def(crate::cartes::id_of(word)).map(|_| crate::cartes::id_of(word));
         let np = (params.get(3).copied().unwrap_or(2).clamp(1, MAX_PLAYERS as i32)) as usize;
-        let mut map = match drawn {
-            Some(id) => crate::cartes::generate(id, seed, size, np),
-            None => Map::generate(seed, size, water, np),
+        // mission de campagne (mot 2, bits 16 à 23) : carte, biomes et lave fixes
+        let mission = crate::campagne::id_of(params);
+        let fixed = (mission != 0).then(|| crate::campagne::cartes::generate(mission));
+        let drawn = if mission != 0 { None } else { drawn };
+        let size = if mission != 0 { crate::campagne::cartes::SIZE } else { size };
+        let (fixed_map, fixed_biomes) = fixed.unzip();
+        let mut map = match (fixed_map, drawn) {
+            (Some(m), _) => m,
+            (None, Some(id)) => crate::cartes::generate(id, seed, size, np),
+            (None, None) => Map::generate(seed, size, water, np),
         };
-        let mut biomes = crate::biomes::Biomes::compute(&map);
+        let mut biomes = fixed_biomes.unwrap_or_else(|| crate::biomes::Biomes::compute(&map));
         if let Some(id) = drawn {
             crate::cartes::fold_biomes(&mut biomes, id, seed, size, np);
         }
         // lacs de lave : d'après la carte et ses biomes (repliés pour une carte dessinée), avant la navigation
         match drawn {
             Some(id) => crate::cartes::place_lava(&mut map, &biomes, id, seed, size, np),
+            None if mission != 0 => {}
             None => crate::lave::place(&mut map, &biomes, seed, None),
         }
         // emplacements : un par joueur, après les races (numéro de son départ sur l'anneau) ; absents, ou pas une
@@ -1231,9 +1241,11 @@ impl World {
             smokes: Vec::new(),
             chimeras: Vec::new(),
             cites: Vec::new(),
+            campaign: crate::campagne::Campaign::new(mission),
         };
         w.wear = vec![0; w.map.spots.len()];
-        for p in 0..np {
+        // campagne : les Industriels n'ont pas de commandant
+        for p in 0..if mission != 0 { 1 } else { np } {
             let (sx, sy) = w.map.starts[p];
             let kind = crate::races::commander_kind(w.players[p].race);
             let id = w.spawn_unit(kind, p as u8, sx * TILE + TILE / 2, sy * TILE + TILE / 2);
@@ -1246,6 +1258,10 @@ impl World {
     /// Bâtiments de départ d'une vraie partie : le générateur principal de chaque joueur, près de son
     /// commandant, avec un peu de combustible, et les nids de la faune (les tests partent d'un monde vide).
     pub fn place_start_buildings(&mut self) {
+        if self.campaign.mission != 0 {
+            crate::campagne::place(self);
+            return;
+        }
         for p in 0..self.map.starts.len() {
             if crate::races::place_start(self, p) {
                 continue;
@@ -1596,6 +1612,7 @@ impl World {
         crate::ameliorations::update(self);
         crate::combat::update_projectiles(self);
         crate::logistics::update_carriers(self);
+        crate::campagne::update(self);
         crate::combat::cleanup_dead(self);
         crate::flow::process_dirty(self);
         crate::transfert::ensure(self);
@@ -1788,6 +1805,7 @@ impl World {
         crate::ameliorations::hash_into(self, &mut h);
         crate::legataires::hash_into(self, &mut h);
         crate::guerilla::hash_into(self, &mut h);
+        crate::campagne::hash_into(self, &mut h);
         h.finish32()
     }
 }

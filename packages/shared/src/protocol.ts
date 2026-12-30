@@ -1,4 +1,5 @@
 // Messages échangés entre le client et le relais (JSON sur WebSocket).
+import { validKept, validMission } from "./campagne.ts";
 
 export interface LobbyPlayer {
   slot: number;
@@ -36,6 +37,8 @@ export interface SaveMeta {
   seed: number;
   /** carte dessinée (1 à 10, DRAWN_MAPS) ; absente ou 0 : tirée au hasard */
   mapId?: number;
+  /** mission de campagne (1 à 8, MISSION_DEFS) ; absente ou 0 : partie ordinaire */
+  mission?: number;
   fauna?: Fauna;
   /** brouillard de guerre ; absent (sauvegardes d'avant le réglage) : activé */
   fog?: boolean;
@@ -51,6 +54,10 @@ export interface LobbyState {
   /** carte dessinée (1 à 10, voir DRAWN_MAPS et sim/src/cartes.rs) ; absente ou 0 : carte tirée au hasard d'après la
    * graine (avec ou sans eau) */
   mapId?: number;
+  /** mission de campagne (1 à 8, voir campagne.ts, missionLobby) et ce que le clan garde de la précédente ; absente ou
+   * 0 : partie ordinaire */
+  mission?: number;
+  kept?: number[];
   /** faune : nids de bêtes qui attaquent les joueurs qui s'étendent trop près */
   fauna: Fauna;
   /** brouillard de guerre (activé par défaut) ; désactivé, chacun voit toute la carte en permanence */
@@ -100,7 +107,7 @@ export interface StatSample {
 
 export type ClientMsg =
   | { t: "hello"; name: string; token: string; key: string }
-  | { t: "lobby"; action: "addBot" | "removeSlot" | "setTeam" | "setMap" | "start" | "setBot" | "loadSave" | "unloadSave" | "deleteSave" | "claimSlot" | "setRace" | "setStart" | "setColor"; slot?: number; team?: number; race?: number; start?: number; color?: number; mapSize?: number; mapId?: number; water?: boolean; seed?: number; fauna?: Fauna; fog?: boolean; aix?: number; level?: string; id?: string }
+  | { t: "lobby"; action: "addBot" | "removeSlot" | "setTeam" | "setMap" | "start" | "setBot" | "loadSave" | "unloadSave" | "deleteSave" | "claimSlot" | "setRace" | "setStart" | "setColor" | "mission"; mission?: number; kept?: number[]; slot?: number; team?: number; race?: number; start?: number; color?: number; mapSize?: number; mapId?: number; water?: boolean; seed?: number; fauna?: Fauna; fog?: boolean; aix?: number; level?: string; id?: string }
   | { t: "save" }
   | { t: "cmd"; tick: number; cmd: number[] }
   | { t: "ack"; tick: number; hash?: number }
@@ -137,8 +144,9 @@ export const HASH_EVERY = 20;
 
 /** Paramètres d'init de la simulation à partir du lobby. */
 export function simParams(lobby: LobbyState): number[] {
-  // mot 2 : l'eau (bit 0), la carte dessinée (bits 8 à 15 ; 0 : tirée au hasard)
-  const p = [lobby.seed | 0, lobby.mapSize, (lobby.water ? 1 : 0) | (validMapId(lobby.mapId) << 8), lobby.players.length];
+  // mot 2 : l'eau (bit 0), la carte dessinée (bits 8 à 15 ; 0 : tirée au hasard), la mission de campagne (bits 16 à 23)
+  const mission = lobby.players.length === 2 ? validMission(lobby.mission) : 0;
+  const p = [lobby.seed | 0, lobby.mapSize, (lobby.water ? 1 : 0) | (validMapId(lobby.mapId) << 8) | (mission << 16), lobby.players.length];
   for (const pl of lobby.players) {
     // IA facile : économie (extraction, construction) à 80 % en plus de ses décisions plus lentes
     const m = pl.bot ? Math.round((pl.aix ?? 100) * (pl.level === "facile" ? 0.8 : 1)) : 100;
@@ -154,7 +162,9 @@ export function simParams(lobby: LobbyState): number[] {
   // emplacements : un par joueur, après les races, seulement s'ils diffèrent de l'ordre des places (paramètres des
   // parties d'avant inchangés)
   const order = startOrder(lobby.players);
-  if (order.some((k, i) => k !== i)) p.push(...order);
+  if (mission || order.some((k, i) => k !== i)) p.push(...order);
+  // campagne : ce que le clan garde de la mission précédente (vérifié par la simulation)
+  if (mission) p.push(...validKept(lobby.kept));
   return p;
 }
 

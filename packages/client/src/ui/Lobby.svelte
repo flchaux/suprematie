@@ -2,11 +2,12 @@
   import { ui } from "../game/state.svelte.ts";
   import { client } from "../game/client.ts";
   import Icon from "./Icon.svelte";
+  import CampaignList from "./CampaignList.svelte";
   import MapPreview from "./MapPreview.svelte";
   import { sprite } from "./sprites.ts";
   import { saveRows } from "../game/saveList.ts";
   import type { SaveMeta, Fauna } from "@supreme/shared";
-  import { FAUNA_LEVELS, FAUNA_NAMES, RACE_NAMES, BOT_RACES, RACE_RANDOM, startOrder, colorOrder, PLAYER_COLORS, PLAYER_COLOR_NAMES, DRAWN_MAPS, validMapId, mapName } from "@supreme/shared";
+  import { FAUNA_LEVELS, FAUNA_NAMES, RACE_NAMES, BOT_RACES, RACE_RANDOM, startOrder, colorOrder, PLAYER_COLORS, PLAYER_COLOR_NAMES, DRAWN_MAPS, validMapId, mapName, MISSION_DEFS } from "@supreme/shared";
   const RACE_DESC = [
     "Usines à tapis, électricité par zones, recherche par lots",
     "Base vivante : racines, sève et sels partagés, recherche par l'ADN",
@@ -34,12 +35,14 @@
   let showReplays = $state(false);
   async function loadReplays() {
     showReplays = !showReplays;
-    showSaves = false;
+    showSaves = showCampaign = false;
     if (showReplays) replays = await (await fetch("/api/replays")).json();
   }
   // sauvegardes : une partie chargée fixe la composition et les paramètres
   let saves = $state<SaveMeta[]>([]);
   let showSaves = $state(false);
+  // campagne des Transhumants : liste des missions
+  let showCampaign = $state(false);
   async function refreshSaves() {
     try {
       saves = await (await fetch("/api/saves")).json();
@@ -49,7 +52,7 @@
   }
   function toggleSaves() {
     showSaves = !showSaves;
-    showReplays = false;
+    showReplays = showCampaign = false;
     if (showSaves) void refreshSaves();
   }
   // retour du menu de partie par « Charger une partie » : la liste des sauvegardes s'ouvre
@@ -243,6 +246,7 @@
             <div class="grow"></div>
             <button class="primary launch" onclick={() => client.lobbyAction("start")}><Icon name="play" size={15} /> Lancer la partie</button>
           {:else}
+            {#if lobby.mission}<div class="set ro"><Icon name="flag" /> <span>Campagne</span><b>{MISSION_DEFS[lobby.mission - 1]?.name}</b></div>{/if}
             <div class="set ro"><Icon name="map" /> <span>Carte</span><b>{lobby.mapSize === 1024 ? "20 km" : "10 km"}</b></div>
             <div class="set ro" title={mapDesc(lobby.mapId)}><Icon name="map" /> <span>Terrain</span><b>{mapName(lobby.mapId)}</b></div>
             {#if !validMapId(lobby.mapId)}<div class="set ro"><Icon name="water" /> <span>Eau</span><b>{lobby.water ? "Oui" : "Non"}</b></div>{/if}
@@ -264,11 +268,13 @@
 
       <footer class="foot">
         <button class="icon-btn" onclick={copy}><Icon name={copied ? "check" : "link"} size={15} /> {copied ? "Lien copié" : "Copier le lien d'invitation"}</button>
+        <button class="icon-btn" class:on={showCampaign} onclick={() => { showCampaign = !showCampaign; showSaves = showReplays = false; }}><Icon name="flag" size={15} /> Campagne</button>
         <button class="icon-btn" class:on={showReplays} onclick={loadReplays}><Icon name="replay" size={15} /> Replays</button>
         <button class="icon-btn" class:on={showSaves} onclick={toggleSaves}><Icon name="save" size={15} /> Sauvegardes</button>
         <span class="grow"></span>
         <span class="dim"><Icon name="user" size={13} /> {ui.name}</span>
       </footer>
+      {#if showCampaign}<CampaignList {isHost} />{/if}
       {#if showSaves}
         <div class="panel saves"><div class="in">
           {#each saveList as { meta: m, older } (m.id)}

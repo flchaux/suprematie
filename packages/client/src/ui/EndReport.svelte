@@ -3,6 +3,7 @@
   import { ui } from "../game/state.svelte.ts";
   import Icon from "./Icon.svelte";
   import Charts from "./Charts.svelte";
+  import { MISSION_DEFS } from "@supreme/shared";
   import { sprite } from "./sprites.ts";
   import { playerColor, summarize, duration, fmt } from "./stats.ts";
 
@@ -23,6 +24,8 @@
       kills: m((r) => r.s?.kills ?? r.p.kills),
     };
   });
+  // mission de campagne : son texte de fin
+  const mission = $derived(ui.campaign ? MISSION_DEFS[ui.campaign.mission - 1] : null);
   const top = (v: number, b: number) => b > 0 && v === b;
 </script>
 
@@ -45,6 +48,10 @@
       </div>
     </header>
     <div class="body">
+      {#if mission && ui.campaign}
+        <p class="mission"><b>{ui.campaign.mission}. {mission.name}</b><br />{over.won ? mission.win : mission.lose}</p>
+        {#if over.won && ui.campaign.mission < MISSION_DEFS.length && !ui.spectator}<p class="dim mission">Mission suivante : {MISSION_DEFS[ui.campaign.mission].name}. Elle se lance depuis le salon, bouton Campagne.</p>{/if}
+      {/if}
       <table>
         <thead>
           <tr>
@@ -120,6 +127,7 @@
   tr.out td.name .nm { text-decoration: line-through; text-decoration-color: rgba(255, 77, 94, 0.5); }
   .pc { display: inline-block; width: 9px; height: 9px; margin-right: 6px; transform: rotate(45deg); flex-shrink: 0; }
   .nostats { margin: 0; }
+  .mission { margin: 0; line-height: 1.5; }
   .row { display: flex; gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap; padding-top: 10px; border-top: 1px solid var(--line); }
   @media (max-width: 760px) { h1 { font-size: 28px; } .emb { display: none; } }
   @keyframes fade { from { opacity: 0; } }

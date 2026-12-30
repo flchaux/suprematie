@@ -359,6 +359,14 @@ fn announce(w: &mut World) {
     w.ev(EV_INVASION, x, y, PH_FALL | ZONE_R << 4 | (FALL_TICKS as i32) << 12, mask);
 }
 
+/// Fait tomber un cylindre de `n` tripodes en (x, y) (sous-unités ; mission du signal, voir campagne.rs).
+pub fn call(w: &mut World, x: i32, y: i32, n: u8) {
+    let until = w.tick + FALL_TICKS;
+    w.nature.invasion.landings.push(Landing { x, y, state: L_FALL, until, n, ..Landing::default() });
+    let mask = players_near(w, x, y);
+    w.ev(EV_INVASION, x, y, PH_FALL | ZONE_R << 4 | (FALL_TICKS as i32) << 12, mask);
+}
+
 /// Fait avancer une zone ; faux quand elle est finie (tripodes repartis ou abattus).
 fn update_landing(w: &mut World, k: usize, o: u8) -> bool {
     let tick = w.tick;

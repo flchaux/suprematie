@@ -6,6 +6,7 @@
 import { parseFrame, fogFromParams, NATURE_TEAM } from "@supreme/shared";
 import type { GameData, GameStart } from "@supreme/shared";
 import { GameScene } from "../render/scene.ts";
+import { resetCampaign } from "./clientCampaign.ts";
 import { parseMapInfo } from "../render/terrain.ts";
 import { ui, pushMessage } from "./state.svelte.ts";
 import { sfx } from "../audio/sound.ts";
@@ -28,6 +29,7 @@ function resetSight(c: GameClient): void {
   c.ghostsVis = null;
   c.scene?.overlay?.setRemembered([]);
   c.layers = newLayerCache();
+  resetCampaign();
 }
 
 // ---------- démarrage ----------

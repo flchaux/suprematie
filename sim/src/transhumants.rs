@@ -125,6 +125,11 @@ pub fn chenillard_of(bkind: u16) -> u16 {
 /// chenillards d'avant (deux foreuses, fonderie, soute, assembleur) et la réserve d'hydrocarbure ; START_CARTS chariots
 /// de convoi attelés à elle, offerts.
 pub fn place_start(w: &mut World, p: usize) {
+    place_start_with(w, p, true);
+}
+
+/// Le même départ ; `deployed` faux : l'Arche reste repliée (missions de campagne).
+pub fn place_start_with(w: &mut World, p: usize, deployed: bool) {
     let Some(a) = w.unit(w.players[p].commander).filter(|&a| w.units.kind[a] == U_ARK) else { return };
     let kit = [U_CH_DRILL, U_CH_DRILL, U_CH_FURNACE, U_CH_HOLD, U_CH_ASSEMBLER];
     let items = START_ITEMS.iter().chain(&[(HYDROCARBON, START_FUEL_RESERVE)]).chain(kit.iter().flat_map(|&k| udef(k).cost.iter()));
@@ -134,7 +139,9 @@ pub fn place_start(w: &mut World, p: usize) {
     for _ in 0..START_CARTS {
         crate::chariots::spawn_cart(w, crate::drones::Store::U(a));
     }
-    crate::ancrage::deploy_at_start(w, a);
+    if deployed {
+        crate::ancrage::deploy_at_start(w, a);
+    }
 }
 
 /// Module que l'Arche déployée peut faire poser : ceux qui ont un chenillard (pas le poteau, planté par les
