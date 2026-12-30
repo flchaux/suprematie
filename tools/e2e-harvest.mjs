@@ -16,9 +16,9 @@ const check = (ok, what, extra = "") => {
   console.log(`${ok ? "ok  " : "ÉCHEC"} ${what}${extra ? " — " + extra : ""}`);
   if (!ok) failed++;
 };
-await page.goto(url);
+await page.goto(url + "#escarmouche");
 await page.evaluate(() => { localStorage.clear(); localStorage.setItem("supreme.gfx", JSON.stringify({ ground: false, decor: false, shadows: false, bloom: false })); });
-await page.goto(url);
+await page.reload();
 await page.fill("input", "Testeur");
 await page.click("button[type=submit]");
 await page.waitForSelector("text=Ajouter une IA");

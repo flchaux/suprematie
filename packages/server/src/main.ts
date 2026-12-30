@@ -217,24 +217,24 @@ function freeLeaving(): void {
 }
 
 /**
- * Lance une mission de campagne : l'hôte, seul humain du salon, y joue les Transhumants. Après une mission finie,
+ * Lance une mission de campagne : le seul humain connecté au salon y joue les Transhumants. Après une mission finie,
  * la suivante part sans attendre le retour au salon. `kept` : ce que le clan garde, relu et vérifié par la simulation.
  */
 function startMission(client: Client, mission: number, kept: unknown): void {
-  if (client.slot < 0 || client.slot !== hostSlot() || !mission) return;
+  const refuse = (message: string) => client.send({ t: "error", message });
+  if (!mission) return refuse("Cette mission n'existe pas");
+  if (lobby.running && !game?.ended) return refuse("Une partie est déjà en cours sur le serveur. La campagne pourra se lancer quand elle sera finie.");
+  if ([...clients].some((c) => c.token !== client.token && c.connected && c.slot >= 0)) {
+    return refuse("Un autre joueur est dans le salon d'escarmouche. La campagne se joue seul : elle pourra se lancer quand le salon sera libre.");
+  }
   if (lobby.running) {
-    if (!game?.ended) return;
     if (endTimer) clearTimeout(endTimer);
     endTimer = null;
     resetLobby();
   }
   if (lobby.save) unloadSave();
   freeLeaving();
-  if (lobby.players.filter((p) => !p.bot).length !== 1) {
-    client.send({ t: "error", message: "La campagne se joue seul : les autres joueurs doivent d'abord quitter le salon" });
-    sendLobby();
-    return;
-  }
+  if (client.slot < 0 || client.slot !== hostSlot()) return refuse("Le salon est plein");
   beforeMission = { lobby, slot: client.slot };
   lobby = missionLobby(lobby, mission, kept);
   tokens.clear();

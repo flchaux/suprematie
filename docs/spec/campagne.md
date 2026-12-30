@@ -34,8 +34,8 @@ Après une victoire, l'Arche garde ses améliorations et les six meilleures unit
 - `sim/src/campagne.rs` : état, sauvegarde, hash, `campaign_info` pour l'interface. `campagne/missions.rs` : mise en place et règles, une fois par seconde. `campagne/cartes.rs` : cartes fixes de 512 cases.
 - Paramètres d'init : la mission est dans le mot 2 (bits 16 à 23) et demande exactement 2 joueurs. Ce que le clan garde suit les races et les emplacements.
 - `packages/shared/src/campagne.ts` : textes, salon d'une mission, lecture de `campaign_info`. Les objectifs, les lieux et les messages y suivent l'ordre de `missions.rs` (message : mission × 10 + numéro).
-- Serveur : l'action de salon `mission` lance la partie si l'hôte est le seul humain. Le salon d'avant est rétabli à la fin. Une mission se sauvegarde et se reprend comme une autre partie.
-- Client : bouton « Campagne » du salon, panneau d'objectifs en jeu, lieux et front sur la minicarte, repères sur le terrain.
+- Serveur : l'action de salon `mission` lance la partie si aucun autre joueur n'est connecté au salon et si aucune partie n'est en cours ; sinon le serveur répond pourquoi. Le salon d'avant est rétabli à la fin. Une mission se sauvegarde comme une autre partie et se reprend depuis le salon, bouton « Sauvegardes ».
+- Client : écran « Campagne » du menu principal (`ui/CampaignList.svelte`, adresse `#campagne`), panneau d'objectifs en jeu, lieux et front sur la minicarte, repères sur le terrain.
 
 ## Pour ajouter une mission
 

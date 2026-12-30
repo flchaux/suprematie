@@ -25,9 +25,9 @@ for (const name of ["Ana", "Bob"]) {
   ctxs[name] = ctx;
   const p = await ctx.newPage();
   p.on("pageerror", (e) => console.log(name, "erreur", e.message));
-  await p.goto(base);
+  await p.goto(base + "#escarmouche");
   await p.evaluate(() => localStorage.clear());
-  await p.goto(base);
+  await p.reload();
   await p.fill("input", name);
   await p.click("button[type=submit]");
   await p.waitForFunction(() => window.__game?.ui.lobby, null, { timeout: 20000 });
@@ -85,7 +85,7 @@ if (await A.evaluate(() => window.__game.ui.lobby.running)) fail("partie lancée
 // Bob revient (même navigateur : même pseudo) : il reprend automatiquement sa place
 B = await ctxs.Bob.newPage();
 B.on("pageerror", (e) => console.log("Bob erreur", e.message));
-await B.goto(base);
+await B.goto(base + "#escarmouche");
 await A.waitForFunction(() => window.__game.ui.lobby.players.every((p) => p.connected), null, { timeout: 20000 });
 await A.click("button:has-text('Reprendre la partie')");
 for (const p of [A, B]) await p.waitForFunction(() => window.__game?.client.frame?.tick > 0, null, { timeout: 60000 });
@@ -106,7 +106,7 @@ await A.waitForFunction(() => window.__game.ui.gameOver, null, { timeout: 30000 
 const go = await A.evaluate(() => window.__game.ui.gameOver);
 const endTick = await A.evaluate(() => window.__game.client.frame.tick);
 const r = await ctxs.Ana.newPage();
-await r.goto(base);
+await r.goto(base + "#escarmouche");
 await r.waitForFunction(() => window.__game, null, { timeout: 20000 });
 await r.evaluate((u) => {
   window.__game.client.loadReplay(u);

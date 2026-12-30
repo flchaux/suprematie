@@ -50,7 +50,7 @@
     <div class="body">
       {#if mission && ui.campaign}
         <p class="mission"><b>{ui.campaign.mission}. {mission.name}</b><br />{over.won ? mission.win : mission.lose}</p>
-        {#if over.won && ui.campaign.mission < MISSION_DEFS.length && !ui.spectator}<p class="dim mission">Mission suivante : {MISSION_DEFS[ui.campaign.mission].name}. Elle se lance depuis le salon, bouton Campagne.</p>{/if}
+        {#if over.won && ui.campaign.mission < MISSION_DEFS.length && !ui.spectator}<p class="dim mission">Mission suivante : {MISSION_DEFS[ui.campaign.mission].name}. Elle se lance depuis la campagne.</p>{/if}
       {/if}
       <table>
         <thead>
@@ -95,7 +95,7 @@
     <div class="row">
       {#if over.replay}<a href={over.replay} download><button class="icon-btn"><Icon name="replay" size={14} /> Télécharger le replay</button></a>{/if}
       <button class="icon-btn" onclick={() => (ui.gameOver = null)}><Icon name="eye" size={14} /> Continuer à regarder</button>
-      <button class="primary" onclick={() => location.reload()}>Retour au salon</button>
+      <button class="primary" onclick={() => location.reload()}>{ui.route === "campaign" ? "Retour à la campagne" : "Retour au salon"}</button>
     </div>
   </div>
 </div>

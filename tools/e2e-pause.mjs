@@ -37,9 +37,9 @@ try {
     p.on("console", (m) => m.type() === "error" && console.log(name, "console", m.text().slice(0, 300)));
     // Bob ne dessine pas (une seule carte graphique logicielle à partager)
     const url = `http://127.0.0.1:${port}/?k=testkey${name === "Bob" || !gpu ? "&norender&webgl" : ""}`;
-    await p.goto(url);
+    await p.goto(url + "#escarmouche");
     await p.evaluate(() => localStorage.clear());
-    await p.goto(url);
+    await p.reload();
     await p.fill("input", name);
     await p.click("button[type=submit]");
     await p.waitForFunction(() => window.__game?.ui.lobby, null, { timeout: 20000 });

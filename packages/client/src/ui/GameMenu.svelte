@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Menu de partie (Échap) : reprendre, sauvegarder, charger, options, quitter vers le salon.
+  // Menu de partie (Échap) : reprendre, sauvegarder, charger, options, quitter vers le salon ou la campagne.
   import { ui } from "../game/state.svelte.ts";
   import { client } from "../game/client.ts";
   import { kb } from "../game/keys.svelte.ts";

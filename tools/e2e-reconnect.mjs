@@ -9,7 +9,7 @@ const browser = await launchBrowser();
 const ctx = await browser.newContext();
 const p = await ctx.newPage();
 p.on("pageerror", (e) => console.log("erreur", e.message));
-await p.goto(base);
+await p.goto(base + "#escarmouche");
 await p.fill("input", "Rita");
 await p.click("button[type=submit]");
 await p.waitForSelector("text=Ajouter une IA");
@@ -31,7 +31,7 @@ console.log("fin :", JSON.stringify(go), "désynchronisations :", nDesync() - d0
 // lecture du replay dans une nouvelle page
 const r = await ctx.newPage();
 r.on("pageerror", (e) => console.log("erreur replay", e.message));
-await r.goto(base);
+await r.goto(base + "#escarmouche");
 await r.waitForFunction(() => window.__game, null, { timeout: 20000 });
 await r.evaluate((u) => { window.__game.client.loadReplay(u); window.__game.client.setReplaySpeed(16); }, go.replay);
 await r.waitForFunction(() => window.__game.client.frame?.winner !== undefined && window.__game.client.frame.winner !== -1, null, { timeout: 120000 });

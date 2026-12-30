@@ -21,7 +21,7 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
-await page.goto(`${base}/?k=testkey`);
+await page.goto(`${base}/?k=testkey#escarmouche`);
 await page.waitForFunction(() => !!window.__game?.client, null, { timeout: 120000 });
 await page.evaluate(() => window.__game.client.connect("Hote"));
 await page.waitForFunction(() => !!window.__game.ui.lobby, null, { timeout: 60000 });

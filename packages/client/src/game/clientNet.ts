@@ -11,6 +11,7 @@ import { kb } from "./keys.svelte.ts";
 import { plans } from "./plans.svelte.ts";
 import { menuPauses, type MenuRole } from "./gameMenu.ts";
 import type { GameClient } from "./client.ts";
+import { homeScreen, setAddress } from "./clientNav.ts";
 import { showPing } from "./clientEvents.ts";
 
 function wsUrl(): string {
@@ -31,6 +32,7 @@ export function connect(c: GameClient, name: string): void {
   localStorage.setItem("supreme.name", name);
   const ws = new WebSocket(wsUrl());
   c.ws = ws;
+  clearTimeout(c.retryTimer);
   ws.onopen = () => {
     ui.connected = true;
     const key = new URLSearchParams(location.search).get("k") ?? localStorage.getItem("supreme.key") ?? "";
@@ -44,8 +46,33 @@ export function connect(c: GameClient, name: string): void {
     ui.connected = false;
     if (ui.replay) return;
     pushMessage("Connexion perdue, reconnexion…", "alert");
-    setTimeout(() => c.connect(name), 2000);
+    c.retryTimer = window.setTimeout(() => c.connect(name), 2000);
   };
+}
+
+/** Quitte le serveur sans se reconnecter (retour au menu principal ou à la campagne) : la place du salon se libère. */
+export function disconnect(c: GameClient): void {
+  clearTimeout(c.retryTimer);
+  clearInterval(c.pingTimer);
+  if (c.ws) {
+    c.ws.onopen = c.ws.onmessage = c.ws.onclose = null;
+    c.ws.close();
+  }
+  c.ws = null;
+  c.wantMission = null;
+  ui.launching = 0;
+  ui.connected = false;
+  ui.lobby = null;
+  ui.slot = -1;
+}
+
+/** Lance une mission : la demande part dès que le serveur a répondu à la connexion. Refusée, on quitte le serveur. */
+export function playMission(c: GameClient, mission: number, kept: number[]): void {
+  c.disconnect();
+  ui.error = "";
+  c.wantMission = { mission, kept };
+  ui.launching = mission;
+  c.connect(ui.name);
 }
 
 export function send(c: GameClient, m: unknown): void {
@@ -104,7 +131,7 @@ export function togglePause(c: GameClient): void {
 /** Menu de partie (Échap) : le met en pause si on en a le droit ; le refermer reprend la partie si le menu
  * l'avait mise en pause. */
 export function menuRole(c: GameClient): MenuRole {
-  return { solo: c.isSolo(), host: c.isHost(), spectator: ui.spectator, replay: ui.replay, ended: ui.ended };
+  return { solo: c.isSolo(), host: c.isHost(), spectator: ui.spectator, replay: ui.replay, ended: ui.ended, campaign: ui.route === "campaign" };
 }
 
 export function openMenu(c: GameClient): void {
@@ -122,7 +149,7 @@ export function closeMenu(c: GameClient): void {
   c.menuPaused = false;
 }
 
-/** Hôte : arrête la partie pour tous (sauvegarde automatique) et revient au salon ; `load` : y ouvre la liste
+/** Hôte : arrête la partie pour tous (sauvegarde automatique) et revient à l'écran d'avant ; `load` : va au salon et y ouvre la liste
  * des sauvegardes. Replay ou démo : recharge la page. */
 export function quitToLobby(c: GameClient, load = false): void {
   if (ui.replay || ui.ended || c.demoOrders || !ui.connected) {
@@ -134,7 +161,7 @@ export function quitToLobby(c: GameClient, load = false): void {
   c.send({ t: "quit" });
 }
 
-/** Partie arrêtée par l'hôte : on quitte l'écran de jeu pour le salon. */
+/** Partie arrêtée par l'hôte : on quitte l'écran de jeu pour le salon ou la campagne. */
 function leaveGame(c: GameClient): void {
   c.worker?.terminate();
   c.worker = null;
@@ -150,7 +177,10 @@ function leaveGame(c: GameClient): void {
   ui.waiting = [];
   ui.gameOver = null;
   ui.ended = false;
-  ui.screen = "lobby";
+  // « Charger une partie » depuis une mission : les sauvegardes sont au salon
+  if (ui.lobbySaves) setAddress("lobby");
+  ui.screen = homeScreen();
+  if (ui.screen !== "lobby") c.disconnect();
 }
 
 /** Vitesse de jeu suivante (+1) ou précédente (-1) parmi GAME_SPEEDS ; le serveur l'applique et l'annonce.
@@ -192,19 +222,24 @@ function onServer(gc: GameClient, m: ServerMsg): void {
     case "welcome":
       ui.slot = m.slot;
       ui.lobby = m.lobby;
-      if (!m.lobby.running) ui.screen = "lobby";
+      if (!m.lobby.running) ui.screen = homeScreen();
+      if (gc.wantMission) gc.lobbyAction("mission", { ...gc.wantMission });
       break;
     case "lobby":
       ui.lobby = m.lobby;
-      if (!m.lobby.running && ui.screen !== "game") ui.screen = "lobby";
+      if (!m.lobby.running && ui.screen !== "game") ui.screen = homeScreen();
       break;
     case "start":
+      gc.wantMission = null;
+      ui.launching = 0;
       ui.speed = ui.resumeSpeed = 1;
       ui.pausedBy = "";
       void gc.begin(m.start, null);
       ui.stats = [];
       break;
     case "snapshot":
+      // mission demandée pendant la partie d'un autre : le serveur la refuse, on n'entre pas dans sa partie
+      if (gc.wantMission) break;
       // la vitesse en cours (si elle n'est pas ×1, pause comprise) suit dans un message « speed »
       ui.speed = ui.resumeSpeed = 1;
       ui.pausedBy = "";
@@ -262,6 +297,7 @@ function onServer(gc: GameClient, m: ServerMsg): void {
       leaveGame(gc);
       break;
     case "error":
+      if (gc.wantMission) gc.disconnect();
       ui.error = m.message;
       break;
   }

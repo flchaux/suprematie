@@ -33,9 +33,9 @@ const key = (page, code, k, mods = {}) => page.evaluate(([code, k, mods]) => {
   const url = `${base}/?k=testkey&webgl&norender`;
   const page = await browser.newPage({ viewport: { width: 1280, height: 760 } });
   track(page);
-  await page.goto(url);
+  await page.goto(url + "#escarmouche");
   await page.evaluate(() => localStorage.clear());
-  await page.goto(url);
+  await page.reload();
   await page.fill("input", "Clavier");
   await page.click("button[type=submit]");
   await page.waitForSelector("text=Ajouter une IA");

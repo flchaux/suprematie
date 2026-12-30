@@ -36,6 +36,8 @@ export interface MenuRole {
   replay: boolean;
   /** partie terminée */
   ended: boolean;
+  /** mission lancée depuis la campagne : on y revient en quittant */
+  campaign?: boolean;
 }
 
 export type MenuId = "resume" | "save" | "load" | "options" | "quit";
@@ -79,7 +81,7 @@ export function menuItems(r: MenuRole): MenuItem[] {
     { id: "options", label: "Options", enabled: true, hint: "Sons, graphismes, raccourcis clavier", confirm: false },
     {
       id: "quit",
-      label: r.replay ? "Quitter le replay" : "Quitter vers le salon",
+      label: r.replay ? "Quitter le replay" : r.campaign ? "Quitter vers la campagne" : "Quitter vers le salon",
       enabled: r.replay || host || r.ended,
       hint: r.replay ? "" : r.ended ? "" : !host ? "Seul l'hôte peut arrêter la partie" : many ? "Arrête la partie pour tous ; elle est sauvegardée automatiquement" : "La partie est sauvegardée automatiquement",
       confirm: !r.replay && !r.ended,

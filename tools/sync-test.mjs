@@ -13,7 +13,7 @@ const A = await ctxA.newPage();
 const B = await ctxB.newPage();
 for (const [p, n] of [[A, "Alice"], [B, "Bruno"]]) {
   p.on("pageerror", (e) => console.log(n, "erreur", e.message));
-  await p.goto(base);
+  await p.goto(base + "#escarmouche");
   await p.fill("input", n);
   await p.click("button[type=submit]");
   await p.waitForSelector("text=Salon".toLowerCase() === "x" ? "x" : ".box");

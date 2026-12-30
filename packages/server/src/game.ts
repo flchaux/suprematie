@@ -375,6 +375,6 @@ export class Game {
   }
 
   stats(): unknown {
-    return { tick: this.tick, simMsPerTick: this.simMs / Math.max(1, this.tick), botMsPerTick: this.botMs / Math.max(1, this.tick) };
+    return { tick: this.tick, ended: this.ended, simMsPerTick: this.simMs / Math.max(1, this.tick), botMsPerTick: this.botMs / Math.max(1, this.tick) };
   }
 }

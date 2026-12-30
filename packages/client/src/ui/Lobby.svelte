@@ -2,7 +2,7 @@
   import { ui } from "../game/state.svelte.ts";
   import { client } from "../game/client.ts";
   import Icon from "./Icon.svelte";
-  import CampaignList from "./CampaignList.svelte";
+  import { hashOf } from "../game/route.ts";
   import MapPreview from "./MapPreview.svelte";
   import { sprite } from "./sprites.ts";
   import { saveRows } from "../game/saveList.ts";
@@ -35,14 +35,12 @@
   let showReplays = $state(false);
   async function loadReplays() {
     showReplays = !showReplays;
-    showSaves = showCampaign = false;
+    showSaves = false;
     if (showReplays) replays = await (await fetch("/api/replays")).json();
   }
   // sauvegardes : une partie chargée fixe la composition et les paramètres
   let saves = $state<SaveMeta[]>([]);
   let showSaves = $state(false);
-  // campagne des Transhumants : liste des missions
-  let showCampaign = $state(false);
   async function refreshSaves() {
     try {
       saves = await (await fetch("/api/saves")).json();
@@ -52,7 +50,7 @@
   }
   function toggleSaves() {
     showSaves = !showSaves;
-    showReplays = showCampaign = false;
+    showReplays = false;
     if (showSaves) void refreshSaves();
   }
   // retour du menu de partie par « Charger une partie » : la liste des sauvegardes s'ouvre
@@ -80,7 +78,7 @@
   const fmtDate = (iso: string) => new Date(iso).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   const minutes = (tick: number) => Math.floor(tick / 1200);
   const color = (k: number) => "#" + PLAYER_COLORS[k].toString(16).padStart(6, "0");
-  const invite = location.origin + "/" + (new URLSearchParams(location.search).get("k") || localStorage.getItem("supreme.key") ? "?k=" + (new URLSearchParams(location.search).get("k") ?? localStorage.getItem("supreme.key")) : "");
+  const invite = location.origin + "/" + (new URLSearchParams(location.search).get("k") || localStorage.getItem("supreme.key") ? "?k=" + (new URLSearchParams(location.search).get("k") ?? localStorage.getItem("supreme.key")) : "") + hashOf("lobby");
   let copied = $state(false);
   function copy() {
     navigator.clipboard?.writeText(invite);
@@ -122,7 +120,7 @@
       {#if emblem}<img src={emblem} alt="" />{/if}
       <div>
         <h1>Suprématie</h1>
-        <div class="kicker">Salon de préparation{#if lobby} · {lobby.players.length}/8 joueurs · {teams} équipe{teams > 1 ? "s" : ""}{/if}</div>
+        <div class="kicker">Escarmouche · Salon de préparation{#if lobby} · {lobby.players.length}/8 joueurs · {teams} équipe{teams > 1 ? "s" : ""}{/if}</div>
       </div>
     </header>
 
@@ -267,14 +265,13 @@
       </div>
 
       <footer class="foot">
+        <button class="icon-btn" onclick={() => client.go("menu")}><Icon name="exit" size={15} /> Menu principal</button>
         <button class="icon-btn" onclick={copy}><Icon name={copied ? "check" : "link"} size={15} /> {copied ? "Lien copié" : "Copier le lien d'invitation"}</button>
-        <button class="icon-btn" class:on={showCampaign} onclick={() => { showCampaign = !showCampaign; showSaves = showReplays = false; }}><Icon name="flag" size={15} /> Campagne</button>
         <button class="icon-btn" class:on={showReplays} onclick={loadReplays}><Icon name="replay" size={15} /> Replays</button>
         <button class="icon-btn" class:on={showSaves} onclick={toggleSaves}><Icon name="save" size={15} /> Sauvegardes</button>
         <span class="grow"></span>
         <span class="dim"><Icon name="user" size={13} /> {ui.name}</span>
       </footer>
-      {#if showCampaign}<CampaignList {isHost} />{/if}
       {#if showSaves}
         <div class="panel saves"><div class="in">
           {#each saveList as { meta: m, older } (m.id)}

@@ -60,4 +60,11 @@ describe("menu de partie", () => {
     expect(enabled(r)).toContain("quit");
     expect(enabled(r)).not.toContain("save");
   });
+
+  it("une mission de campagne se quitte vers la campagne", () => {
+    const r: MenuRole = { solo: true, host: true, spectator: false, replay: false, ended: false };
+    const label = (m: MenuRole) => menuItems(m).find((i) => i.id === "quit")!.label;
+    expect(label(r)).toBe("Quitter vers le salon");
+    expect(label({ ...r, campaign: true })).toBe("Quitter vers la campagne");
+  });
 });

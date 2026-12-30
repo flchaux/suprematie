@@ -48,9 +48,9 @@ async function open(name) {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
-  await page.goto(url);
+  await page.goto(url + "#escarmouche");
   await page.evaluate(() => { localStorage.clear(); localStorage.setItem("supreme.gfx", JSON.stringify({ ground: false, decor: false, shadows: false, bloom: false })); });
-  await page.goto(url);
+  await page.reload();
   await page.fill("input", name);
   await page.click("button[type=submit]");
   await page.waitForSelector("text=Salon de préparation");

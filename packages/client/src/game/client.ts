@@ -31,6 +31,8 @@ import { newDepletedCache, type DepletedCache } from "./clientDeposits.ts";
 import type { LayerId } from "./layers.ts";
 import { newFerryState, type FerryState } from "./ferryRoutes.ts";
 import * as Net from "./clientNet.ts";
+import * as Nav from "./clientNav.ts";
+import type { Route } from "./route.ts";
 import * as Sim from "./clientSim.ts";
 import * as View from "./clientView.ts";
 import * as Events from "./clientEvents.ts";
@@ -90,6 +92,9 @@ export class GameClient {
   alertPos: { x: number; z: number } | null = null;
   lastStarveAlert = -1e9;
   pingTimer = 0;
+  retryTimer = 0;
+  /** mission de campagne à lancer dès la connexion */
+  wantMission: { mission: number; kept: number[] } | null = null;
   lastGroupKey = { k: -1, t: 0 };
   autoSelect = false;
   /** Marque-pages de caméra (F2..F4 ; Maj pour enregistrer). */
@@ -272,6 +277,11 @@ export class GameClient {
 
   // ---------- clientNet.ts : réseau, salon, envoi des ordres, pause, vitesse, menu de partie ----------
   connect(name: string): void { Net.connect(this, name); }
+  disconnect(): void { Net.disconnect(this); }
+  playMission(mission: number, kept: number[]): void { Net.playMission(this, mission, kept); }
+  startNav(): void { Nav.startNav(this); }
+  go(r: Route): void { Nav.go(this, r); }
+  setName(name: string): void { Nav.setName(this, name); }
   send(m: unknown): void { Net.send(this, m); }
   isSolo(): boolean { return Net.isSolo(this); }
   isHost(): boolean { return Net.isHost(this); }

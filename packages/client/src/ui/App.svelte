@@ -1,50 +1,27 @@
 <script lang="ts">
   import { ui } from "../game/state.svelte.ts";
   import { client } from "../game/client.ts";
+  import CampaignList from "./CampaignList.svelte";
+  import Menu from "./Menu.svelte";
   import Lobby from "./Lobby.svelte";
   import Game from "./Game.svelte";
   import Icon from "./Icon.svelte";
   import { sprite } from "./sprites.ts";
 
-  let name = $state(localStorage.getItem("supreme.name") ?? "");
   const keyart = sprite("art", "keyart");
   const emblem = sprite("art", "emblem");
   const bg = keyart ? `--keyart: url(${keyart})` : "";
-  function go(e: Event) {
-    e.preventDefault();
-    if (!name.trim()) return;
-    client.connect(name.trim().slice(0, 20));
-    ui.screen = "lobby";
-  }
-  // mode démo local (?demo), sinon reconnexion automatique si le pseudo est connu
-  if (new URLSearchParams(location.search).has("demo")) {
-    client.startDemo();
-  } else if (name && !new URLSearchParams(location.search).has("nouveau")) {
-    client.connect(name);
-    ui.screen = "lobby";
-  }
+  // mode démo local (?demo), sinon l'écran de l'adresse (menu principal à la racine)
+  if (new URLSearchParams(location.search).has("demo")) client.startDemo();
+  else client.startNav();
 </script>
 
 <Game />
 
-{#if ui.screen === "connect"}
-  <div class="screen" style={bg}>
-    <form class="panel card" onsubmit={go}>
-      <div class="brand">
-        {#if emblem}<img src={emblem} alt="" />{/if}
-        <div>
-          <h1>Suprématie</h1>
-          <div class="kicker">Stratégie en temps réel · usines et armées</div>
-        </div>
-      </div>
-      <label class="field">
-        <span class="kicker">Indicatif du commandant</span>
-        <input bind:value={name} maxlength="20" autofocus placeholder="Votre pseudo" />
-      </label>
-      <button type="submit" class="primary" disabled={!name.trim()}>Entrer dans le salon</button>
-      <p class="dim small foot"><Icon name="alert" size={13} /> Jusqu'à 8 joueurs et IA · Chrome recommandé</p>
-    </form>
-  </div>
+{#if ui.screen === "menu"}
+  <Menu />
+{:else if ui.screen === "campaign"}
+  <CampaignList />
 {:else if ui.screen === "lobby"}
   <Lobby />
 {:else if ui.screen === "loading"}
@@ -69,10 +46,6 @@
 
 <style>
   .card { padding: 30px 36px 24px; display: flex; flex-direction: column; gap: 18px; width: min(440px, calc(100vw - 32px)); animation: rise 0.4s ease-out; }
-  .field { display: flex; flex-direction: column; gap: 6px; }
-  .field input { font-size: 16px; padding: 9px 12px; }
-  .primary { font-size: 14px; padding: 11px; }
-  .foot { margin: 0; display: flex; align-items: center; gap: 6px; }
   h2 { margin: 2px 0 0; font-size: 18px; }
   .loading .bar { height: 6px; }
   .scan > div { width: 40%; animation: scan 1.4s ease-in-out infinite alternate; }
