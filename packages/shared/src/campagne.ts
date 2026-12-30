@@ -30,18 +30,18 @@ export const CAMPAIGN_NAME = "La longue route";
 export const MISSION_DEFS: MissionDef[] = [
   {
     name: "Le premier camp",
-    learn: "Déployer l'Arche, coller des modules, explorer avec les pisteurs",
+    learn: "Déployer l'Arche, relier des modules, explorer avec les pisteurs",
     brief: "Le plateau d'origine n'a plus de minerai. Le clan prend la route avec son Arche. Posez un premier camp et retrouvez les quatre bornes laissées par les anciens : elles indiquent la suite du chemin.",
     tips: [
       "Sélectionnez l'Arche et déployez-la près des gisements.",
-      "Posez des modules collés au camp : foreuse sur un gisement, fonderie, assembleur.",
+      "Posez des modules contre le camp, ou à une case de lui : foreuse sur un gisement, fonderie, assembleur.",
       "Envoyez un pisteur sur chaque borne et laissez-le sur place 5 secondes.",
       "Les relevés gagnés en explorant paient la recherche Fonte mixte.",
     ],
     goals: ["Déployer l'Arche", "Relier 4 modules au camp", "Lire les 4 bornes avec un pisteur", "Rechercher la Fonte mixte"],
     places: ["Borne du nord-ouest", "Borne du sud", "Borne du centre", "Borne du nord-est"],
     msgs: {
-      1: { text: "L'Arche est déployée. Les modules de production doivent toucher le camp." },
+      1: { text: "L'Arche est déployée. Les modules de production se posent contre le camp, ou à une case de lui." },
       2: { text: "Borne lue : le clan reçoit 8 relevés." },
     },
     win: "Les quatre bornes montrent la même direction, l'est. Le clan replie son camp et se met en route.",

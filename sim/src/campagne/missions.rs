@@ -217,7 +217,7 @@ fn first_camp(w: &mut World, c: &mut Campaign) -> bool {
         c.set(0, 1);
         c.say(w.tick, 11, true);
     }
-    let n = modules(w).filter(|&b| crate::ancrage::linked(w, b)).count() as i32;
+    let n = modules_of_camp(w);
     c.set(1, n);
     let scouts: Vec<(i32, i32)> = mine(w).filter(|&s| w.units.kind[s] == U_TRACKER).map(|s| cell(w, s)).collect();
     for k in 0..4 {

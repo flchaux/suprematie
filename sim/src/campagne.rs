@@ -299,6 +299,19 @@ fn modules(w: &World) -> impl Iterator<Item = usize> + '_ {
     })
 }
 
+/// Modules reliés à une Arche déployée du joueur, de proche en proche : collés, ou séparés d'une case (la portée de
+/// liaison du réseau de transfert, `transfert::neighbours`).
+fn modules_of_camp(w: &World) -> i32 {
+    let mut seen = vec![false; w.buildings.len()];
+    let mut stack: Vec<usize> = arks(w).into_iter().filter_map(|a| crate::ancrage::dock_of(w, a)).collect();
+    while let Some(b) = stack.pop() {
+        if !std::mem::replace(&mut seen[b], true) {
+            stack.extend(crate::transfert::neighbours(w, b));
+        }
+    }
+    modules(w).filter(|&b| seen[b]).count() as i32
+}
+
 // ---------- déroulement ----------
 
 /// Robot sorti de l'atelier du mécano (`mecano::out`).

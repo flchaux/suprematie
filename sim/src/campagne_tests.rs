@@ -160,6 +160,28 @@ fn first_camp_is_won_by_stones_modules_and_research() {
     assert_eq!((w.campaign.state, w.winner), (WON, 0));
 }
 
+/// Une case d'écart relie encore un module au camp (portée de liaison) ; deux cases, non.
+#[test]
+fn a_module_one_tile_away_counts_as_linked() {
+    let mut w = mission(1);
+    no_foes(&mut w);
+    let a = ark(&w);
+    crate::ancrage::order(&mut w, a, true);
+    secs(&mut w, 30);
+    let d = crate::ancrage::dock_of(&w, ark(&w)).unwrap();
+    let (x, y) = (w.buildings[d].x, w.buildings[d].y);
+    let mut put = |dx: i32, dy: i32| {
+        let b = crate::buildings::place_building(&mut w, 0, B_T_HOLD, x + dx, y + dy, 0).unwrap();
+        crate::buildings::complete_building(&mut w, b);
+        secs(&mut w, 2);
+        w.campaign.goals[1].have
+    };
+    assert_eq!(put(5, 0), 1, "à une case de l'Arche");
+    assert_eq!(put(8, 0), 2, "à une case du module précédent");
+    assert_eq!(put(-4, 0), 2, "à deux cases de l'Arche");
+    assert_eq!(put(0, 4), 3, "collé");
+}
+
 #[test]
 fn ashes_burn_what_stays_behind() {
     let mut w = mission(2);

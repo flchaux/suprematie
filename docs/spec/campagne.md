@@ -6,7 +6,7 @@
 
 | Mission | Ce qu'elle apprend | Objectifs | Défaite, en plus de la perte de la dernière Arche |
 | --- | --- | --- | --- |
-| 1. Le premier camp | Déployer l'Arche, modules, exploration | Arche déployée, 4 modules collés au camp, 4 bornes lues par un pisteur (5 s chacune), Fonte mixte | |
+| 1. Le premier camp | Déployer l'Arche, modules, exploration | Arche déployée, 4 modules reliés au camp (collés ou à une case, de proche en proche), 4 bornes lues par un pisteur (5 s chacune), Fonte mixte | |
 | 2. Les cendres | Replier, rouler, traverser la lave | Arche, 8 modules ou chenillards et 600 plaques de fer derrière le col | |
 | 3. Le désert | Fuir, se servir des vers | Poursuite à zéro, ou Arche et 6 chenillards à l'est. Facultatif : 10 ennemis avalés | |
 | 4. Les villages | Soutes, chariots, escorte | 250 plaques de fer à chacun des 3 villages | Un village sans réserve, ou sa soute perdue ou repliée |
