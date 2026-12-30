@@ -222,9 +222,9 @@ fn the_hunt_ends_when_nobody_sees_the_convoy() {
     let mut w = mission(3);
     secs(&mut w, 299);
     assert_eq!(w.campaign.gauge, 1000);
-    assert!(units(&w, ENEMY, U_LIGHT_TANK).is_empty(), "cinq minutes de préparation");
+    assert_eq!(units(&w, ENEMY, U_LIGHT_TANK).len(), 12, "les barrages seuls : cinq minutes de préparation");
     secs(&mut w, 2);
-    assert_eq!(units(&w, ENEMY, U_LIGHT_TANK).len(), 12);
+    assert_eq!(units(&w, ENEMY, U_LIGHT_TANK).len(), 26);
     no_foes(&mut w);
     secs(&mut w, 30);
     assert!(w.campaign.gauge < 950);
@@ -405,8 +405,11 @@ fn the_clan_keeps_its_best_units() {
 #[test]
 fn staying_at_the_first_camp_does_not_shake_off_the_hunt() {
     let mut w = mission(3);
-    secs(&mut w, 900);
-    assert_eq!(w.campaign.state, RUNNING);
+    secs(&mut w, 360);
+    assert_eq!(w.campaign.state, RUNNING, "la première colonne laisse le temps de réagir");
+    // sans produire ni se replier, le camp finit par tomber
+    secs(&mut w, 540);
+    assert_eq!(w.campaign.state, LOST);
     assert!(w.campaign.gauge > 0);
 }
 
@@ -424,5 +427,51 @@ fn the_convoy_alone_does_not_get_through() {
         }
         secs(&mut w, 420);
         assert_eq!(w.campaign.state, LOST, "route par y = {y}");
+    }
+}
+
+/// Fuite du désert après `wait` secondes au camp : l'Arche par `path`, avec ou sans l'armée de départ.
+fn flee(wait: u32, escort: bool, path: &[(i32, i32)]) -> World {
+    let mut w = mission(3);
+    secs(&mut w, wait);
+    fold(&mut w);
+    let a = ark(&w);
+    let army: Vec<usize> = [U_RIDER, U_HARROW, U_TRACKER].iter().flat_map(|&u| units(&w, 0, u)).filter(|_| escort).collect();
+    for s in army.into_iter().chain([a]) {
+        crate::units::clear_orders(&mut w, s);
+        for &(x, y) in path {
+            let (x, y) = (x * TILE, y * TILE);
+            w.units.cold[s].orders.push(Order::Move { x, y, gx: x, gy: y, attack: s != a, pace: 0, wait: 0 });
+        }
+    }
+    w
+}
+
+#[test]
+fn folding_the_ark_brings_the_column() {
+    let mut w = flee(20, false, &[(445, 256)]);
+    secs(&mut w, 2);
+    assert_eq!(units(&w, ENEMY, U_LIGHT_TANK).len(), 26, "la colonne entre dès le départ");
+    assert!(w.campaign.until > 4 * 60 * SEC, "la suivante quatre minutes plus tard");
+}
+
+/// Partir tout droit avec l'Arche seule ne suffit pas, à aucun moment.
+#[test]
+fn the_ark_alone_does_not_cross_the_desert() {
+    for wait in [0, 240, 320] {
+        let mut w = flee(wait, false, &[(445, 256)]);
+        secs(&mut w, 240);
+        assert_eq!(w.campaign.state, LOST, "départ après {wait} s");
+    }
+}
+
+/// Avec l'escorte, par le territoire des vers : ils avalent la colonne, le convoi passe.
+#[test]
+fn the_worms_save_the_convoy() {
+    for wait in [0, 240] {
+        let mut w = flee(wait, true, &[(130, 240), (200, 200), (270, 300), (340, 200), (445, 256)]);
+        secs(&mut w, 400);
+        assert_eq!(w.campaign.state, WON, "départ après {wait} s");
+        assert!(w.campaign.goals[1].have > 0);
     }
 }

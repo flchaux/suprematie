@@ -529,7 +529,8 @@ fn update_worm(w: &mut World, k: usize, hear: bool) {
     let m = w.nature.dunes.worms[k].clone();
     match m.state {
         S_PROWL => {
-            if tick >= DORMANT_UNTIL && hear {
+            // mission du désert : la colonne peut entrer avant la cinquième minute, les vers écoutent dès le début
+            if (tick >= DORMANT_UNTIL || w.campaign.mission == 3) && hear {
                 if let Some((px, py, _)) = loudest(w, m.x, m.y, HEAR_R, WAKE) {
                     set_state(w, k, S_HUNT, HUNT_MAX);
                     let m = &mut w.nature.dunes.worms[k];

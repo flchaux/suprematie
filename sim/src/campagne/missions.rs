@@ -65,6 +65,9 @@ pub fn place(w: &mut World, c: &mut Campaign) {
             for (x, y) in [(200, 200), (270, 300), (340, 220)] {
                 w.nature.dunes.worms.push(crate::ver::new_worm(x, y, u32::MAX));
             }
+            for at in DESERT_BLOCKS {
+                foes(w, c, at, at, false, &[(U_LIGHT_TANK, 6), (U_ASSAULT_WALKER, 1)]);
+            }
         }
         4 => {
             army(w, sx + 12, sy - 14, &[(U_TRACKER, 1), (U_RIDER, 4)]);
@@ -334,15 +337,23 @@ const TRAIL_GAIN: i32 = 8;
 const DESERT_FLEE: i32 = 60;
 const DESERT_STAY: i32 = 300;
 const DESERT_X: i32 = 420;
+/// Entrée des colonnes, au sud-ouest : elles rattrapent le convoi en plein territoire des vers.
+const DESERT_ENTRY: (i32, i32) = (30, 440);
+/// Barrages sur la route de l'est, à portée d'oreille des vers.
+pub const DESERT_BLOCKS: [(i32, i32); 2] = [(235, 256), (345, 256)];
 const DESERT_CRAWLERS: usize = 6;
 
 fn desert(w: &mut World, c: &mut Campaign) -> bool {
     let convoy = |w: &World, s: usize| w.units.kind[s] == U_ARK || crate::ancrage::is_crawler(w.units.kind[s]);
+    let first = !c.msgs.iter().any(|m| m.1 == 31);
+    // l'Arche se replie : la colonne n'attend pas la fin des cinq minutes
+    if first && arks(w).iter().any(|&a| !anchored(w, a)) {
+        c.until = w.tick;
+    }
     if due(w, c, 4 * MIN) {
-        let first = !c.msgs.iter().any(|m| m.1 == 31);
         c.say(w.tick, if first { 31 } else { 32 }, false);
         let to = c.seen;
-        foes(w, c, (24, 250), to, true, if first { &[(U_LIGHT_TANK, 12), (U_LINE_ROBOT, 4)] } else { &[(U_LIGHT_TANK, 6)] });
+        foes(w, c, DESERT_ENTRY, to, true, if first { &[(U_LIGHT_TANK, 14), (U_ASSAULT_WALKER, 5)] } else { &[(U_LIGHT_TANK, 8)] });
     }
     // la traque commence avec l'arrivée de la première colonne
     if c.msgs.iter().any(|m| m.1 == 31) {
@@ -354,11 +365,12 @@ fn desert(w: &mut World, c: &mut Campaign) -> bool {
             // la piste ne se perd pas tant que l'Arche reste près de son premier camp
             let fled = arks(w).iter().any(|&a| !within(cell(w, a), w.map.starts[0], DESERT_FLEE));
             c.gauge = (c.gauge - TRAIL_LOSS).max(if fled { 0 } else { DESERT_STAY });
-            // rien en vue depuis 20 s : ils cherchent autour du dernier endroit connu, en remontant vers l'est
+            // rien en vue : toutes les 20 s, les chars retrouvent les traces de l'Arche dans le sable, à peu près
             let lost = c.vals.first().copied().unwrap_or(0) + 1;
             c.vals = vec![lost];
             if lost % 20 == 0 {
-                c.seen = ((c.seen.0 + w.rng.range(-20, 45)).clamp(20, 480), (c.seen.1 + w.rng.range(-45, 45)).clamp(30, 480));
+                let (x, y) = arks(w).first().map_or(c.seen, |&a| cell(w, a));
+                c.seen = ((x + w.rng.range(-12, 13)).clamp(20, 480), (y + w.rng.range(-12, 13)).clamp(30, 480));
             }
         }
     }
