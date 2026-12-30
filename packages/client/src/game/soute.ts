@@ -6,6 +6,17 @@ export function hasRamp(key: string): boolean {
   return key === "hauler";
 }
 
+/** Chariots de convoi qu'une Arche des Transhumants emporte à bord (sim `chariots::CARTS_PER_HOLD`, arche_bord.rs). */
+export const ARK_CARTS = 6;
+
+/**
+ * Places à bord montrées dans la fiche : celles d'un transport (`carry`), ou, pour l'Arche (pas un transport : ses
+ * chariots seulement, au repli du camp), ARK_CARTS. 0 : rien à montrer.
+ */
+export function aboardCap(key: string, carry: number): number {
+  return key === "ark" ? ARK_CARTS : carry;
+}
+
 /**
  * Passagers d'un transport regroupés par type : `kinds`, le type de chaque passager (requête `unit`, champ
  * `cargoKinds`). Un groupe par type, dans l'ordre des types (celui de la barre de sélection).

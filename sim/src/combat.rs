@@ -1725,10 +1725,12 @@ fn kill_unit(w: &mut World, s: usize) {
         // (un avion explose en vol : sa hauteur dans les bits 16 et suivants de la taille)
         w.ev(EV_EXPLOSION, x, y, (def.radius * 2) | (unit_height(kind) as i32) << 16, boom(if def.tier == 6 { 2 } else { 0 }, def.hp / 10));
     }
-    // passagers : ceux de la Cité des Anciens sortent autour d'elle ; ceux d'un autre transport meurent avec lui
+    // passagers : ceux de la Cité des Anciens sortent autour d'elle ; ceux d'un autre transport meurent avec lui ; les
+    // chariots à bord d'une Arche sortent autour d'elle après le souffle de son explosion (arche_bord.rs)
     if crate::legataires::is_cite(kind) {
         crate::units::unload_all(w, s);
     }
+    let ark_carts = if kind == U_ARK { std::mem::take(&mut w.units.cold[s].cargo) } else { Vec::new() };
     let cargo = std::mem::take(&mut w.units.cold[s].cargo);
     for c in cargo {
         if let Some(cs) = w.unit(c) {
@@ -1780,6 +1782,10 @@ fn kill_unit(w: &mut World, s: usize) {
             }
             None => eliminate(w, owner),
         }
+    }
+    if !ark_carts.is_empty() {
+        w.units.cold[s].cargo = ark_carts;
+        crate::units::unload_all(w, s);
     }
     // unité parasitée par un ichneumon : des rongeurs sortent de la carcasse (après tout le reste : ils peuvent reprendre
     // l'emplacement libéré)

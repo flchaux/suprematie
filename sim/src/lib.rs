@@ -6,6 +6,7 @@ pub mod admin;
 pub mod aide;
 pub mod ameliorations;
 pub mod ancrage;
+pub mod arche_bord;
 pub mod belts;
 pub mod legataires;
 pub mod biomes;
