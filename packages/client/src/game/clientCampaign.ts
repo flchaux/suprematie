@@ -37,6 +37,7 @@ export function refreshCampaign(c: GameClient): void {
     shown = info.msgs.length;
     // lieux à atteindre : le repère des artefacts (cristal et anneau), [x, y, état, avancement, référence]
     c.scene?.artefacts?.set(info.marks.filter((m) => m.state < 2).flatMap((m) => [m.x, m.y, 1, m.state * 500, 0]));
+    c.scene?.sites?.set(info);
     if (info.state === 1 && !noted && !ui.spectator && !ui.replay) {
       noted = true;
       saveWin(localStorage, info.mission, info.kept);

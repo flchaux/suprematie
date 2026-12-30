@@ -36,6 +36,9 @@ Après une victoire, l'Arche garde ses améliorations et les six meilleures unit
 - `packages/shared/src/campagne.ts` : textes, salon d'une mission, lecture de `campaign_info`. Les objectifs, les lieux et les messages y suivent l'ordre de `missions.rs` (message : mission × 10 + numéro).
 - Serveur : l'action de salon `mission` lance la partie si aucun autre joueur n'est connecté au salon et si aucune partie n'est en cours ; sinon le serveur répond pourquoi. Le salon d'avant est rétabli à la fin. Une mission se sauvegarde comme une autre partie et se reprend depuis le salon, bouton « Sauvegardes ».
 - Client : écran « Campagne » du menu principal (`ui/CampaignList.svelte`, adresse `#campagne`), panneau d'objectifs en jeu, lieux et front sur la minicarte, repères sur le terrain.
+- Lieux sur le terrain (`render/campaignSites.ts`, modèles `assets/models/nomades/campagne.ts`, test `packages/client/test/campaignSites.test.ts`) : visuel seulement, les unités passent au travers.
+  - Borne gravée (mission 1), dont les gravures et la lanterne s'allument une fois lue ; deux piliers à étendard de part et d'autre d'un passage à atteindre (2, 3 et 8) ; trois yourtes autour de la soute d'un village (4) ; mât de halte (6) ; grand feu, qui brûle tant que le lieu est tenu (7). La mission 5 a déjà ses dépôts et ses épaves.
+  - Le feu et le mât sont à 9 cases au nord du centre, pour laisser la place à l'Arche. Aperçu : `node tools/viewer/capture.mjs campagne`.
 
 ## Pour ajouter une mission
 
