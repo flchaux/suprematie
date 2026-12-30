@@ -12,6 +12,7 @@ import { plans } from "./plans.svelte.ts";
 import { menuPauses, type MenuRole } from "./gameMenu.ts";
 import type { GameClient } from "./client.ts";
 import { homeScreen, setAddress } from "./clientNav.ts";
+import { routeCampaign } from "./route.ts";
 import { showPing } from "./clientEvents.ts";
 
 function wsUrl(): string {
@@ -131,7 +132,7 @@ export function togglePause(c: GameClient): void {
 /** Menu de partie (Échap) : le met en pause si on en a le droit ; le refermer reprend la partie si le menu
  * l'avait mise en pause. */
 export function menuRole(c: GameClient): MenuRole {
-  return { solo: c.isSolo(), host: c.isHost(), spectator: ui.spectator, replay: ui.replay, ended: ui.ended, campaign: ui.route === "campaign" };
+  return { solo: c.isSolo(), host: c.isHost(), spectator: ui.spectator, replay: ui.replay, ended: ui.ended, campaign: routeCampaign(ui.route) !== null };
 }
 
 export function openMenu(c: GameClient): void {

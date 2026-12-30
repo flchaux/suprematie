@@ -23,7 +23,7 @@ export interface PickupInfo { kind: number; item: number; out: number; x: number
 export interface DeliverInfo { item: number; x: number; y: number }
 
 export const ui = $state({
-  screen: "menu" as "menu" | "campaign" | "lobby" | "loading" | "game",
+  screen: "menu" as "menu" | "factions" | "campaign" | "lobby" | "loading" | "game",
   /** écran d'accueil de l'adresse (game/route.ts), gardé pendant la partie pour y revenir ensuite */
   route: "menu" as import("./route.ts").Route,
   /** mission demandée au serveur, en attente de son lancement (0 : aucune) */

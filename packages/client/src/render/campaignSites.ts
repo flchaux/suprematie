@@ -1,8 +1,9 @@
 // Lieux des missions de la campagne : une borne, un feu, un mât de halte… à l'endroit à atteindre, sous le repère qui
 // flotte (render/artefacts.ts). Visuel seulement : rien dans la simulation, les unités passent au travers. Modèles :
-// assets/models/nomades/campagne.ts ; matériau et maillages des unités et bâtiments (KindMesh). Voir docs/spec/campagne.md.
+// assets/models/nomades/campagne.ts et assets/models/campagne-industriels.ts ; matériau et maillages des unités et bâtiments (KindMesh). Voir docs/spec/campagne.md.
 import * as THREE from "three/webgpu";
-import type { CampaignInfo } from "@supreme/shared";
+import { campaignOf, type CampaignInfo } from "@supreme/shared";
+import { CAMPAGNE_INDUS_MODELS } from "../../../../assets/models/campagne-industriels.ts";
 import { CAMPAGNE_MODELS } from "../../../../assets/models/nomades/campagne.ts";
 import { buildModel } from "../models/generator.ts";
 import { KindMesh } from "./entities/kindMesh.ts";
@@ -17,14 +18,20 @@ const ASIDE = 9;
 /** Piliers d'un passage : écart de chaque côté du centre. */
 const GATE = 7;
 
+export const SITE_MODELS = { ...CAMPAGNE_MODELS, ...CAMPAGNE_INDUS_MODELS };
+/** Quart de tour : la façade d'un modèle (vers le sud) regarde l'est. */
+const EAST = Math.PI / 2;
+
 /** Modèles à dessiner pour les lieux d'une mission (ceux de la mission 5 ont déjà leurs dépôts et leurs épaves). */
 export function sitePieces(c: Marks): SitePiece[] {
   const out: SitePiece[] = [];
-  for (const m of c.marks) {
+  for (const [k, m] of c.marks.entries()) {
     const x = m.x + 0.5;
     const z = m.y + 0.5;
     const add = (model: string, dx = 0, dz = 0, angle = 0) => out.push({ model, x: x + dx, z: z + dz, angle });
-    if (c.mission === 1) {
+    if (c.mission > 8) {
+      indusSite(c.mission, k, m.state, add);
+    } else if (c.mission === 1) {
       add("borne");
       if (m.state === 2) add("borne_lue");
     } else if (c.mission === 4) {
@@ -44,14 +51,44 @@ export function sitePieces(c: Marks): SitePiece[] {
   return out;
 }
 
-/** Couleur des étoffes du clan. */
-const CLAN = new THREE.Color(0xd9822b);
+type Add = (model: string, dx?: number, dz?: number, angle?: number) => void;
+
+/** Lieu `k` d'une mission des Industriels, dans l'état `state`, à côté des bâtiments que la simulation y a posés. */
+function indusSite(mission: number, k: number, state: number, add: Add): void {
+  if (mission === 9) {
+    add("concession");
+    if (state === 2) add("concession_allumee");
+  } else if (mission === 10) {
+    add("pompe", 0.5, -4);
+    if (state === 1) add("pompe_active", 0.5, -4);
+  } else if (mission === 11) add("grue", 0.5, -4.1);
+  else if (mission === 12) {
+    add("tunnelier", -7, 0.5, EAST);
+    if (state === 1) add("tunnelier_actif", -7, 0.5, EAST);
+  } else if (mission === 13) {
+    // la voie arrive par l'ouest : ce côté reste libre
+    for (const [dx, dz, a] of [[-4.5, -5.5, 0.2], [0.5, -6.5, 0], [7, 0, -EAST], [-4, 6.5, 3], [1, 7, Math.PI]]) add("maison", dx, dz, a);
+  } else if (mission === 14) {
+    if (k === 0) for (const [dx, dz] of [[-8, -8], [8, -8], [-8, 8], [8, 8]]) add("piste", dx, dz);
+    else for (const [dx, dz, a] of [[-5, -9, 0.3], [0.5, -10, 0], [6, -9, -0.3]]) add("tente", dx, dz, a);
+  } else if (mission === 15) {
+    add("radio");
+    if (state === 2) add("radio_tenue");
+  } else if (k === 1) {
+    add("tour", 0, -GATE, -EAST);
+    add("tour", 0, GATE, -EAST);
+  }
+}
+
+/** Couleur des étoffes du clan et de la Compagnie. */
+const COLORS = { transhumants: new THREE.Color(0xd9822b), industriels: new THREE.Color(0x2f7fd8) };
 
 export class CampaignSites {
   group = new THREE.Group();
   private kinds = new Map<string, KindMesh>();
   private pieces: SitePiece[] = [];
   private key = "";
+  private color = COLORS.transhumants;
   private readonly m = new THREE.Matrix4();
   private readonly q = new THREE.Quaternion();
   private readonly p = new THREE.Vector3();
@@ -67,6 +104,7 @@ export class CampaignSites {
     if (key === this.key) return;
     this.key = key;
     this.pieces = pieces;
+    if (c) this.color = COLORS[campaignOf(c.mission).key];
     this.fill(0, true);
   }
 
@@ -84,7 +122,7 @@ export class CampaignSites {
       let km = this.kinds.get(p.model);
       if (!km) {
         // (à sa taille en cases : pas de mise à l'échelle)
-        km = new KindMesh(this.group, () => buildModel(CAMPAGNE_MODELS[p.model], 3), 1, TEX_PER_TILE_UNIT, !flame);
+        km = new KindMesh(this.group, () => buildModel(SITE_MODELS[p.model], 3), 1, TEX_PER_TILE_UNIT, !flame);
         this.kinds.set(p.model, km);
         km.begin();
       }
@@ -95,7 +133,7 @@ export class CampaignSites {
       this.p.set(p.x, groundHeight(this.map, p.x, p.z), p.z);
       const body = km.body!;
       body.mesh.setMatrixAt(km.n, this.m.compose(this.p, this.q, this.s));
-      setTeamColor(body, km.n, CLAN);
+      setTeamColor(body, km.n, this.color);
       km.n++;
     }
     for (const [k, km] of this.kinds) if (all || k === "feu_flammes") km.end();

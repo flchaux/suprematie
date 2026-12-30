@@ -1,6 +1,7 @@
 <script lang="ts">
   import { ui } from "../game/state.svelte.ts";
   import { client } from "../game/client.ts";
+  import CampaignFactions from "./CampaignFactions.svelte";
   import CampaignList from "./CampaignList.svelte";
   import Menu from "./Menu.svelte";
   import Lobby from "./Lobby.svelte";
@@ -20,6 +21,8 @@
 
 {#if ui.screen === "menu"}
   <Menu />
+{:else if ui.screen === "factions"}
+  <CampaignFactions />
 {:else if ui.screen === "campaign"}
   <CampaignList />
 {:else if ui.screen === "lobby"}

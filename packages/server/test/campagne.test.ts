@@ -25,7 +25,7 @@ describe("mission de campagne relayée", () => {
       expect(g.save("H", false)).toBeTruthy();
       const meta = listSaves(join(dir, "saves"))[0];
       expect(meta.mission).toBe(5);
-      expect(meta.name).toContain("Le dépôt");
+      expect(meta.name).toContain("Campagne Transhumants 5, Le dépôt");
       again = new Game(missionLobby(lobby, 5, []), hooks, wasmPath, dir);
       await again.start(readSave(join(dir, "saves"), meta.id)!);
       expect(parseCampaign(again.sim.campaign())?.mission).toBe(5);

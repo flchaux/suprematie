@@ -1,4 +1,4 @@
-//! Les huit missions : mise en place et règles, une seconde de jeu à la fois. Positions en cases. Les objectifs et les
+//! Les huit missions des Transhumants : mise en place et règles, une seconde de jeu à la fois. Positions en cases. Les objectifs et les
 //! messages suivent l'ordre de packages/shared/src/campagne.ts (message : mission × 10 + numéro).
 
 use super::*;
@@ -169,7 +169,7 @@ pub fn place(w: &mut World, c: &mut Campaign) {
 }
 
 /// Objets ajoutés à la soute du départ.
-fn stock(w: &mut World, items: &[(u8, u16)]) {
+pub(super) fn stock(w: &mut World, items: &[(u8, u16)]) {
     if let Some(s) = crate::drones::commander_store(w, HUMAN) {
         for &(it, n) in items {
             Store::U(s).put(w, it, n);
@@ -198,7 +198,7 @@ fn spotted(w: &World, f: impl Fn(usize) -> bool) -> Option<(i32, i32)> {
 }
 
 /// Échéance passée : la suivante est `every` ticks plus tard.
-fn due(w: &World, c: &mut Campaign, every: u32) -> bool {
+pub(super) fn due(w: &World, c: &mut Campaign, every: u32) -> bool {
     if c.until == 0 || w.tick < c.until {
         return false;
     }

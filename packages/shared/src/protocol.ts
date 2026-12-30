@@ -163,7 +163,7 @@ export function simParams(lobby: LobbyState): number[] {
   // parties d'avant inchangés)
   const order = startOrder(lobby.players);
   if (mission || order.some((k, i) => k !== i)) p.push(...order);
-  // campagne : ce que le clan garde de la mission précédente (vérifié par la simulation)
+  // campagne : ce que le joueur garde de la mission précédente (vérifié par la simulation)
   if (mission) p.push(...validKept(lobby.kept));
   return p;
 }

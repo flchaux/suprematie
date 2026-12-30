@@ -1,6 +1,8 @@
-// Campagne des Transhumants, « La longue route » : textes des huit missions et lecture de l'état de la mission
+// Campagnes : « La longue route » des Transhumants (missions 1 à 8, textes ici) et « La ligne » des Industriels (9 à 16,
+// textes dans campagneIndustriels.ts), et lecture de l'état de la mission
 // (`campaign_info` de la simulation). Règles : sim/src/campagne.rs et sim/src/campagne/missions.rs ; les objectifs, les
 // lieux et les messages suivent le même ordre des deux côtés. Voir docs/spec/campagne.md.
+import { INDUS_DEFS } from "./campagneIndustriels.ts";
 import type { LobbyState } from "./protocol.ts";
 
 export interface MissionDef {
@@ -25,9 +27,7 @@ export interface MissionDef {
   lose: string;
 }
 
-export const CAMPAIGN_NAME = "La longue route";
-
-export const MISSION_DEFS: MissionDef[] = [
+const NOMAD_DEFS: MissionDef[] = [
   {
     name: "Le premier camp",
     learn: "Déployer l'Arche, relier des modules, explorer avec les pisteurs",
@@ -205,7 +205,54 @@ export const MISSION_DEFS: MissionDef[] = [
   },
 ];
 
-/** Numéro de mission valide (1 à 8), sinon 0 : partie ordinaire. */
+/** Toutes les missions, dans l'ordre de leur numéro (1 à 16) : celles des Transhumants, puis celles des Industriels. */
+export const MISSION_DEFS: MissionDef[] = [...NOMAD_DEFS, ...INDUS_DEFS];
+
+export type CampaignKey = "transhumants" | "industriels";
+
+export interface CampaignDef {
+  key: CampaignKey;
+  /** race du joueur, et nom de l'adversaire */
+  race: number;
+  faction: string;
+  foe: string;
+  foeRace: number;
+  name: string;
+  /** présentation, dans le choix de la faction */
+  pitch: string;
+  /** ce qui passe d'une mission à la suivante */
+  keeps: string;
+  /** première mission et nombre de missions */
+  first: number;
+  count: number;
+}
+
+export const CAMPAIGNS: CampaignDef[] = [
+  {
+    key: "industriels", race: 0, faction: "Industriels", foe: "Clans pillards", foeRace: 2, name: "La ligne",
+    pitch: "Construisez une ligne de chemin de fer jusqu'à la vallée : usines, courant, trains, défenses et armée.",
+    keeps: "Les six meilleures unités de combat vous suivent d'une mission à l'autre.",
+    first: NOMAD_DEFS.length + 1, count: INDUS_DEFS.length,
+  },
+  {
+    key: "transhumants", race: 2, faction: "Transhumants", foe: "Industriels", foeRace: 0, name: "La longue route",
+    pitch: "Conduisez un clan et son Arche vers une terre nouvelle : camps mobiles, convois, fuite et embuscades.",
+    keeps: "L'Arche garde ses améliorations d'une mission à l'autre, et les six meilleures unités la suivent.",
+    first: 1, count: NOMAD_DEFS.length,
+  },
+];
+
+/** Campagne de la mission `m`. */
+export function campaignOf(m: number): CampaignDef {
+  return CAMPAIGNS.find((c) => m >= c.first && m < c.first + c.count) ?? CAMPAIGNS[0];
+}
+
+/** Rang de la mission `m` dans sa campagne (1 pour la première). */
+export function missionRank(m: number): number {
+  return m - campaignOf(m).first + 1;
+}
+
+/** Numéro de mission valide (1 à 16), sinon 0 : partie ordinaire. */
 export function validMission(m: unknown): number {
   return Number.isInteger(m) && (m as number) >= 1 && (m as number) <= MISSION_DEFS.length ? (m as number) : 0;
 }
@@ -215,24 +262,25 @@ export function missionFromParams(params: number[]): number {
   return params[3] === 2 ? validMission(((params[2] ?? 0) >> 16) & 0xff) : 0;
 }
 
-/** Longueur de la liste de ce que le clan garde : 3 mots, puis 4 par unité (6 unités au plus). */
+/** Longueur de la liste de ce que le joueur garde : 3 mots, puis 4 par unité (6 unités au plus). */
 const KEPT_MAX = 3 + 4 * 6;
 
-/** Ce que le clan garde, reçu du réseau ou du navigateur : une liste d'entiers de la bonne longueur, sinon rien (la
+/** Ce que le joueur garde, reçu du réseau ou du navigateur : une liste d'entiers de la bonne longueur, sinon rien (la
  * simulation vérifie le contenu). */
 export function validKept(k: unknown): number[] {
   if (!Array.isArray(k) || k.length < 3 || k.length > KEPT_MAX || !k.every((v) => Number.isInteger(v) && Math.abs(v) <= 0x80000000)) return [];
   return k[2] >= 0 && k.length === 3 + 4 * k[2] ? k.map((v: number) => v | 0) : [];
 }
 
-/** Salon d'une mission : l'hôte (Transhumants) contre les Industriels, que la simulation conduit elle-même. */
+/** Salon d'une mission : l'hôte contre l'adversaire de sa campagne, que la simulation conduit elle-même. */
 export function missionLobby(lobby: LobbyState, mission: number, kept: unknown): LobbyState {
+  const c = campaignOf(mission);
   const host = lobby.players.find((p) => p.host) ?? lobby.players[0];
   return {
     ...lobby,
     players: [
-      { ...host, slot: 0, team: 0, race: 2, start: undefined, bot: false },
-      { slot: 1, name: "Industriels", bot: true, team: 1, race: 0, connected: true, host: false },
+      { ...host, slot: 0, team: 0, race: c.race, start: undefined, bot: false },
+      { slot: 1, name: c.foe, bot: true, team: 1, race: c.foeRace, connected: true, host: false },
     ],
     mapSize: 512, mapId: 0, water: false, fauna: "none", fog: true, save: null,
     mission: validMission(mission),

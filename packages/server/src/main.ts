@@ -217,7 +217,7 @@ function freeLeaving(): void {
 }
 
 /**
- * Lance une mission de campagne : le seul humain connecté au salon y joue les Transhumants. Après une mission finie,
+ * Lance une mission de campagne : le seul humain connecté au salon y joue la race de cette campagne. Après une mission finie,
  * la suivante part sans attendre le retour au salon. `kept` : ce que le clan garde, relu et vérifié par la simulation.
  */
 function startMission(client: Client, mission: number, kept: unknown): void {
@@ -252,7 +252,7 @@ function leaveMission(): void {
     tokens.clear();
     if (host) tokens.set(host, slot);
   } else if (lobby.mission) {
-    // mission reprise d'une sauvegarde : les Industriels ne restent pas au salon
+    // mission reprise d'une sauvegarde : l'adversaire ne reste pas au salon
     lobby.players = lobby.players.filter((p) => !p.bot);
   }
   beforeMission = null;

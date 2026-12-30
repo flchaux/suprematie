@@ -12,8 +12,8 @@ const SHALLOW: u8 = 1;
 const DEEP: u8 = 2;
 const LAVA: u8 = 3;
 
-/// Départ du joueur, puis position des Industriels, par mission.
-pub const STARTS: [[(i32, i32); 2]; 8] = [
+/// Départ du joueur, puis position de l'adversaire, par mission.
+pub const STARTS: [[(i32, i32); 2]; super::MISSIONS] = [
     [(100, 256), (420, 256)],
     [(70, 256), (470, 200)],
     [(60, 256), (30, 256)],
@@ -22,6 +22,15 @@ pub const STARTS: [[(i32, i32); 2]; 8] = [
     [(90, 256), (470, 60)],
     [(256, 250), (475, 256)],
     [(70, 256), (400, 256)],
+    // Industriels
+    [(110, 256), (470, 256)],
+    [(256, 300), (470, 60)],
+    [(240, 256), (470, 256)],
+    [(110, 256), (470, 256)],
+    [(110, 270), (470, 420)],
+    [(100, 256), (470, 60)],
+    [(70, 256), (470, 256)],
+    [(80, 256), (470, 256)],
 ];
 
 /// Gisements autour du départ, et campements suivants (mission 2 : la route ; mission 6 : les haltes).
@@ -34,6 +43,14 @@ fn camps(m: usize) -> &'static [(i32, i32)] {
         5 => &[(90, 380), (150, 290)],
         6 => &[(90, 256), (190, 130), (290, 260), (190, 390), (410, 140), (410, 380)],
         7 => &[(256, 250)],
+        9 => &[(110, 256), (175, 225)],
+        10 => &[(256, 300), (290, 345)],
+        11 => &[(240, 256), (225, 215)],
+        12 => &[(110, 256), (110, 300)],
+        13 => &[(110, 270), (90, 225)],
+        14 => &[(100, 256), (110, 300)],
+        15 => &[(70, 256), (85, 300)],
+        16 => &[(80, 256), (95, 210), (95, 302)],
         _ => &[(70, 256), (450, 256)],
     }
 }
@@ -100,6 +117,32 @@ fn ground(m: usize, x: i32, y: i32, n: i32) -> u8 {
                 LAVA
             }
         }
+        10 => lakes(&[(185, 275, 14), (355, 255, 16), (110, 330, 30), (400, 330, 34)]),
+        11 => lakes(&[(330, 170, 26), (170, 350, 28), (340, 350, 24)]),
+        // le défilé : un seul passage, entre deux lacs
+        12 => {
+            let x0 = (x - 230).abs() - n / 2;
+            if x0 < 34 && !(232..=280).contains(&y) {
+                DEEP
+            } else if x0 < 38 && !(236..=276).contains(&y) {
+                SHALLOW
+            } else {
+                LAND
+            }
+        }
+        13 => lakes(&[(205, 190, 24), (215, 330, 26), (370, 330, 34)]),
+        // la mer, le continent à l'ouest, l'île à l'est
+        14 => {
+            if x < 200 + n || disc(x, y, 380, 256, 52 + n) {
+                LAND
+            } else if x < 206 + n || disc(x, y, 380, 256, 57 + n) {
+                SHALLOW
+            } else {
+                DEEP
+            }
+        }
+        15 => lakes(&[(250, 215, 26), (170, 330, 20), (390, 400, 30)]),
+        16 => lakes(&[(230, 130, 40), (230, 385, 40)]),
         _ => LAND,
     }
 }
@@ -119,13 +162,28 @@ fn biome(m: usize, x: i32, y: i32, n: i32) -> u8 {
         6 => biomes::TOUNDRA,
         7 if y > 330 + 2 * n => biomes::FORET,
         7 => biomes::MARAIS,
+        9 => biomes::PRAIRIE,
+        10 if y < 220 + 2 * n => biomes::TOUNDRA,
+        10 => biomes::FORET,
+        11 if x > 300 + 2 * n => biomes::SAVANE,
+        11 => biomes::PRAIRIE,
+        12 if x > 200 + 2 * n => biomes::DESERT,
+        12 => biomes::SAVANE,
+        13 if x > 260 + 2 * n => biomes::TOUNDRA,
+        13 => biomes::FORET,
+        14 if x > 300 => biomes::VOLCAN,
+        14 => biomes::PRAIRIE,
+        15 if x > 280 + 2 * n => biomes::MARAIS,
+        15 => biomes::FORET,
+        16 if x > 300 + 2 * n => biomes::DESERT,
+        16 => biomes::TOUNDRA,
         _ if (180 + 2 * n..320 + 2 * n).contains(&x) && y < 325 => biomes::VOLCAN,
         _ if x >= 320 => biomes::FORET,
         _ => biomes::SAVANE,
     }
 }
 
-/// La carte de la mission `m` (1 à 8) et ses biomes, lave posée.
+/// La carte de la mission `m` (1 à MISSIONS) et ses biomes, lave posée.
 pub fn generate(m: usize) -> (Map, Biomes) {
     let (w, h) = (SIZE, SIZE);
     let len = (w * h) as usize;

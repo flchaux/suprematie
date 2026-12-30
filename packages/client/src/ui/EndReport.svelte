@@ -3,7 +3,8 @@
   import { ui } from "../game/state.svelte.ts";
   import Icon from "./Icon.svelte";
   import Charts from "./Charts.svelte";
-  import { MISSION_DEFS } from "@supreme/shared";
+  import { MISSION_DEFS, campaignOf, missionRank } from "@supreme/shared";
+  import { routeCampaign } from "../game/route.ts";
   import { sprite } from "./sprites.ts";
   import { playerColor, summarize, duration, fmt } from "./stats.ts";
 
@@ -49,8 +50,8 @@
     </header>
     <div class="body">
       {#if mission && ui.campaign}
-        <p class="mission"><b>{ui.campaign.mission}. {mission.name}</b><br />{over.won ? mission.win : mission.lose}</p>
-        {#if over.won && ui.campaign.mission < MISSION_DEFS.length && !ui.spectator}<p class="dim mission">Mission suivante : {MISSION_DEFS[ui.campaign.mission].name}. Elle se lance depuis la campagne.</p>{/if}
+        <p class="mission"><b>{missionRank(ui.campaign.mission)}. {mission.name}</b><br />{over.won ? mission.win : mission.lose}</p>
+        {#if over.won && ui.campaign.mission < campaignOf(ui.campaign.mission).first + campaignOf(ui.campaign.mission).count - 1 && !ui.spectator}<p class="dim mission">Mission suivante : {MISSION_DEFS[ui.campaign.mission].name}. Elle se lance depuis la campagne.</p>{/if}
       {/if}
       <table>
         <thead>
@@ -95,7 +96,7 @@
     <div class="row">
       {#if over.replay}<a href={over.replay} download><button class="icon-btn"><Icon name="replay" size={14} /> Télécharger le replay</button></a>{/if}
       <button class="icon-btn" onclick={() => (ui.gameOver = null)}><Icon name="eye" size={14} /> Continuer à regarder</button>
-      <button class="primary" onclick={() => location.reload()}>{ui.route === "campaign" ? "Retour à la campagne" : "Retour au salon"}</button>
+      <button class="primary" onclick={() => location.reload()}>{routeCampaign(ui.route) ? "Retour à la campagne" : "Retour au salon"}</button>
     </div>
   </div>
 </div>

@@ -1,6 +1,6 @@
 <script lang="ts">
   // Menu principal, à la racine du site : pseudo, puis campagne ou escarmouche.
-  import { MISSION_DEFS } from "@supreme/shared";
+  import { CAMPAIGNS, MISSION_DEFS } from "@supreme/shared";
   import { loadProgress } from "../game/campaignProgress.ts";
   import { client } from "../game/client.ts";
   import { serverStatus } from "../game/clientNav.ts";
@@ -45,10 +45,10 @@
       </form>
     {:else}
       <nav class="choices">
-        <button class="choice panel" onclick={() => client.go("campaign")}>
+        <button class="choice panel" onclick={() => client.go("factions")}>
           <Icon name="flag" size={30} />
           <b>Campagne</b>
-          <span>Huit missions en solo pour apprendre à jouer les Transhumants.</span>
+          <span>{CAMPAIGNS.length} campagnes en solo, une par faction, de huit missions chacune.</span>
           <span class="kicker">{won ? `${won} mission${won > 1 ? "s" : ""} gagnée${won > 1 ? "s" : ""} sur ${MISSION_DEFS.length}` : "Commencer la campagne"}</span>
         </button>
         <button class="choice panel" onclick={() => client.go("lobby")}>

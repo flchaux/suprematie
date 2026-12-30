@@ -23,10 +23,13 @@ import { ITEM_MODELS } from "../../assets/models/items.ts";
 import { DECOR_MODELS } from "../../assets/models/decor.ts";
 import { VEHICLE_MODELS } from "../../assets/models/vehicles.ts";
 import { ALLEE_MODELS } from "../../assets/models/nomades/allees.ts";
-import { CAMPAGNE_MODELS } from "../../assets/models/nomades/campagne.ts";
+import { CAMPAGNE_INDUS_MODELS } from "../../assets/models/campagne-industriels.ts";
+import { CAMPAGNE_MODELS as CAMPAGNE_NOMADE } from "../../assets/models/nomades/campagne.ts";
 import { DECOR_KINDS, decorBatch, decorGeometry, decorMaterial, type DecorKind } from "../../packages/client/src/render/decor.ts";
 import data from "./data.json";
 import { NATURE_COLOR } from "../../packages/shared/src/data.ts";
+
+const CAMPAGNE_MODELS = { ...CAMPAGNE_NOMADE, ...CAMPAGNE_INDUS_MODELS };
 
 const params = new URLSearchParams(location.search);
 /** ?bouches : marque les bouches des armes et tourne les tourelles droit devant (sinon de 0,5 radian) */

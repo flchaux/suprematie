@@ -9,38 +9,39 @@ use crate::world::*;
 const SEC: u32 = 20;
 
 fn params(m: i32) -> Vec<i32> {
-    vec![7, 512, m << 16, 2, 0, 0, 100, 100, 1, 0, 100, 100, 0, 1, RACE_TRANSH as i32, 0, 0, 1]
+    let (us, them) = if m >= INDUS_FIRST as i32 { (RACE_INDUS, RACE_TRANSH) } else { (RACE_TRANSH, RACE_INDUS) };
+    vec![7, 512, m << 16, 2, 0, 0, 100, 100, 1, 0, 100, 100, 0, 1, us as i32, them as i32, 0, 1]
 }
 
-fn mission(m: i32) -> World {
+pub fn mission(m: i32) -> World {
     let mut w = World::new(&params(m));
     w.place_start_buildings();
     w
 }
 
-fn secs(w: &mut World, n: u32) {
+pub fn secs(w: &mut World, n: u32) {
     for _ in 0..n * SEC {
         w.step(&[]);
     }
 }
 
-fn units(w: &World, owner: u8, kind: u16) -> Vec<usize> {
+pub fn units(w: &World, owner: u8, kind: u16) -> Vec<usize> {
     (0..w.units.alive.len()).filter(|&s| w.units.alive[s] && w.units.owner[s] == owner && w.units.kind[s] == kind).collect()
 }
 
-fn ark(w: &World) -> usize {
+pub fn ark(w: &World) -> usize {
     w.unit(w.players[0].commander).unwrap()
 }
 
 /// Déplace une unité d'un coup (cases), sans ordre.
-fn jump(w: &mut World, s: usize, x: i32, y: i32) {
+pub fn jump(w: &mut World, s: usize, x: i32, y: i32) {
     crate::units::clear_orders(w, s);
     (w.units.x[s], w.units.y[s]) = (x * TILE + TILE / 2, y * TILE + TILE / 2);
     (w.units.px[s], w.units.py[s]) = (w.units.x[s], w.units.y[s]);
 }
 
 /// Retire les Industriels : le test ne porte que sur la règle.
-fn no_foes(w: &mut World) {
+pub fn no_foes(w: &mut World) {
     for s in 0..w.units.alive.len() {
         if w.units.alive[s] && w.units.owner[s] == ENEMY {
             crate::transhumants::vanish(w, s);
@@ -67,7 +68,7 @@ fn an_ordinary_game_has_no_mission() {
     let w = World::new(&params(0));
     assert_eq!(w.campaign.mission, 0);
     assert!(info(&w).is_empty());
-    assert_eq!(id_of(&params(9)), 0, "mission inconnue");
+    assert_eq!(id_of(&params(MISSIONS as i32 + 1)), 0, "mission inconnue");
     assert_eq!(UNITS[U_FRIGATE as usize].key, "frigate");
 }
 
@@ -76,7 +77,7 @@ fn every_mission_starts_and_runs() {
     for m in 1..=MISSIONS as i32 {
         let mut w = mission(m);
         assert_eq!(w.campaign.mission as i32, m);
-        assert_eq!(w.units.kind[ark(&w)], U_ARK);
+        assert_eq!(w.units.kind[ark(&w)], crate::races::commander_kind(w.players[0].race));
         assert!(w.players[1].commander == NONE, "mission {m} : pas de commandant ennemi");
         assert!(!w.campaign.goals.is_empty() && !w.campaign.marks.is_empty(), "mission {m}");
         // chacun est posé là où il peut se tenir
@@ -87,8 +88,8 @@ fn every_mission_starts_and_runs() {
                 assert!(w.map.passable(x, y, pass_mask(d.layer)), "mission {m} : {} en ({x}, {y})", d.key);
             }
         }
-        for r in &w.campaign.refs {
-            assert!(w.unit(*r).is_some() || w.building(*r).is_some(), "mission {m} : référence perdue");
+        for (k, r) in w.campaign.refs.iter().enumerate() {
+            assert!(w.unit(*r).is_some() || w.building(*r).is_some(), "mission {m} : référence {k} perdue");
         }
         // des gisements près du départ
         let (sx, sy) = w.map.starts[0];
@@ -112,10 +113,11 @@ fn a_mission_survives_a_save() {
 }
 
 #[test]
-fn losing_the_ark_loses_the_mission() {
+fn losing_the_commander_loses_the_mission() {
     for m in 1..=MISSIONS as i32 {
         let mut w = mission(m);
-        for a in units(&w, 0, U_ARK) {
+        let kind = w.units.kind[ark(&w)];
+        for a in units(&w, 0, kind) {
             w.units.hp[a] = 0;
             w.dead_units.push(a as u32);
         }

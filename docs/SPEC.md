@@ -32,7 +32,7 @@ La partie de référence, qui sert d'objectif de performance, réunit 8 joueurs,
 | [races.md](spec/races.md) | Races jouables : socle commun, Souche, Transhumants, Anciens | Tout ce qui dépend de la race du joueur |
 | [bots.md](spec/bots.md) | IA d'escarmouche | Bots |
 | [rendu.md](spec/rendu.md) | Rendu, interface, sons, modèles 3D | Client, affichage, modèles |
-| [campagne.md](spec/campagne.md) | Campagne solo des Transhumants : missions, objectifs, ce que le clan garde, difficulté | Campagne, missions, objectifs autres que l'élimination |
+| [campagne.md](spec/campagne.md) | Campagnes solo des Industriels et des Transhumants : missions, objectifs, ce que le joueur garde, difficulté | Campagne, missions, objectifs autres que l'élimination |
 | [processus.md](spec/processus.md) | Tests et règles pour Claude Code, format des sauvegardes, maîtrise du coût, étapes, questions ouvertes, sources | Tests, sauvegardes, organisation du travail |
 
 Une règle nouvelle va dans le fichier de son thème ; un nouveau thème, dans un nouveau fichier ajouté à ce tableau.

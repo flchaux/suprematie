@@ -1,12 +1,14 @@
 <script lang="ts">
-  // Écran de la campagne des Transhumants : une mission s'ouvre quand la précédente est gagnée.
-  import { CAMPAIGN_NAME, MISSION_DEFS } from "@supreme/shared";
+  // Missions d'une campagne (celle de l'adresse, voir game/route.ts) : une mission s'ouvre quand la précédente est gagnée.
+  import { CAMPAIGNS, MISSION_DEFS } from "@supreme/shared";
   import { keptFor, loadProgress, unlocked } from "../game/campaignProgress.ts";
   import { client } from "../game/client.ts";
+  import { routeCampaign } from "../game/route.ts";
   import { ui } from "../game/state.svelte.ts";
   import Icon from "./Icon.svelte";
   import { sprite } from "./sprites.ts";
 
+  const camp = $derived(routeCampaign(ui.route) ?? CAMPAIGNS[0]);
   const progress = loadProgress(localStorage);
   const keyart = sprite("art", "keyart");
   const emblem = sprite("art", "emblem");
@@ -18,22 +20,23 @@
       {#if emblem}<img src={emblem} alt="" />{/if}
       <div>
         <h1>Campagne</h1>
-        <div class="kicker">Les Transhumants · {CAMPAIGN_NAME}</div>
+        <div class="kicker">Les {camp.faction} · {camp.name}</div>
       </div>
     </header>
     <div class="panel list">
-      <p class="dim">L'Arche garde ses améliorations d'une mission à l'autre, et les six meilleures unités la suivent.</p>
-      {#each MISSION_DEFS as m, i}
-        {@const open = unlocked(progress, i + 1)}
+      <p class="dim">{camp.keeps}</p>
+      {#each MISSION_DEFS.slice(camp.first - 1, camp.first - 1 + camp.count) as m, i}
+        {@const id = camp.first + i}
+        {@const open = unlocked(progress, id)}
         <div class="row" class:locked={!open}>
-          <Icon name={progress[i + 1] ? "check" : open ? "flag" : "lock"} size={16} />
+          <Icon name={progress[id] ? "check" : open ? "flag" : "lock"} size={16} />
           <div class="grow"><b>{i + 1}. {m.name}</b><div class="dim">{m.learn}</div></div>
-          <button class="icon-btn" class:primary={open && !progress[i + 1]} disabled={!open || ui.launching > 0} title={open ? "" : "Il faut d'abord gagner la mission précédente"} onclick={() => client.playMission(i + 1, keptFor(progress, i + 1))}><Icon name="play" size={12} /> {ui.launching === i + 1 ? "Lancement…" : progress[i + 1] ? "Rejouer" : "Jouer"}</button>
+          <button class="icon-btn" class:primary={open && !progress[id]} disabled={!open || ui.launching > 0} title={open ? "" : "Il faut d'abord gagner la mission précédente"} onclick={() => client.playMission(id, keptFor(progress, id))}><Icon name="play" size={12} /> {ui.launching === id ? "Lancement…" : progress[id] ? "Rejouer" : "Jouer"}</button>
         </div>
       {/each}
       <p class="dim">Une mission sauvegardée se reprend depuis l'escarmouche, bouton Sauvegardes.</p>
     </div>
-    <footer><button class="icon-btn" onclick={() => client.go("menu")}><Icon name="exit" size={14} /> Menu principal</button></footer>
+    <footer><button class="icon-btn" onclick={() => client.go("factions")}><Icon name="exit" size={14} /> Choix de la faction</button></footer>
   </div>
 </div>
 

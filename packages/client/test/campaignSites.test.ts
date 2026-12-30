@@ -2,9 +2,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { MISSION_DEFS, Sim, missionLobby, parseCampaign, simParams, type LobbyState } from "@supreme/shared";
-import { CAMPAGNE_MODELS } from "../../../assets/models/nomades/campagne.ts";
 import { buildModel } from "../src/models/generator.ts";
-import { CampaignSites, sitePieces } from "../src/render/campaignSites.ts";
+import { CampaignSites, SITE_MODELS, sitePieces } from "../src/render/campaignSites.ts";
 import { groundHeight, parseMapInfo } from "../src/render/terrain.ts";
 
 const wasm = readFileSync(new URL("../public/sim.wasm", import.meta.url));
@@ -22,9 +21,10 @@ describe("lieux de la campagne", () => {
     const pieces = sitePieces(c);
     // (mission 5 : les dépôts et les épaves sont déjà sur la carte)
     if (m === 5) return expect(pieces).toEqual([]);
-    expect(pieces.length).toBeGreaterThanOrEqual(c.marks.length);
+    // (mission 16 : l'usine géante est un vrai bâtiment)
+    expect(pieces.length).toBeGreaterThanOrEqual(m === 16 ? 2 : c.marks.length);
     for (const p of pieces) {
-      expect(CAMPAGNE_MODELS[p.model], p.model).toBeDefined();
+      expect(SITE_MODELS[p.model], p.model).toBeDefined();
       const hs = [[0, 0], [1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]].map(([dx, dz]) => groundHeight(map, p.x + dx, p.z + dz));
       const cell = map.heights[Math.floor(p.z) * map.w + Math.floor(p.x)];
       expect(cell, `${p.model} dans l'eau en ${p.x}, ${p.z}`).toBeGreaterThanOrEqual(map.waterLevel);
@@ -43,9 +43,11 @@ describe("lieux de la campagne", () => {
     expect(kinds(1, 2)).toEqual(["borne", "borne_lue"]);
     expect(kinds(7, 0)).toEqual(["feu"]);
     expect(kinds(7, 1)).toEqual(["feu", "feu_flammes"]);
+    expect([kinds(9, 1), kinds(9, 2)]).toEqual([["concession"], ["concession", "concession_allumee"]]);
+    expect([kinds(10, 1), kinds(12, 1), kinds(15, 2)].map((l) => l.length)).toEqual([2, 2, 2]);
   });
 
   it("les modèles restent légers", () => {
-    for (const [k, m] of Object.entries(CAMPAGNE_MODELS)) expect(buildModel(m, 3).triangles, k).toBeLessThan(2500);
+    for (const [k, m] of Object.entries(SITE_MODELS)) expect(buildModel(m, 3).triangles, k).toBeLessThan(2500);
   });
 });

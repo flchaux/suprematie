@@ -1,7 +1,7 @@
 // Partie en cours : relais lockstep, copie de référence de la simulation, bots, hash, replays,
 // sauvegardes (à la demande et automatiques) et reprise d'une sauvegarde.
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
-import { Sim, pack, validCmd, isAdminCmd, adminText, parseBotDump, ORDER_DELAY, HASH_EVERY, TICK_MS, GAME_SPEEDS, simParams, resolveBotRaces, racesFromParams, validMapId, colorOrder, missionFromParams, MISSION_DEFS } from "@supreme/shared";
+import { Sim, pack, validCmd, isAdminCmd, adminText, parseBotDump, ORDER_DELAY, HASH_EVERY, TICK_MS, GAME_SPEEDS, simParams, resolveBotRaces, racesFromParams, validMapId, colorOrder, missionFromParams, campaignOf, missionRank, MISSION_DEFS } from "@supreme/shared";
 import type { LobbyState, GameStart, GameData, Cmd, SaveMeta, BotView, StatSample } from "@supreme/shared";
 import { createBot, type Bot, type MapInfo } from "./bots/index.ts";
 import { writeSave, pruneAutosaves, autoGroup, autosaveId, type SaveData } from "./saves.ts";
@@ -334,7 +334,7 @@ export class Game {
       const humans = this.lobby.players.filter((p) => !p.bot).map((p) => p.name);
       const id = auto ? autosaveId(this.autoGroup, this.tick) : "s-" + now.toISOString().replace(/[^0-9]/g, "").slice(0, 17);
       const mission = missionFromParams(this.params);
-      const what = mission ? `Campagne ${mission}, ${MISSION_DEFS[mission - 1].name} · ` : "";
+      const what = mission ? `Campagne ${campaignOf(mission).faction} ${missionRank(mission)}, ${MISSION_DEFS[mission - 1].name} · ` : "";
       const meta: SaveMeta = {
         id,
         name: `${what}${auto ? "Automatique" : "Sauvegarde"} · ${humans.join(", ") || "IA seules"} · ${min} min`,

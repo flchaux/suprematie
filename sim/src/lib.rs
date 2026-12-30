@@ -863,6 +863,8 @@ mod tests;
 #[cfg(test)]
 mod campagne_tests;
 #[cfg(test)]
+mod campagne_industriels_tests;
+#[cfg(test)]
 mod missiles_tests;
 #[cfg(test)]
 mod brouillard_tests;

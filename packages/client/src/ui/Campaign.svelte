@@ -1,6 +1,6 @@
 <script lang="ts">
   // Panneau de la mission de campagne : consigne, objectifs, jauge, échéance et lieux (game/clientCampaign.ts).
-  import { MISSION_DEFS } from "@supreme/shared";
+  import { MISSION_DEFS, missionRank } from "@supreme/shared";
   import { client } from "../game/client.ts";
   import { ui } from "../game/state.svelte.ts";
   import Icon from "./Icon.svelte";
@@ -18,7 +18,7 @@
 
 <div class="camp panel">
   <button class="head ghost" onclick={() => (open = !open)} title={open ? "Replier" : "Déplier"}>
-    <Icon name="flag" size={14} /><b>{info.mission}. {def.name}</b><span class="turn" class:open><Icon name="chevron" size={13} /></span>
+    <Icon name="flag" size={14} /><b>{missionRank(info.mission)}. {def.name}</b><span class="turn" class:open><Icon name="chevron" size={13} /></span>
   </button>
   {#if open}
     <ul>

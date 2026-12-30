@@ -1,7 +1,7 @@
-// Contrôleur de partie, navigation : menu principal, campagne, escarmouche. Le menu et la campagne ne prennent pas de
+// Contrôleur de partie, navigation : menu principal, campagnes, escarmouche. Le menu et les campagnes ne prennent pas de
 // place au salon : la connexion ne s'ouvre qu'en entrant en escarmouche ou en lançant une mission.
 import type { GameClient } from "./client.ts";
-import { hashOf, ownMission, routeOf, type Route, type ServerStatus } from "./route.ts";
+import { hashOf, missionRoute, ownMission, routeCampaign, routeOf, type Route, type ServerStatus } from "./route.ts";
 import { ui } from "./state.svelte.ts";
 
 export async function serverStatus(): Promise<ServerStatus | null> {
@@ -44,8 +44,8 @@ export function setName(c: GameClient, name: string): void {
 }
 
 /** Écran qui correspond à l'adresse, hors partie. Sans pseudo, le menu le demande d'abord. */
-export function homeScreen(): "menu" | "campaign" | "lobby" {
-  return ui.name ? ui.route : "menu";
+export function homeScreen(): "menu" | "factions" | "campaign" | "lobby" {
+  return !ui.name ? "menu" : ui.route === "menu" || ui.route === "factions" || ui.route === "lobby" ? ui.route : "campaign";
 }
 
 function enter(c: GameClient, r: Route): void {
@@ -57,9 +57,12 @@ function enter(c: GameClient, r: Route): void {
     return;
   }
   c.disconnect();
-  if (ui.screen !== "campaign") return;
+  if (ui.screen !== "campaign" && ui.screen !== "factions") return;
   // page rechargée pendant une mission : retour dans la partie
   void serverStatus().then((s) => {
-    if (ui.screen === "campaign" && !c.ws && ownMission(s, ui.name)) c.connect(ui.name);
+    if ((ui.screen === "campaign" || ui.screen === "factions") && !c.ws && ownMission(s, ui.name)) {
+      if (!routeCampaign(ui.route)) setAddress(missionRoute(s!));
+      c.connect(ui.name);
+    }
   });
 }
