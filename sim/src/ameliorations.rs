@@ -6,7 +6,7 @@
 //!   lignes), un chariot de convoi un. Un emplacement ne garde qu'une amélioration : les branches s'excluent. Un
 //!   palier demande le palier précédent et le remplace. La table est dans ameliorations/table.rs.
 //! - Coût payé tout de suite : composants pris dans les réserves à portée (soute de l'Arche, dépôts et soutes,
-//!   chenillards soutes repliés), relevés dans la bourse du joueur. L'ordre `O_MOD_CANCEL` annule et rembourse
+//!   chenillards soutes repliés) ; pas de relevés (31 décembre 2026). L'ordre `O_MOD_CANCEL` annule et rembourse
 //!   tout. Une amélioration remplacée par une autre branche rend la moitié de ses composants.
 //! - État : `UnitCold::mods` et `Building::mods`, un octet par emplacement (indice dans MODS, 0 : rien) ;
 //!   `mod_job` (amélioration en cours d'installation) et `mod_left` (ticks restants). Ils suivent le module à
@@ -799,16 +799,11 @@ pub fn install(w: &mut World, h: Host, id: u8) -> bool {
     let d = &MODS[id as usize];
     let p = h.owner(w);
     let (x, y) = h.pos(w);
-    if w.players[p as usize].purse[RELEVES as usize] < d.releves as i32 {
-        return false;
-    }
     // (Anciens : payée au fil de l'installation, legataires/debit.rs)
     let paid = udef(d.host).race == RACE_LEGAT || pay(w, p, x, y, d.cost);
     if !paid {
         return false;
     }
-    w.players[p as usize].purse[RELEVES as usize] -= d.releves as i32;
-    w.players[p as usize].consumed[RELEVES as usize] += d.releves as u32;
     let t = install_ticks(w, p, id);
     h.set_job(w, id, t);
     true
@@ -824,7 +819,7 @@ fn give_back(w: &mut World, host: u16, p: u8, x: i32, y: i32, it: u8, n: u32) {
     }
 }
 
-/// Ordre « annuler l'installation » : composants et relevés rendus en entier.
+/// Ordre « annuler l'installation » : composants rendus en entier.
 pub fn cancel(w: &mut World, h: Host) -> bool {
     let (id, _) = h.job(w);
     if id == 0 {
@@ -844,7 +839,6 @@ pub fn cancel(w: &mut World, h: Host) -> bool {
             give_back(w, d.host, p, x, y, it, n as u32);
         }
     }
-    w.players[p as usize].purse[RELEVES as usize] += d.releves as i32;
     true
 }
 
@@ -1654,7 +1648,7 @@ fn js(s: &str) -> String {
     format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
-/// Table des améliorations pour le client (le coût compte les relevés, comme un objet).
+/// Table des améliorations pour le client.
 pub fn mods_json() -> String {
     let list: Vec<String> = MODS
         .iter()
@@ -1674,10 +1668,7 @@ pub fn mods_json() -> String {
             };
             // deuxième arme remplacée par la même amélioration (antiaérien de la Cité)
             let also = if m == M_CITE_ARMES3 { format!(",\"also\":[1,{}]", W_CITE_AA_LONG) } else { String::new() };
-            let mut cost: Vec<String> = d.cost.iter().map(|&(it, n)| format!("[{},{}]", it, n)).collect();
-            if d.releves > 0 {
-                cost.push(format!("[{},{}]", RELEVES, d.releves));
-            }
+            let cost: Vec<String> = d.cost.iter().map(|&(it, n)| format!("[{},{}]", it, n)).collect();
             let host = if d.host == NO_KIND { -1 } else { d.host as i32 };
             format!(
                 "{{\"key\":{},\"name\":{},\"desc\":{},\"icon\":{},\"host\":{},\"slot\":{},\"rank\":{},\"base\":{},\"tech\":{},\"cost\":[{}],\"time\":{},\"weapon\":[{},{}],\"radar\":{},\"vision\":{},\"quick\":{}{}}}",

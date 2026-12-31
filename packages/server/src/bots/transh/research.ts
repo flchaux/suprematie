@@ -32,14 +32,6 @@ export function nextTech(ai: TranshAI): number {
   return best;
 }
 
-/** Relevés à garder pour la recherche en cours (ce qu'il reste à payer, au plus 40). */
-export function researchReserve(ai: TranshAI): number {
-  const t = ai.me.research;
-  if (!t) return 0;
-  const d = (ai.ctx.data.techs as TechDef[])[t];
-  return Math.min(40, 3 * Math.max(1, d.tier) * Math.max(0, d.count - ai.me.researchProgress));
-}
-
 export function researchThink(ai: TranshAI, out: Cmd[]): void {
   if (ai.me.research !== 0) return;
   if (!ai.buildingsOf("t_lab").length) return;

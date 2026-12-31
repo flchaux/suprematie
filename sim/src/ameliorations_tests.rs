@@ -176,7 +176,7 @@ fn an_upgrade_is_paid_then_installed_on_the_ark() {
     order(&mut w, 0, O_MOD_INSTALL, &[M_ENGINE1 as i32, 1, ark]);
     assert_eq!(w.units.cold[s].mod_job, M_ENGINE1);
     assert_eq!((hold(&w, s, IRON_PLATE), hold(&w, s, GEAR)), (iron - 30, gear - 14), "composants pris dans sa soute");
-    assert_eq!(w.players[0].purse[RELEVES as usize], rel - 10, "relevés");
+    assert_eq!(w.players[0].purse[RELEVES as usize], rel, "pas de relevés");
     assert_eq!(speed(&w, s), v0, "pas d'effet avant la fin");
     // une seule installation à la fois
     order(&mut w, 0, O_MOD_INSTALL, &[M_W_FLAME as i32, 1, ark]);
@@ -211,10 +211,7 @@ fn an_upgrade_needs_its_research_its_rank_its_owner_and_its_price() {
     // un autre joueur ne peut pas la lui installer
     order(&mut w, 1, O_MOD_INSTALL, &[M_ENGINE1 as i32, 1, ark]);
     assert_eq!(w.units.cold[s].mod_job, 0);
-    // sans relevés, ou sans composants : rien n'est pris
-    w.players[0].purse[RELEVES as usize] = 9;
-    order(&mut w, 0, O_MOD_INSTALL, &[M_ENGINE1 as i32, 1, ark]);
-    assert_eq!((w.units.cold[s].mod_job, hold(&w, s, GEAR)), (0, 500));
+    // sans composants : rien n'est pris
     w.players[0].purse[RELEVES as usize] = 100;
     crate::drones::take(&mut w.units.cold[s].hold, GEAR, 500);
     order(&mut w, 0, O_MOD_INSTALL, &[M_ENGINE1 as i32, 1, ark]);
@@ -224,6 +221,25 @@ fn an_upgrade_needs_its_research_its_rank_its_owner_and_its_price() {
         order(&mut w, 0, O_MOD_INSTALL, &[m, 1, ark]);
         assert_eq!(w.units.cold[s].mod_job, 0);
     }
+}
+
+/// « améliorer des unités transhumants ne doit pas couter de relevé » (31 décembre 2026) : aucune amélioration n'en
+/// demande, ni dans la table du client, ni à l'installation, ni au gabarit de production.
+#[test]
+fn transhumant_upgrades_cost_no_releves() {
+    assert!(!mods_json().contains(&format!("[{},", RELEVES)), "relevés dans la table du client");
+    let (mut w, s) = ark_game(true);
+    w.players[0].purse[RELEVES as usize] = 0;
+    let ark = id(&w, s);
+    order(&mut w, 0, O_MOD_INSTALL, &[M_ENGINE1 as i32, 1, ark]);
+    assert_eq!(w.units.cold[s].mod_job, M_ENGINE1, "l'Arche s'améliore sans relevés");
+    let tid = w.spawn_unit(U_TRACKER, 0, 258 * TILE, 255 * TILE);
+    let ts = w.unit(tid).unwrap();
+    let gun = MODS.iter().position(|d| d.key == "tracker_gun").unwrap() as i32;
+    order(&mut w, 0, O_MOD_INSTALL, &[gun, 1, tid as i32]);
+    assert_eq!(w.units.cold[ts].mod_job as i32, gun, "une unité de combat aussi");
+    order(&mut w, 0, O_MOD_CANCEL, &[1, ark]);
+    assert_eq!(w.players[0].purse[RELEVES as usize], 0, "rien de pris, rien de rendu");
 }
 
 #[test]

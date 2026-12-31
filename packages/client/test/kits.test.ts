@@ -55,12 +55,12 @@ describe("gabarits d'équipement", () => {
     expect([emptyKit(unpackKit(0)), emptyKit(unpackKit(b << 8))]).toEqual([true, false]);
   });
 
-  it("coût additionné, relevés compris, et la moitié des temps d'installation", () => {
+  it("coût additionné, sans relevés, et la moitié des temps d'installation", () => {
     const [a, b] = [mod("rider_long"), mod("rider_plate")];
     const { cost, time } = kitCost(d, [a, b, 0, 0]);
     const sum = (it: number) => [a, b].reduce((n, m) => n + (d.mods[m].cost.find((c) => c[0] === it)?.[1] ?? 0), 0);
     for (const [it, n] of cost) expect(n).toBe(sum(it));
-    expect(cost.some(([it]) => it === RELEVES)).toBe(true);
+    expect(cost.some(([it]) => it === RELEVES)).toBe(false);
     expect(time).toBe((d.mods[a].time + d.mods[b].time) / 2);
     expect(kitCost(d, [0, 0, 0, 0])).toEqual({ cost: [], time: 0 });
   });
