@@ -26,7 +26,7 @@ function client() {
     map: { size: 64, heights: new Float32Array(65 * 65), spots: [{ kind: 0 }] },
     data: { weapons: [], buildings: [], units: [], techs: [], items: [{ name: "Fer" }] },
     canvasEl: null,
-    journal: { version: 0, unread: 0, markRead: () => {}, add: () => {} },
+    journal: { version: 0, unread: 0, markRead: () => {}, add: (_e: unknown) => {} },
     alertPings: new AlertPings(),
     alertPos: null as { x: number; z: number } | null,
     lastBaseHit: -1e9, lastCmdHit: -1e9, lastAllyHit: -1e9, lastOreVoice: -1e9, lastWormVoice: -1e9, lastInvasionVoice: -1e9,

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { HANGAR, O, Sim, carryOf, type GameData } from "@supreme/shared";
 import * as Ord from "@supreme/shared/orders.ts";
-import { FLAGSHIP, HANGAR_CHOICES, WING, boarders, flagships, hangarCells, hangarState } from "../src/game/hangar.ts";
+import { FLAGSHIP, HANGAR_CHOICES, WING, boarders, flagships, hangarCells, hangarState, type HangarInfo } from "../src/game/hangar.ts";
 import { aboardCap } from "../src/game/soute.ts";
 import { RECALL_MAX, recallList } from "../src/game/cite.ts";
 
@@ -34,7 +34,7 @@ describe("clic droit sur un vaisseau de la flotte", () => {
 });
 
 describe("fiche du vaisseau amiral", () => {
-  const h = { mode: HANGAR.AUTO, places: 12, out: 0, fight: false };
+  const h: HangarInfo = { mode: HANGAR.AUTO, places: 12, out: 0, fight: false };
 
   it("une case par place : à bord, en vol, libre", () => {
     expect(hangarCells({ ...h, places: 6, out: 2 }, 3)).toEqual(["in", "in", "in", "out", "out", ""]);
@@ -43,7 +43,7 @@ describe("fiche du vaisseau amiral", () => {
   });
 
   it("dit ce que font les vaisseaux d'attaque", () => {
-    const say = (x: Partial<typeof h>, aboard: number) => hangarState({ ...h, ...x }, aboard).text;
+    const say = (x: Partial<HangarInfo>, aboard: number) => hangarState({ ...h, ...x }, aboard).text;
     expect(say({}, 0)).toMatch(/^Aucun vaisseau d'attaque/);
     expect(say({}, 6)).toBe("Tous à bord");
     expect(say({ fight: true }, 6)).toBe("Ennemi en vue");

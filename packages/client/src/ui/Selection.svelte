@@ -1490,7 +1490,8 @@
       {#if ui.unitInfo.morph?.from !== undefined}
         <!-- chrysalide de la Souche : la forme qui y mûrit, le temps avant l'éclosion -->
         {@const mo = ui.unitInfo.morph}
-        <div class="row small"><span class="kicker">Métamorphose</span> <b>{d.units[mo.from]?.name} → {d.units[mo.to]?.name}</b> <span class="num">{mo.sleep ? "" : `dans ${dur(mo.left)}`}</span></div>
+        {@const from = ui.unitInfo.morph.from}
+        <div class="row small"><span class="kicker">Métamorphose</span> <b>{d.units[from]?.name} → {d.units[mo.to]?.name}</b> <span class="num">{mo.sleep ? "" : `dans ${dur(mo.left)}`}</span></div>
         {#if mo.sleep}<div class="status warn"><span class="led"></span>Endormie : plus de terreau sous elle. Elle reprendra quand le terreau reviendra</div>{/if}
         <div class="upbar"><span style="width: {100 - (mo.left / Math.max(1, mo.total)) * 100}%"></span></div>
       {:else if ui.unitInfo.morph && ui.me >= 0 && ui.unitInfo.owner === ui.me}
@@ -1574,8 +1575,8 @@
       {/if}
       {#if ud.drones > 0 && ui.unitInfo.hold}
         <!-- constructeur : soute, drones, ce qui est à portée (voir drones.rs) -->
-        {@const hold = ui.unitInfo.hold as number[]}
-        {@const reach = (ui.unitInfo.reach ?? []) as number[]}
+        {@const hold = ui.unitInfo.hold}
+        {@const reach = ui.unitInfo.reach ?? []}
         {@const inHold = hold.reduce((a: number, b: number) => a + b, 0)}
         <div class="row">{#if ud.commander}<span class="kicker tip">Soute (dépôt)<span class="tt">Compte comme un dépôt</span></span><span class="num small">{inHold}</span><span class="dim small">· {ui.unitInfo.mods?.ark?.cap ?? d.depot?.cap[0] ?? 600} par objet</span>{:else}<span class="kicker">Soute</span><span class="num small">{inHold} / {ud.hold}</span>{/if}<span class="dim small">· drones en vol <span class="num">{ui.unitInfo.drones ?? 0} / {ud.drones}</span></span></div>
         {#if inHold > 0}
