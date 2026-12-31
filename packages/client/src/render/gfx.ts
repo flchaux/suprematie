@@ -35,6 +35,14 @@ export function postKey(bloom: boolean, ao: boolean): string {
  * Rayon de l'occlusion ambiante (cases) selon la distance de la caméra : 0,8 case de près (contacts des unités,
  * creux des machines), jusqu'à 3 cases de loin (pied des bâtiments, rues entre les usines).
  */
+/**
+ * Demi-côté (cases) de la zone couverte par la carte d'ombre, selon la distance de la caméra : elle suit la zone vue,
+ * jusqu'à 240 (480 cases de côté, l'écran 16:9 entier au seuil par défaut de la vue stratégique, 360).
+ */
+export function shadowHalf(distance: number): number {
+  return Math.max(24, Math.min(240, distance * 1.1));
+}
+
 export function aoRadius(distance: number): number {
   return Math.min(3, 0.8 + Math.max(0, distance - 20) * 0.012);
 }

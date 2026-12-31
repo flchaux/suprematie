@@ -8,11 +8,12 @@ import { fxaa } from "three/addons/tsl/display/FXAANode.js";
 import { fogEnabled } from "./fog.ts";
 import { loadModelTextures, setTexturesEnabled } from "./textures.ts";
 import { loadScultaModels } from "../models/scultaLoad.ts";
-import { DEFAULT_GFX, aoRadius, onlyPostChanged, postKey, type GfxSettings } from "./gfx.ts";
+import { DEFAULT_GFX, aoRadius, shadowHalf, onlyPostChanged, postKey, type GfxSettings } from "./gfx.ts";
 import type { GameData, Frame } from "@supreme/shared";
 import { BClass } from "@supreme/shared";
 import { Terrain, groundHeight, type MapData } from "./terrain.ts";
 import { viewPitch } from "../game/cameraAim.ts";
+import { DEFAULT_ICON_DISTANCE, MIN_DISTANCE, maxDistance } from "../game/zoom.ts";
 import { Entities, FLOOR_H } from "./entities.ts";
 import { Decorations } from "./decor.ts";
 import { buildingScale, buildModel, fallbackModel } from "../models/generator.ts";
@@ -68,7 +69,8 @@ export class GameScene {
   distance = 60;
   tilt = 0.95; // radians depuis l'horizontale (1.57 = vue de dessus)
   yaw = 0;
-  iconDistance = 260;
+  /** seuil de la vue stratégique (réglage du joueur, défaut game/zoom.ts) */
+  iconDistance = DEFAULT_ICON_DISTANCE;
   /** niveau de détail réduit en cours (caméra lointaine) */
   private lodLo = false;
   backend = "";
@@ -377,7 +379,7 @@ export class GameScene {
   clampCamera(): void {
     const m = this.map;
     if (!m) return;
-    this.distance = Math.max(8, Math.min(m.w * 1.25, this.distance));
+    this.distance = Math.max(MIN_DISTANCE, Math.min(maxDistance(m.w), this.distance));
     this.tilt = Math.max(0.55, Math.min(1.5, this.tilt));
     this.target.x = Math.max(0, Math.min(m.w, this.target.x));
     this.target.z = Math.max(0, Math.min(m.h, this.target.z));
@@ -407,6 +409,8 @@ export class GameScene {
     }
     this.camera.near = Math.max(0.3, d / 200);
     this.camera.updateProjectionMatrix();
+    // matrice à jour tout de suite : le zoom vers le curseur relit le sol sous la souris juste après (game/clientView.ts)
+    this.camera.updateMatrixWorld();
   }
 
   get strategic(): boolean {
@@ -750,7 +754,7 @@ export class GameScene {
   private updateShadow(): void {
     const sun = this.sun;
     if (!this.gfx.shadows) return;
-    const half = Math.max(24, Math.min(170, this.distance * 1.1));
+    const half = shadowHalf(this.distance);
     const cam = sun.shadow.camera as THREE.OrthographicCamera;
     if (cam.right !== half) {
       cam.left = -half;

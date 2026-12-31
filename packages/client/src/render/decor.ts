@@ -107,8 +107,14 @@ const STRIDE = 9;
 /** Nombre maximal de décorations envoyées à la carte graphique. */
 const MAX = 6000;
 const CHUNK = 32;
-/** Au-delà de cette distance de caméra, plus de décorations. */
-const FAR = 250;
+/**
+ * Au-delà de cette distance de caméra, plus de décorations : au-dessus du seuil par défaut de la vue stratégique (360,
+ * game/zoom.ts), pour qu'elles ne disparaissent pas d'un coup au milieu d'un dézoom en vue 3D.
+ */
+const FAR = 400;
+/** Distances où la densité des décorations commence à baisser, et où elle atteint son quart. */
+const THIN0 = 60;
+const THIN1 = 240;
 
 /** Hachage entier déterministe → 0..1. */
 function hash(x: number, y: number, s: number): number {
@@ -446,7 +452,7 @@ export class Decorations {
     }
     this.time.value = time;
     // densité : complète de près, un quart au loin
-    const k = Math.round((1 - 0.75 * Math.max(0, Math.min(1, (distance - 60) / (FAR - 70)))) * 20) / 20;
+    const k = Math.round((1 - 0.75 * Math.max(0, Math.min(1, (distance - THIN0) / (THIN1 - THIN0)))) * 20) / 20;
     const [x0, z0, x1, z1] = viewRect;
     const c0 = Math.max(0, Math.floor(x0 / CHUNK));
     const r0 = Math.max(0, Math.floor(z0 / CHUNK));
