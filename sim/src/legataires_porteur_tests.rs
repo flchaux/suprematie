@@ -85,8 +85,38 @@ fn the_flagship_is_enormous_and_costs_a_fortune() {
         }
     }
     let price = |c: &[(u8, u16)]| c.iter().map(|&(_, n)| n as i32).sum::<i32>();
-    assert!(price(d.cost) >= 10 * price(prisme.cost), "au moins dix croiseurs : {}", price(d.cost));
-    assert!(d.build >= 5 * prisme.build);
+    assert!(price(d.cost) >= 6 * price(prisme.cost), "au moins six croiseurs : {}", price(d.cost));
+    assert!(d.build >= 3 * prisme.build);
+    assert_eq!(energie::unit_upkeep_pm(U_L_AMIRAL), 48_000, "48 E par seconde d'entretien");
+}
+
+/// Choisis par l'utilisateur : 12 000 M (et le double d'énergie) et 12 minutes sans dalle de hangars. Quatre dalles de
+/// hangars ramènent la fabrication à 6 minutes ; le prix se paie en entier pendant ce temps.
+#[test]
+fn it_is_built_in_twelve_minutes_or_six_with_four_slabs_of_hangars() {
+    assert_eq!(udef(U_L_AMIRAL).cost, [(MASSE, 12_000), (ENERGIE, 24_000)]);
+    // (secondes de fabrication, masse dépensée)
+    let build = |hangars: usize| {
+        let mut w = game();
+        w.players[0].set_tech(T_L_AMIRAL);
+        let c = cite(&w);
+        let mut slots = vec![batiments::HANGARS; hangars];
+        slots.push(batiments::DOCK);
+        batiments::set_slots(&mut w, c, &slots);
+        let dock = (0..w.buildings.len()).find(|&b| w.buildings[b].alive && w.buildings[b].kind == B_CITE_DOCK && w.buildings[b].owner == 0).unwrap();
+        let r = w.building_ref(dock) as i32;
+        let (start, spent) = (w.tick, w.players[0].consumed[MASSE as usize]);
+        order(&mut w, O_FACTORY_QUEUE, &[r, U_L_AMIRAL as i32, 1]);
+        while !(0..w.units.alive.len()).any(|s| w.units.alive[s] && w.units.kind[s] == U_L_AMIRAL) {
+            assert!(w.tick - start < 15_000, "toujours pas sorti");
+            w.players[0].purse[MASSE as usize] = 1000;
+            w.players[0].purse[ENERGIE as usize] = 2000;
+            w.step(&[]);
+        }
+        ((w.tick - start) / 20, w.players[0].consumed[MASSE as usize] - spent)
+    };
+    assert_eq!(build(0), (720, 12_000));
+    assert_eq!(build(4), (360, 12_000));
 }
 
 #[test]

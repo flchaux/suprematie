@@ -2323,8 +2323,9 @@ pub static UNITS: [UnitDef; 148] = tiered([
     // Vaisseau amiral, un seul par joueur (legataires/flotte.rs) : 23 cases de long, au-dessus de tout ce qui vole, 31 canons
     // de quatre sortes (rayon de proue, batteries, canons de flanc, antiaérien) et douze vaisseaux d'attaque dans ses hangars
     // (legataires/porteur.rs). Depuis le 31 décembre 2026 (demandé : « un énorme vaisseau […] il doit être très cher ») ; avant :
-    // 24 000 PV, bouclier 12 000, rayon 1 350, 6 000 M 12 000 E, 450 s, le rayon seul.
-    UnitDef { key: "l_amiral", name: "Vaisseau amiral", layer: Layer::Air, hp: 180000, speed: 35, radius: 2600, weapons: &[178, 191, 191, 191, 191, 191, 191, 191, 191, 192, 192, 192, 192, 192, 192, 192, 192, 192, 192, 193, 193, 193, 193, 193, 193, 193, 193, 193, 193, 193, 193], vision: 48, radar: 80, cost: &[(MASSE, 18000), (ENERGIE, 36000)], build: 1200, factory: FactoryKind::Air, shield_hp: 30000, tier: 6, tech: T_L_AMIRAL, altitude: 4608, race: RACE_LEGAT, ..UD },
+    // 24 000 PV, bouclier 12 000, rayon 1 350, 6 000 M 12 000 E, 450 s, le rayon seul. Les 12 000 M et les 12 minutes ont
+    // été choisis par l'utilisateur ; l'énergie reste au double de la masse.
+    UnitDef { key: "l_amiral", name: "Vaisseau amiral", layer: Layer::Air, hp: 180000, speed: 35, radius: 2600, weapons: &[178, 191, 191, 191, 191, 191, 191, 191, 191, 192, 192, 192, 192, 192, 192, 192, 192, 192, 192, 193, 193, 193, 193, 193, 193, 193, 193, 193, 193, 193, 193], vision: 48, radar: 80, cost: &[(MASSE, 12000), (ENERGIE, 24000)], build: 720, factory: FactoryKind::Air, shield_hp: 30000, tier: 6, tech: T_L_AMIRAL, altitude: 4608, race: RACE_LEGAT, ..UD },
     // Anciens : bâtiment de dalle (legataires/batiments.rs), posé par la Cité sur la dalle bâtie ; jamais fabriqué
     UnitDef { key: "l_dalle", name: "Bâtiment de dalle", layer: Layer::Hover, hp: 3000, speed: 0, radius: 320, factory: FactoryKind::None, build: 1, tier: 1, race: RACE_LEGAT, ..UD },
     // Anciens : char flottant (lourd, au sol seulement : legataires/modes.rs) et vaisseau de colonisation, qui fonde un

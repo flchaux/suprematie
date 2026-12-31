@@ -105,7 +105,7 @@
       <span class="kicker">Énergie</span>
       <span class="num">{ct.energie}<span class="dim"> / {ct.capEnergie}</span></span>
       <span class="dim" title="Le cœur produit ce revenu. La Cité dépense au plus son débit chaque seconde.">· cœur <span class="num">+{ct.core}/s</span> · débit <span class="num">{ct.debit}/s</span></span>
-      <span class="dim" title="Chaque seconde, avant tout le reste : 1 énergie pour 750 de prix de chaque unité en vie (48 au plus pour une seule), 0,5 par dalle. La bulle levée coûte en plus 1 énergie par seconde pour 1 000 points (poste Bouclier).">· entretien <span class="num">−{((ct.upkeep ?? 0) / 1000).toFixed(1)}/s</span>{#if ct.bubbleUpkeep}<span class="num"> + bulle {ct.bubbleUpkeep}/s</span>{/if}</span>
+      <span class="dim" title="Chaque seconde, avant tout le reste : 1 énergie pour 750 de prix de chaque unité en vie, 0,5 par dalle. La bulle levée coûte en plus 1 énergie par seconde pour 1 000 points (poste Bouclier).">· entretien <span class="num">−{((ct.upkeep ?? 0) / 1000).toFixed(1)}/s</span>{#if ct.bubbleUpkeep}<span class="num"> + bulle {ct.bubbleUpkeep}/s</span>{/if}</span>
     </div>
     <div class="presets">
       {#each PRESETS as p, i (p.name)}
