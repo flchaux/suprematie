@@ -29,7 +29,7 @@ import { cartsThink } from "./carts.ts";
 import { arkCraftThink, arkQueueThink, workshopThink, kitsThink } from "./workshop.ts";
 import { researchThink } from "./research.ts";
 import { modsOf, upgradesThink } from "./upgrades.ts";
-import { repairThink } from "./repair.ts";
+import { mecanoThink, repairThink } from "./repair.ts";
 import { migrateThink, wearThink, type Migration } from "./migrate.ts";
 import { arkThink, pickScouts, scoutsThink } from "./ark.ts";
 import { guerillaThink } from "./guerilla.ts";
@@ -96,6 +96,8 @@ export class TranshAI extends SkirmishAI {
   plateSwap = -1e9;
   /** réparations d'épaves demandées */
   repaired = 0;
+  /** réparations d'unités confiées aux mécanos (repair.ts, `mecanoThink`) */
+  mecanoFixes = 0;
   /** chariots attelés à l'Arche (le chariot offert au départ) : pas de navette */
   arkCarts = new Set<number>();
   /** fabricants mis en pause par le bot (produit en abondance) */
@@ -227,6 +229,7 @@ export class TranshAI extends SkirmishAI {
     if (n % 10 === 5) upgradesThink(this, out);
     if (n % 20 === 9) kitsThink(this, out);
     if (n % 20 === 15) repairThink(this, out);
+    if (n % 4 === 3) mecanoThink(this, out);
     if (n % 30 === 11) wearThink(this);
     if (n % 30 === 21) migrateThink(this, out);
     if (n % 20 === 13) guerillaThink(this, out);
