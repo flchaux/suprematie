@@ -1384,9 +1384,9 @@ pub struct BuildingDef {
     /// fabricant : multiplicateur des ressources brutes (minerais, silicium, hydrocarbure, cristal) de ses recettes
     /// (fonderie et raffinerie nomades des Transhumants : 2, voir `input_need`)
     pub raw_mult: u8,
-    /// fabricant : multiplicateur de la durée de la recette d'engrenages (assembleur nomade : `GEAR_TIME_TRANSH`, voir
-    /// `craft_time`)
-    pub gear_time: u8,
+    /// fabricant : recettes plus lentes, (objet produit, multiplicateur de leur durée) (assembleur nomade :
+    /// `SLOW_TRANSH`, voir `craft_time`)
+    pub craft_slow: &'static [(u8, u8)],
 }
 
 const BD: BuildingDef = BuildingDef {
@@ -1417,7 +1417,7 @@ const BD: BuildingDef = BuildingDef {
     collect: false,
     race: RACE_INDUS,
     raw_mult: 1,
-    gear_time: 1,
+    craft_slow: &[],
 };
 
 pub const B_EXTRACTOR: u16 = 0;
@@ -1728,7 +1728,7 @@ pub const BUILDINGS: [BuildingDef; 124] = [
     // ----- Transhumants : modules déployés des chenillards ; ils ne se construisent pas (voir transhumants.rs) -----
     BuildingDef { key: "t_drill", name: "Foreuse nomade", size: (2, 2), hp: 600, power_use: 90, cost: &[(IRON_PLATE, 21), (COPPER_PLATE, 9), (GEAR, 9)], build: 10, class: BClass::Extractor, deposit: 255, race: RACE_TRANSH, ..BD },
     BuildingDef { key: "t_furnace", name: "Fonderie nomade", size: (2, 2), hp: 500, power_use: 90, cost: &[(IRON_PLATE, 18), (COPPER_PLATE, 6), (GEAR, 6)], build: 8, class: BClass::Crafter, crafter: Crafter::Furnace, race: RACE_TRANSH, raw_mult: RAW_MULT_TRANSH, ..BD },
-    BuildingDef { key: "t_assembler", name: "Assembleur nomade", size: (2, 2), hp: 600, power_use: 100, cost: &[(IRON_PLATE, 21), (COPPER_PLATE, 12), (GEAR, 9)], build: 10, class: BClass::Crafter, race: RACE_TRANSH, gear_time: GEAR_TIME_TRANSH, ..BD },
+    BuildingDef { key: "t_assembler", name: "Assembleur nomade", size: (2, 2), hp: 600, power_use: 100, cost: &[(IRON_PLATE, 21), (COPPER_PLATE, 12), (GEAR, 9)], build: 10, class: BClass::Crafter, race: RACE_TRANSH, craft_slow: SLOW_TRANSH, ..BD },
     BuildingDef { key: "t_refinery", name: "Raffinerie nomade", size: (2, 2), hp: 800, power_use: 200, cost: &[(STEEL, 15), (GEAR, 12), (CIRCUIT, 6)], build: 14, class: BClass::Crafter, crafter: Crafter::Refinery, race: RACE_TRANSH, raw_mult: RAW_MULT_TRANSH, ..BD },
     BuildingDef { key: "t_generator", name: "Générateur nomade", size: (2, 2), hp: 900, power_prod: 600, cost: &[(IRON_PLATE, 21), (COPPER_PLATE, 15), (GEAR, 9)], build: 10, class: BClass::Power, supply: 9, connect: 22, race: RACE_TRANSH, ..BD },
     BuildingDef { key: "t_hold", name: "Soute", size: (2, 2), hp: 1200, cost: &[(IRON_PLATE, 24), (GEAR, 6)], build: 8, class: BClass::Depot, race: RACE_TRANSH, ..BD },
@@ -2361,16 +2361,24 @@ pub const RAW_MULT_TRANSH: u8 = 2;
 /// À 3 s : 20 par minute pour 40 plaques, ce que donnent deux foreuses (80 minerais).
 pub const GEAR_TIME_TRANSH: u8 = 3;
 
+/// Assembleur nomade : deux câbles en 2 s au lieu de 0,5 s (31 décembre 2026, demandé par l'utilisateur : « la
+/// production de cable doit être largement ralentie »). À 0,5 s, un assembleur en sortait 240 par minute et mangeait
+/// 120 plaques de cuivre, ce que fondent quatre fonderies nomades : dans une escarmouche de l'utilisateur, 658 câbles
+/// à 15 minutes, dont 568 en stock, et plus une plaque de cuivre à 25 minutes. À 2 s : 60 par minute pour 30 plaques de
+/// cuivre (une fonderie nomade à plein), de quoi faire 20 circuits par minute, le rythme de l'assembleur d'engrenages.
+pub const CABLE_TIME_TRANSH: u8 = 4;
+
+/// Recettes lentes de l'assembleur nomade (et de l'Arche déployée qui en tient lieu) : engrenages et câbles.
+pub const SLOW_TRANSH: &[(u8, u8)] = &[(GEAR, GEAR_TIME_TRANSH), (CABLE, CABLE_TIME_TRANSH)];
+
 /// Durée (ticks à la vitesse 100) de la recette `r` dans un bâtiment de type `kind` : celle de `RECIPES`, multipliée
-/// par `gear_time` pour les engrenages (assembleur nomade). Même règle que `recipeIn` côté client.
+/// par le `craft_slow` du bâtiment pour son produit (assembleur nomade : engrenages, câbles). Même règle que `recipeIn`
+/// côté client.
 #[inline]
 pub fn craft_time(kind: u16, r: usize) -> u32 {
     let rec = &RECIPES[r];
-    if rec.output.0 == GEAR {
-        rec.time as u32 * bdef(kind).gear_time as u32
-    } else {
-        rec.time as u32
-    }
+    let slow = bdef(kind).craft_slow.iter().find(|s| s.0 == rec.output.0).map_or(1, |s| s.1);
+    rec.time as u32 * slow as u32
 }
 
 /// Quantité de l'ingrédient `(it, n)` d'une recette pour une fabrication dans un bâtiment de type `kind` : `n`,
@@ -2498,9 +2506,9 @@ pub fn data_json() -> String {
             s.push(',');
         }
         s.push_str(&format!(
-            "{{\"key\":{},\"name\":{},\"w\":{},\"h\":{},\"hp\":{},\"powerUse\":{},\"powerProd\":{},\"cost\":{},\"build\":{},\"tech\":{},\"cls\":{},\"speed\":{},\"crafter\":{},\"factory\":{},\"weapon\":{},\"supply\":{},\"connect\":{},\"radar\":{},\"shieldR\":{},\"deposit\":{},\"water\":{},\"passable\":{},\"reach\":{},\"collect\":{},\"race\":{},\"rawMult\":{},\"gearTime\":{}}}",
+            "{{\"key\":{},\"name\":{},\"w\":{},\"h\":{},\"hp\":{},\"powerUse\":{},\"powerProd\":{},\"cost\":{},\"build\":{},\"tech\":{},\"cls\":{},\"speed\":{},\"crafter\":{},\"factory\":{},\"weapon\":{},\"supply\":{},\"connect\":{},\"radar\":{},\"shieldR\":{},\"deposit\":{},\"water\":{},\"passable\":{},\"reach\":{},\"collect\":{},\"race\":{},\"rawMult\":{},\"craftSlow\":[{}]}}",
             js(b.key), js(b.name), b.size.0, b.size.1, b.hp, b.power_use, b.power_prod, cost_js(b.cost), b.build, b.tech,
-            b.class as u8, b.speed, b.crafter as u8, b.factory as u8, b.weapon, b.supply, b.connect, b.radar, b.shield_r, b.deposit, b.water, b.passable, b.reach, b.collect, b.race, b.raw_mult, b.gear_time
+            b.class as u8, b.speed, b.crafter as u8, b.factory as u8, b.weapon, b.supply, b.connect, b.radar, b.shield_r, b.deposit, b.water, b.passable, b.reach, b.collect, b.race, b.raw_mult, b.craft_slow.iter().map(|s| format!("[{},{}]", s.0, s.1)).collect::<Vec<_>>().join(",")
         ));
     }
     s.push_str("],\"units\":[");

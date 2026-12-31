@@ -102,7 +102,9 @@ pub fn harvest_yield(w: &World, owner: u8, kind: u16, x: i32, y: i32) -> Option<
         return None;
     }
     let raw = w.map.deposit[w.map.idx(x, y)];
-    (raw != 0 && raw <= CRYSTAL).then_some((raw, raw, cycle))
+    // chariot des Transhumants : avec la Fonte mixte, du minerai métallique sur le fer et le cuivre, comme la foreuse
+    let out = if kind == U_T_CART { crate::transhumants::drill_output(w, owner, raw) } else { raw };
+    (raw != 0 && raw <= CRYSTAL).then_some((raw, out, cycle))
 }
 
 #[inline]

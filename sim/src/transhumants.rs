@@ -990,18 +990,83 @@ pub fn refresh_drill(w: &mut World, b: usize) {
     }
 }
 
-/// Le joueur `p` vient d'acquérir une recherche : avec la Fonte mixte, ses foreuses nomades déployées passent au
-/// minerai métallique tout de suite.
+/// Le joueur `p` vient d'acquérir une recherche : avec la Fonte mixte, tout passe au minerai métallique tout de suite,
+/// sans action du joueur (voir « Fonte mixte » dans docs/spec/races.md) :
+/// - ses foreuses nomades déployées (`refresh_drill`) ;
+/// - ses fonderies nomades sur les plaques de fer ou de cuivre (posées, en chantier, en plan, repliées) et l'Arche
+///   déployée qui en fond : même plaque, au minerai métallique (`mixed_of`), recette fixée à la main comprise (elle
+///   garde son verrou) ; le minerai déjà chargé compte comme minerai métallique ;
+/// - le minerai de fer et de cuivre de ses soutes, de son Arche, de ses chariots et de ses soutes repliées devient du
+///   minerai métallique (un pour un) : sans cela, plus aucune fonderie ne le prenait.
 pub fn tech_learned(w: &mut World, p: u8, t: u8) {
     if t != T_T_MIXED_ORE {
         return;
     }
     for b in 0..w.buildings.len() {
         let bb = &w.buildings[b];
-        if bb.alive && bb.owner == p && bb.kind == B_T_DRILL {
-            refresh_drill(w, b);
+        if !bb.alive || bb.owner != p {
+            continue;
+        }
+        match bb.kind {
+            B_T_DRILL => refresh_drill(w, b),
+            B_T_FURNACE => {
+                let r = mixed_of(bb.recipe);
+                if r != bb.recipe {
+                    let bb = &mut w.buildings[b];
+                    bb.recipe = r;
+                    bb.wake = 0;
+                    buildings::wake_watchers(w, b);
+                    w.buildings_version = w.buildings_version.wrapping_add(1);
+                }
+            }
+            _ if bb.def().class == BClass::Depot && bb.def().race == RACE_TRANSH || bb.kind == B_ARK_DOCK => {
+                metal_stock(&mut w.buildings[b].stash);
+                w.buildings[b].wake = 0;
+            }
+            _ => {}
         }
     }
+    for g in w.ghosts.iter_mut().filter(|g| g.owner == p && g.kind == B_T_FURNACE) {
+        g.recipe = mixed_of(g.recipe);
+    }
+    for s in 0..w.units.alive.len() {
+        if !w.units.alive[s] || w.units.owner[s] != p {
+            continue;
+        }
+        metal_stock(&mut w.units.cold[s].hold);
+        if w.units.kind[s] == U_CH_FURNACE {
+            w.units.cold[s].pack_recipe = mixed_of(w.units.cold[s].pack_recipe);
+        }
+    }
+    for i in 0..w.arks.len() {
+        let mine = w.unit(w.arks[i].unit).is_some_and(|s| w.units.owner[s] == p);
+        let c = w.arks[i].craft;
+        if mine && c != 0 {
+            w.arks[i].craft = mixed_of(c - 1) + 1;
+        }
+    }
+}
+
+/// Recette au minerai métallique qui remplace la recette de fonderie `r` avec la Fonte mixte : plaque de fer ou de
+/// cuivre du minerai métallique au lieu du minerai de fer ou de cuivre ; toute autre recette reste.
+pub fn mixed_of(r: u8) -> u8 {
+    let pos = |k: &str| RECIPES.iter().position(|x| x.key == k).map_or(RECIPE_NONE, |i| i as u8);
+    if r == RECIPE_NONE {
+        r
+    } else if r == pos("iron_plate") {
+        pos("iron_plate_mixed")
+    } else if r == pos("copper_plate") {
+        pos("copper_plate_mixed")
+    } else {
+        r
+    }
+}
+
+/// Stock `v` d'un Transhumant qui vient d'acquérir la Fonte mixte : son minerai de fer et de cuivre devient du minerai
+/// métallique, un pour un.
+fn metal_stock(v: &mut Vec<u16>) {
+    let n = crate::drones::take(v, IRON_ORE, u16::MAX) as u32 + crate::drones::take(v, COPPER_ORE, u16::MAX) as u32;
+    crate::drones::put(v, METAL_ORE, n.min(u16::MAX as u32) as u16);
 }
 
 /// Recette d'une fonderie nomade `b` qui reçoit du minerai métallique sans recette pour lui : comme les assembleurs
