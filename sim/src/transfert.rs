@@ -190,8 +190,38 @@ pub fn junction_tiles(w: &World) -> Vec<(u32, u8)> {
     out
 }
 
-/// Recalcule toutes les composantes connexes et les sauts entre leurs membres.
+/// Recalcule toutes les composantes connexes et les sauts entre leurs membres, puis réveille les producteurs des
+/// réseaux (leur réseau a pu changer).
 pub fn rebuild(w: &mut World) {
+    rebuild_nets(w, true);
+}
+
+/// Partie relue (`save::rebuild`) : les réseaux sont refaits sans réveiller personne. Ils étaient à jour quand
+/// l'instantané a été pris (`World::step` finit par `ensure`) : un réveil ici, que la partie d'origine n'a pas eu,
+/// avançait l'heure de réveil des producteurs et désynchronisait un joueur reconnecté (31 décembre 2026).
+pub fn rebuild_loaded(w: &mut World) {
+    rebuild_nets(w, false);
+}
+
+/// Des cases de (x, y, l, h) viennent d'être occupées ou libérées : si un membre d'un réseau est à deux cases au plus,
+/// une allée qu'il enjambait a pu s'ouvrir ou se fermer (`touching`), les réseaux sont à recalculer. Sans cela, la
+/// partie gardait des réseaux périmés qu'une partie relue, qui les refait, n'avait pas.
+pub fn occ_changed(w: &mut World, x: i32, y: i32, bw: i32, bh: i32) {
+    if w.tnets.dirty || w.tnets.members.is_empty() {
+        return;
+    }
+    for ty in (y - 2).max(0)..(y + bh + 2).min(w.map.h) {
+        for tx in (x - 2).max(0)..(x + bw + 2).min(w.map.w) {
+            let o = w.map.occ[w.map.idx(tx, ty)];
+            if o != 0 && w.tnets.of.get(o as usize - 1).is_some_and(|&n| n != NONE) {
+                w.tnets.dirty = true;
+                return;
+            }
+        }
+    }
+}
+
+fn rebuild_nets(w: &mut World, wake: bool) {
     let n = w.buildings.len();
     let mut of = vec![NONE; n];
     let mut at = vec![NONE; n];
@@ -258,7 +288,7 @@ pub fn rebuild(w: &mut World) {
         }
     }
     // les producteurs endormis faute de destinataire se réveillent : leur réseau a pu changer
-    for comp in &members {
+    for comp in members.iter().filter(|_| wake) {
         for &b in comp {
             let bb = &mut w.buildings[b as usize];
             if matches!(bb.def().class, BClass::Extractor | BClass::Crafter) && !crate::buildings::paused(bb) {

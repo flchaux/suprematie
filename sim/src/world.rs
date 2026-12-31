@@ -122,45 +122,53 @@ impl std::ops::IndexMut<usize> for Techs {
 impl Ser for Player {
     fn ser(&self, w: &mut crate::ser::W) {
         let v = w.version;
-        self.team.ser(w);
-        self.alive.ser(w);
-        self.is_bot.ser(w);
-        self.res_mult.ser(w);
-        self.build_mult.ser(w);
-        self.purse.ser(w);
-        self.researched[0].ser(w);
-        self.research.ser(w);
-        self.research_queue.ser(w);
-        self.tech_progress.ser(w);
-        self.commander.ser(w);
-        self.produced.ser(w);
-        self.consumed.ser(w);
-        self.unit_count.ser(w);
-        self.power_prod.ser(w);
-        self.power_use.ser(w);
-        self.kills.ser(w);
-        self.losses.ser(w);
-        self.old_stock_cap.ser(w);
+        // chaque champ, nommé pour le relevé des parties d'un instantané (save::sections)
+        macro_rules! f {
+            ($name:literal, $e:expr) => {{
+                w.enter($name);
+                $e.ser(w);
+                w.leave();
+            }};
+        }
+        f!("team", self.team);
+        f!("alive", self.alive);
+        f!("is_bot", self.is_bot);
+        f!("res_mult", self.res_mult);
+        f!("build_mult", self.build_mult);
+        f!("purse", self.purse);
+        f!("researched0", self.researched[0]);
+        f!("research", self.research);
+        f!("research_queue", self.research_queue);
+        f!("tech_progress", self.tech_progress);
+        f!("commander", self.commander);
+        f!("produced", self.produced);
+        f!("consumed", self.consumed);
+        f!("unit_count", self.unit_count);
+        f!("power_prod", self.power_prod);
+        f!("power_use", self.power_use);
+        f!("kills", self.kills);
+        f!("losses", self.losses);
+        f!("old_stock_cap", self.old_stock_cap);
         if v >= 2 {
-            self.shards.ser(w);
-            self.eppz.ser(w);
+            f!("shards", self.shards);
+            f!("eppz", self.eppz);
         }
         if v >= 3 {
-            self.race.ser(w);
-            self.researched[1].ser(w);
+            f!("race", self.race);
+            f!("researched1", self.researched[1]);
         }
         if v >= 7 {
-            self.scars.ser(w);
-            self.adapt.ser(w);
+            f!("scars", self.scars);
+            f!("adapt", self.adapt);
         }
         if v >= 11 {
-            self.kits.ser(w);
+            f!("kits", self.kits);
         }
         if v >= 17 {
-            self.thirst.ser(w);
+            f!("thirst", self.thirst);
         }
         if v >= 20 {
-            self.researched.0[2..].to_vec().ser(w);
+            f!("researched_more", self.researched.0[2..].to_vec());
         }
     }
     fn de(r: &mut crate::ser::R) -> Self {

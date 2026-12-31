@@ -208,6 +208,33 @@ fn a_well_can_be_placed_on_a_borehole() {
     assert!(w.unit(s).is_some_and(|k| w.units.cold[k].orders.is_empty()), "le semeur a fini");
 }
 
+/// Un forage devenu puits ne se laisse plus traverser, comme un puits posé directement, et une partie rechargée a la
+/// même carte (avant le 31 décembre 2026, ses cases restaient franchissables jusqu'au rechargement, qui les bloquait :
+/// un joueur reconnecté se désynchronisait).
+#[test]
+fn a_borehole_turned_well_blocks_like_a_well_and_reloads_the_same() {
+    let mut w = game();
+    let (_, hx, hy) = base(&mut w, 30);
+    let bore = place_building(&mut w, 0, B_BOREHOLE, hx + 3, hy, 0).unwrap();
+    complete_building(&mut w, bore);
+    crate::buildings::rebuild_power(&mut w);
+    let (x, y) = (hx + 3, hy);
+    assert_ne!(w.map.pass[w.map.idx(x, y)], 0, "un forage se traverse");
+    w.buildings[bore].upgrade = 1;
+    w.buildings[bore].wake = 0;
+    let mut t = 0;
+    while w.buildings[bore].kind != B_WELL && t < eau::WELL_TIME * 20 + 200 {
+        w.step(&[]);
+        t += 1;
+    }
+    assert_eq!(w.buildings[bore].kind, B_WELL, "devenu puits");
+    steps(&mut w, 2);
+    for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+        assert_eq!(w.map.pass[w.map.idx(x + dx, y + dy)], 0, "case ({}, {}) du puits bloquante", x + dx, y + dy);
+    }
+    assert_eq!(crate::diag::restore_gaps(&mut w), Vec::<String>::new(), "la partie rechargée a les mêmes données dérivées");
+}
+
 /// Un puits se pose au bord de l'eau (sur le terreau), pas ailleurs sans forage.
 #[test]
 fn wells_stand_on_the_shore_or_on_a_borehole() {

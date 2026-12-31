@@ -1,6 +1,10 @@
 // Partie en cours : relais lockstep, copie de référence de la simulation, bots, hash, replays,
 // sauvegardes (à la demande et automatiques) et reprise d'une sauvegarde.
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 import { Sim, pack, validCmd, isAdminCmd, adminText, parseBotDump, ORDER_DELAY, HASH_EVERY, TICK_MS, GAME_SPEEDS, simParams, resolveBotRaces, racesFromParams, validMapId, colorOrder, missionFromParams, campaignOf, missionRank, MISSION_DEFS } from "@supreme/shared";
 import type { LobbyState, GameStart, GameData, Cmd, SaveMeta, BotView, StatSample } from "@supreme/shared";
 import { createBot, type Bot, type MapInfo } from "./bots/index.ts";
@@ -26,6 +30,21 @@ export interface GameHooks {
 const BOT_EVERY = 10;
 const MAX_LEAD = 30; // ticks d'avance maximum sur le client le plus lent (1,5 s)
 const AUTOSAVE_EVERY = 6000; // ticks (5 minutes de jeu)
+/** rapports de désynchronisation écrits par partie (les suivants ne sont que notés au journal) */
+const DESYNC_REPORTS = 12;
+
+/** Version du code en service (commit du dossier du serveur), pour les rapports de désynchronisation. */
+let commit: string | undefined;
+function codeVersion(): string {
+  if (commit === undefined) {
+    try {
+      commit = execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: dirname(fileURLToPath(import.meta.url)), encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    } catch {
+      commit = "";
+    }
+  }
+  return commit;
+}
 
 export class Game {
   sim!: Sim;
@@ -65,6 +84,13 @@ export class Game {
   /** relevés statistiques (toutes les STATS_EVERY ticks, plus un relevé final) */
   history: StatSample[] = [];
   statsCalc!: StatsCalc;
+  /** empreinte du .wasm de la partie (16 chiffres hexadécimaux du SHA-256) */
+  wasmId = "";
+  /** sauvegarde d'où la partie a repris (tick, instantané) ; absente : partie lancée par `init` */
+  base: { tick: number; snapshot: string } | null = null;
+  /** dernier instantané envoyé à chaque participant (arrivée, reconnexion, resynchronisation) */
+  sentSnapshots = new WeakMap<Peer, { tick: number; snapshot: string }>();
+  desyncReports = 0;
 
   constructor(lobby: LobbyState, hooks: GameHooks, wasmPath: string, dataDir: string) {
     this.lobby = JSON.parse(JSON.stringify(lobby));
@@ -80,11 +106,14 @@ export class Game {
 
   /** Démarre la partie ; avec une sauvegarde, reprend exactement où elle s'était arrêtée. */
   async start(save?: SaveData): Promise<GameStart> {
-    this.sim = await Sim.load(readFileSync(this.wasmPath));
+    const wasm = readFileSync(this.wasmPath);
+    this.wasmId = createHash("sha256").update(wasm).digest("hex").slice(0, 16);
+    this.sim = await Sim.load(wasm);
     if (save) {
       this.params = save.params;
       if (!this.sim.restore(Buffer.from(save.snapshot, "base64"))) throw new Error("sauvegarde incompatible avec cette version de la simulation");
       this.tick = this.sim.tick();
+      this.base = { tick: this.tick - 1, snapshot: save.snapshot };
       this.replay = save.replay;
       this.pending = save.pending.filter((p) => validCmd(p.cmd));
       this.history = save.stats ?? [];
@@ -166,18 +195,50 @@ export class Game {
     }
   }
 
+  /**
+   * Hash d'un client différent de celui de la copie de référence : rapport dans `desync/` (de quoi rejouer l'écart avec
+   * tools/desync.mjs : ordres, instantané actuel du serveur, état de départ de la partie et du client, hash des derniers
+   * ticks, version), puis resynchronisation du client par un instantané.
+   */
   reportDesync(peer: Peer, tick: number, theirs: number, mine: number): void {
-    const dir = this.dataDir + "/desync";
-    mkdirSync(dir, { recursive: true });
-    const file = `${dir}/desync-${Date.now()}-${peer.name.replace(/[^a-z0-9]/gi, "_")}.json`;
-    writeFileSync(file, JSON.stringify({ tick, player: peer.name, slot: peer.slot, clientHash: theirs, serverHash: mine, params: this.params, orders: this.replay, snapshotTick: this.tick - 1, snapshot: Buffer.from(this.sim.snapshot()).toString("base64") }));
-    this.hooks.log("DÉSYNCHRONISATION", peer.name, "tick", tick, "->", file);
+    this.desyncReports++;
+    const sent = this.sentSnapshots.get(peer);
+    const from = sent ? `instantané du tick ${sent.tick}` : this.base ? `sauvegarde du tick ${this.base.tick}` : "début de la partie";
+    if (this.desyncReports > DESYNC_REPORTS) {
+      this.hooks.log("DÉSYNCHRONISATION", peer.name, "tick", tick, `(client parti du ${from} ; rapport non écrit, déjà ${DESYNC_REPORTS} dans cette partie)`);
+    } else {
+      const dir = this.dataDir + "/desync";
+      mkdirSync(dir, { recursive: true });
+      const file = `${dir}/desync-${Date.now()}-${peer.name.replace(/[^a-z0-9]/gi, "_")}.json`;
+      const snapshot = Buffer.from(this.sim.snapshot()).toString("base64");
+      writeFileSync(
+        file,
+        JSON.stringify({
+          tick,
+          player: peer.name,
+          slot: peer.slot,
+          clientHash: theirs,
+          serverHash: mine,
+          commit: codeVersion(),
+          wasm: this.wasmId,
+          params: this.params,
+          orders: this.replay,
+          serverHashes: [...this.hashes],
+          gameBase: this.base,
+          clientBase: sent ?? this.base,
+          snapshotTick: this.tick - 1,
+          snapshot,
+        }),
+      );
+      this.hooks.log("DÉSYNCHRONISATION", peer.name, "tick", tick, `(client parti du ${from})`, "->", file);
+    }
     peer.send({ t: "desync", tick });
     this.sendSnapshot(peer);
   }
 
   sendSnapshot(peer: Peer): void {
     const data = Buffer.from(this.sim.snapshot()).toString("base64");
+    this.sentSnapshots.set(peer, { tick: this.tick - 1, snapshot: data });
     peer.ackTick = this.tick - 1;
     peer.send({ t: "snapshot", tick: this.tick - 1, data, start: this.startInfo(peer.slot), stats: this.history.map((s) => this.visibleTo(s, peer.slot)) });
     if (this.speed !== 1) peer.send(this.speedMsg(""));

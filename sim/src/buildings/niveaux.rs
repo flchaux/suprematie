@@ -98,6 +98,8 @@ pub(super) fn tick_upgrade(w: &mut World, b: usize) {
             bb.hp = (bb.hp as i64 * new as i64 / old.max(1) as i64) as i32;
             bb.kind = B_WELL;
             w.power_dirty = true;
+            // le forage se laisse traverser, pas le puits
+            kind_changed(w, b, B_BOREHOLE);
         }
         BClass::Power => {
             bb.level += 1;
@@ -113,8 +115,10 @@ pub(super) fn tick_upgrade(w: &mut World, b: usize) {
             if let Some((_, to, _)) = kind_upgrade(bb.kind) {
                 let (old, new) = (bb.def().hp, bdef(to).hp);
                 bb.hp = (bb.hp as i64 * new as i64 / old.max(1) as i64) as i32;
+                let from = bb.kind;
                 bb.kind = to;
                 w.buildings_version = w.buildings_version.wrapping_add(1);
+                kind_changed(w, b, from);
             }
             // un mur (pas un portail) n'a pas de tick : il se rendort
             let bb = &mut w.buildings[b];
@@ -139,4 +143,27 @@ pub fn factory_levels_of(bb: &Building) -> &'static [FactoryLevel] {
 /// Vitesse de production d'une usine selon son niveau (% ; 100 hors usine des Industriels).
 pub fn factory_speed(bb: &Building) -> u32 {
     factory_levels_of(bb).get(bb.level as usize).map_or(100, |l| l.speed)
+}
+
+/// Le bâtiment `b` vient de changer de type sur place (ancien type `from`) : ses cases deviennent bloquantes ou
+/// franchissables comme celles d'un bâtiment de son nouveau type posé là, et les champs de flux du secteur sont refaits.
+/// Sans cela, la carte de la partie gardait la passabilité de l'ancien type, alors qu'une partie rechargée la refait
+/// d'après le nouveau (`save::rebuild`) : un joueur arrivé en cours de partie ou reconnecté se désynchronisait (forage
+/// de la Souche devenu puits, 31 décembre 2026).
+pub(super) fn kind_changed(w: &mut World, b: usize, from: u16) {
+    let bb = &w.buildings[b];
+    let blocking = !bb.def().passable;
+    if blocking == !bdef(from).passable || bb.floor > 0 {
+        return;
+    }
+    let (x, y, (bw, bh)) = (bb.x, bb.y, dims(bb.kind, bb.dir));
+    for ty in y..y + bh {
+        for tx in x..x + bw {
+            let i = w.map.idx(tx, ty);
+            if w.map.occ_floor(i, 0) == b as u32 + 1 {
+                w.map.update_pass_with(tx, ty, blocking);
+            }
+        }
+    }
+    crate::flow::mark_dirty(w, x, y, bw, bh);
 }

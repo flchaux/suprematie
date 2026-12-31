@@ -600,6 +600,10 @@ fn place_checked(w: &mut World, owner: u8, kind: u16, x: i32, y: i32, dir: u8) -
     if !def.passable {
         crate::flow::mark_dirty(w, x, y, bw, bh);
     }
+    // une allée du réseau de transfert des Transhumants a pu se fermer
+    if floor == 0 {
+        crate::transfert::occ_changed(w, x, y, bw, bh);
+    }
     if in_grid(def.class) {
         let team = w.team_of(owner);
         w.grid.add_building(slot as u32, x, y, bw, bh, team);
@@ -719,6 +723,9 @@ pub fn remove_building(w: &mut World, b: usize, with_wreck: bool) {
     }
     if !def.passable {
         crate::flow::mark_dirty(w, x, y, bw, bh);
+    }
+    if floor == 0 {
+        crate::transfert::occ_changed(w, x, y, bw, bh);
     }
     if in_grid(def.class) {
         w.grid.remove_building(b as u32, x, y, bw, bh);

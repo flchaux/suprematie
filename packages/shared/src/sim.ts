@@ -9,6 +9,8 @@ export interface SimExports {
   render_buffer(x0: number, y0: number, x1: number, y1: number, detail: number, player: number, withVis: number, nPins: number): number;
   map_buildings(player: number): number;
   snapshot(): number;
+  snapshot_sections(): number;
+  derived_hashes(): number;
   restore(nBytes: number): number;
   data_json(): number;
   map_info(): number;
@@ -140,6 +142,28 @@ export class Sim {
   }
   restore(bytes: Uint8Array): number {
     return this.ex.restore(this.writeBytes(bytes)) >>> 0;
+  }
+  /** Empreinte de chaque donnée dérivée de l'état, jamais sauvegardée (sim diag::derived) : après un rechargement,
+   * toutes doivent être celles de la partie d'origine (tools/desync.mjs). */
+  derivedHashes(): Map<string, string> {
+    const out = new Map<string, string>();
+    for (const line of this.outString(this.ex.derived_hashes()).split("\n")) {
+      if (!line) continue;
+      const [name, h] = line.split("\t");
+      out.set(name, h);
+    }
+    return out;
+  }
+  /** Parties de l'instantané (`snapshot()`) : chemin de chaque champ, octets de début et de fin (sim save::sections) ;
+   * diagnostic d'une désynchronisation (tools/desync.mjs). */
+  snapshotSections(): { label: string; start: number; end: number }[] {
+    const out: { label: string; start: number; end: number }[] = [];
+    for (const line of this.outString(this.ex.snapshot_sections()).split("\n")) {
+      if (!line) continue;
+      const [label, a, b] = line.split("\t");
+      out.push({ label, start: Number(a), end: Number(b) });
+    }
+    return out;
   }
   dataJson(): string {
     return this.outString(this.ex.data_json());
