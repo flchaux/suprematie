@@ -47,8 +47,16 @@ function lazyModel(make: () => ReturnType<typeof buildModel>, scaleOf: (b: Retur
 
 /** Arme donnée au stand : son indice dans data.weapons, ou l'indice et un réglage propre (drones des Anciens : portée,
  * salve et cadence de legataires/munitions.rs, qui ne sont pas ceux de la table des armes ; tourelle d'une dalle de la
- * Cité : `at`, sa bouche hors du centre du modèle, [x, z] en cases et hauteur en 1/256 de case). */
-export type StandGun = number | { wi: number; w: WeaponDef; hp?: number; at?: [number, number, number] };
+ * Cité : `at`, sa bouche hors du centre du modèle, [x, z] en cases et hauteur en 1/256 de case ; `gun` : rang du canon
+ * dans `UnitDef.weapons`, quand la liste du stand n'est pas celle de l'unité). */
+export type StandGun = number | { wi: number; w: WeaponDef; hp?: number; at?: [number, number, number]; gun?: number };
+
+/** Une seule arme de l'unité au stand : les canons de l'arme `wi` parmi `weapons` (`UnitDef.weapons`), chacun à son rang,
+ * donc à son affût. */
+export function gunsOf(data: GameData, weapons: readonly number[], wi: number): StandGun[] {
+  const w = data.weapons[wi];
+  return weapons.flatMap((g, gun): StandGun[] => (g === wi && w ? [{ wi, w, gun }] : []));
+}
 
 /** Arme que le stand fait tirer : son indice et le temps (secondes) avant son prochain tir. */
 interface Gun {
@@ -136,10 +144,9 @@ export class Stand {
    * (plusieurs canons). */
   setWeapons(list: readonly StandGun[], shooter = -1): void {
     // (le canon garde son rang dans la liste : affût du modèle, Model.mounts)
-    this.guns = list.flatMap((g, gun) => {
-      const wi = typeof g === "number" ? g : g.wi;
-      const w = typeof g === "number" ? this.data.weapons[wi] : g.w;
-      return w ? [{ wi, gun, w, wait: 0.15 + gun * 0.12, spin: 0, hp: typeof g === "number" ? 0 : (g.hp ?? 0), at: typeof g === "number" ? null : (g.at ?? null) }] : [];
+    this.guns = list.flatMap((g, i) => {
+      const own = typeof g === "number" ? { wi: g, w: this.data.weapons[g] } : g;
+      return own.w ? [{ wi: own.wi, gun: own.gun ?? i, w: own.w, wait: 0.15 + i * 0.12, spin: 0, hp: own.hp ?? 0, at: own.at ?? null }] : [];
     });
     this.shooter = shooter;
     this.host.beamFrom.clear();

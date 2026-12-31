@@ -1,11 +1,16 @@
-// Morts animées (render/deathAnim.ts) : épave identique à l'ancienne, effondrement, vrille, naufrage, tourelle arrachée,
-// organisme qui se dégonfle.
+// Morts animées (render/deathAnim.ts) : épave identique à l'ancienne, effondrement, vrille, chute d'un vaisseau géant,
+// naufrage, tourelle arrachée, organisme qui se dégonfle.
 import { describe, expect, it } from "vitest";
 import * as THREE from "three/webgpu";
 import {
-  blendPose, collapseK, COLLAPSE_TIME, deflatePose, DIVE_TIME, newSpiral, newToss, planSpiral, planToss, rotOf, SINK_TIME, sinkPose, spiralPose, tossPose, wreckPose,
+  blendPose, collapseK, COLLAPSE_TIME, deflatePose, DIVE_TIME, giantFall, giantPose, newSpiral, newToss, planSpiral, planToss, rotOf, SINK_TIME, sinkPose, spiralPose, tossPose, wreckPose,
   type Deflate, type FlightPose, type TossPose,
 } from "../src/render/deathAnim.ts";
+import { Deaths, drawDeathUnits, drawDeathWrecks, hidesWreck, unitDied } from "../src/render/entities/deaths.ts";
+import type { Entities } from "../src/render/entities.ts";
+import type { FrameCtx } from "../src/render/entities/common.ts";
+import type { MapData } from "../src/render/terrain.ts";
+import { Layer, type Frame } from "@supreme/shared";
 
 const ANG = (Math.PI * 2) / 65536;
 
@@ -99,6 +104,67 @@ describe("appareil abattu", () => {
     expect(P.x).toBeCloseTo(50, 9);
     expect(P.z).toBeCloseTo(60, 9);
     expect(P.y).toBeCloseTo(ground(50, 60), 9);
+  });
+});
+
+describe("vaisseau géant abattu", () => {
+  it("part de sa place, gîte et pique du nez, tombe de plus en plus vite et se couche sur son épave", () => {
+    const wreck = wreckPose(new THREE.Matrix4(), 70.5, 12.5, 1.2, 1234, 1.95, 4.8);
+    const dur = giantFall(18);
+    const m = new THREE.Matrix4();
+    const start = new THREE.Matrix4().compose(new THREE.Vector3(68, 19, 14), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.8), new THREE.Vector3(1.95, 1.95, 1.95));
+    same(giantPose(m, 0, dur, 1, 68, 19, 14, 0.8, 1.95, wreck), start);
+    const [p, q, s] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3()];
+    let prev = 19;
+    let speed = 0;
+    let lean = 0;
+    for (let t = 0.1; t < dur; t += 0.1) {
+      giantPose(m, t, dur, 1, 68, 19, 14, 0.8, 1.95, wreck).decompose(p, q, s);
+      // il ne remonte jamais, et sa chute s'accélère
+      expect(p.y).toBeLessThan(prev);
+      expect(prev - p.y).toBeGreaterThan(speed - 1e-6);
+      speed = prev - p.y;
+      prev = p.y;
+      lean = Math.max(lean, new THREE.Vector3(0, 1, 0).applyQuaternion(q).angleTo(new THREE.Vector3(0, 1, 0)));
+    }
+    expect(lean).toBeGreaterThan(0.25);
+    expect(lean).toBeLessThan(0.6);
+    same(giantPose(m, dur, dur, 1, 68, 19, 14, 0.8, 1.95, wreck), wreck);
+  });
+
+  it("son impact est joué une fois, même à deux images par seconde, puis l'épave de la simulation reprend la place", () => {
+    const [sx, sz] = [40 * 256, 30 * 256];
+    const map: MapData = { w: 64, h: 64, waterLevel: 0, heights: new Uint8Array(64 * 64), starts: [], spots: [] };
+    const booms: number[] = [];
+    const fx = { explosion: (_x: number, _z: number, r: number) => booms.push(r), wreckage: () => {}, ignite: () => {} };
+    const host = {
+      data: { units: [{ key: "geant", layer: Layer.Air, radius: 2600, tier: 6 }], buildings: [] },
+      unitMeshes: [{ built: { pivots: [] }, scale: 1, height: 4, legs: false }],
+      screen: [{ id: 1, kind: 0, owner: 0, x: 40, z: 30 }],
+      anim: new Map([[1, { kind: 0, seen: 0, lx: 40, ly: 18, lz: 30, face: 0, torso: 0, phase: 0 }]]),
+      animFrame: 0, map, deaths: new Deaths(), teamColors: [new THREE.Color()], crashes: [] as unknown[],
+      hulls: { spotsOf: () => new Float32Array(6) },
+    };
+    const e = host as unknown as Entities;
+    // (épave posée par la simulation à la place de la mort ; le tick 21 est à 1 s)
+    const f = { tick: 21, buf: Int32Array.of(sx, sz, 0, 1, 0, 0, 0, 0), wreckOff: 0, nWrecks: 1 } as unknown as Frame;
+    unitDied(e, f, sx, sz, 0, 0);
+    // une chute de 6 s, vue à 5,8 s puis à 6,3 s seulement (rien n'est dans la zone vue : seuls les effets comptent)
+    for (let t = 0.3; t < 9; t += 0.5) {
+      const ctx = { strategic: false, simT: 1 + t, dt: 0.1, fx, cslot: (o: number) => o, vx0: 900, vz0: 900, vx1: 901, vz1: 901 } as unknown as FrameCtx;
+      drawDeathUnits(e, ctx);
+      drawDeathWrecks(e, ctx);
+      expect(host.crashes.length, `${t} s`).toBe(t < 6 ? 0 : 1);
+      expect(hidesWreck(e, sx, sz, 1), `${t} s`).toBe(t < 6.5);
+    }
+    expect(booms.length).toBe(2);
+    expect(host.deaths.n).toBe(0);
+  });
+
+  it("plus il est haut, plus sa chute est longue : 3 à 7 secondes", () => {
+    expect(giantFall(0)).toBe(3);
+    expect(giantFall(18)).toBeCloseTo(6);
+    expect(giantFall(100)).toBe(7);
   });
 });
 

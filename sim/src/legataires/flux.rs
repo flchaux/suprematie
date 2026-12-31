@@ -101,6 +101,10 @@ pub fn rates(w: &World, p: i32, out: &mut Vec<i32>) {
         let mut f = Flux::default();
         f.add(ENERGIE, 0, energie::unit_upkeep_pm(w.units.kind[s]).max(0) as u64 * PER_S / 1000);
         f.add(ENERGIE, 0, shield_e(w, s) as u64 * PER_S);
+        // vaisseau amiral : les drones qu'il fabrique à bord
+        if w.units.kind[s] == U_L_AMIRAL && munitions::ship_block(w, s) == munitions::BLOCK_NONE {
+            drones(&mut f, munitions::ship_rate(w, q));
+        }
         let at = w.unit(w.units.cold[s].carried_by).unwrap_or(s);
         let (x2, y2) = unit2(w, at);
         push(out, x2, y2, q, w.units.kind[s] as i32, &f);

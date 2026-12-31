@@ -282,18 +282,11 @@ pub fn second(w: &mut World, k: usize) {
         // drones : la fabrication avance, un drone est payé et rangé s'il est prêt
         let o = &w.cites[k].outposts[j];
         if (o.drones as i32) < drone_cap(o) {
-            let r = drone_rate(o);
+            let (work, rate) = (o.drone_work, drone_rate(o));
+            let (work, ready) = munitions::forge(w, p, work, rate);
             let o = &mut w.cites[k].outposts[j];
-            o.drone_work = (o.drone_work + r).min(munitions::DRONE_WORK);
-            let ready = o.drone_work >= munitions::DRONE_WORK;
-            let purse = &w.players[p as usize].purse;
-            if ready && purse[MASSE as usize] >= munitions::DRONE_M && purse[ENERGIE as usize] >= munitions::DRONE_E {
-                super::debit::spend(w, p, MASSE, munitions::DRONE_M);
-                super::debit::spend(w, p, ENERGIE, munitions::DRONE_E);
-                let o = &mut w.cites[k].outposts[j];
-                o.drones += 1;
-                o.drone_work = 0;
-            }
+            o.drone_work = work;
+            o.drones += ready as u16;
         }
         // amélioration en chantier : une seconde de travail, payée au fil du chantier
         let (job, work) = (w.cites[k].outposts[j].job, w.cites[k].outposts[j].work);

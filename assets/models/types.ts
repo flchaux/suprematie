@@ -43,6 +43,16 @@ export interface Part {
   profile?: [number, number][];
   /** extrude : épaisseur le long de z (centrée sur l'origine) */
   depth?: number;
+  /**
+   * extrude : l'occlusion ambiante suit son contour exact, et non la boîte qui l'entoure (grande dalle ou coque dessinée
+   * vue de dessus, dont la boîte déborde largement).
+   */
+  outline?: boolean;
+  /**
+   * extrude : le chanfrein est un flanc incliné, pas une arête : ni usure, ni retrait au niveau de détail réduit
+   * (vaut `outline`).
+   */
+  slope?: boolean;
   /** tube : points du tracé (tuyaux, câbles, garde-corps), coudes arrondis de rayon `bend` (défaut : 2 x radius) */
   path?: Vec3[];
   bend?: number;
@@ -60,6 +70,11 @@ export interface Part {
    * loin (niveau de détail réduit). Hérité par les pièces d'un sous-ensemble `use`.
    */
   fine?: boolean;
+  /**
+   * Pièce du seul niveau de détail réduit : elle remplace de loin un groupe de pièces fines (une rangée de fenêtres
+   * devient un trait de lumière). N'existe pas de près.
+   */
+  far?: boolean;
   /**
    * loft : coque profilée le long de z, par sections (z, demi-largeur, demi-hauteur, hauteur du centre facultative),
    * de l'arrière vers l'avant ; chaque section est une superellipse à `sides` points (défaut 12), reliée à la
@@ -122,9 +137,16 @@ export interface Model {
    * SKIN_LAYER du générateur). Les couleurs et la teinte du joueur ne changent pas. « nomade » : matières de
    * récupération des Transhumants (plaques rapiécées, tôle, rouille, peinture écaillée, bâche, planches, cuivre).
    * « ver » : celles de la Souche, sauf la chair, remplacée par la peau annelée du ver-gouffre. « legat » :
-   * métal clair et acier polis, verre miroir (Anciens).
+   * métal clair et acier polis, verre miroir (Anciens). « legat_satin » : les mêmes, métaux satinés (vaisseau amiral :
+   * polies, ses grandes surfaces planes éblouiraient face au soleil).
    */
-  skin?: "souche" | "nomade" | "ver" | "legat";
+  skin?: "souche" | "nomade" | "ver" | "legat" | "legat_satin";
+  /**
+   * Modèle aux milliers de petites pièces (vaisseau amiral des Anciens) : occlusion ambiante simplifiée, pour le construire
+   * plus vite. Une petite pièce (fenêtre, coffre, écrou) reçoit une seule valeur par orientation de face, une pièce
+   * lumineuse aucune (models/bakedAo.ts).
+   */
+  simpleAo?: boolean;
   /**
    * Modèle fait avec Sculta : clé de sa source `assets/sculta/<clé>.sculta`, exportée en GLB par `npm run sculta`
    * (packages/client/src/models/sculta.ts). Quand le GLB est chargé, il remplace les pièces ; sinon les pièces
@@ -153,7 +175,8 @@ export interface Model {
    * de ses canons). `at` : centre de l'affût (son pivot), en unités du modèle, coque tournée vers l'avant (+z) ; `tips` :
    * bouches de l'affût par rapport à `at`, affût tourné vers l'avant (plusieurs : les fûts tirent chacun leur tour).
    * Le tir part de la bouche de l'affût du canon qui tire : l'affût suit l'orientation de l'unité au tir, la bouche la
-   * direction du tir. Prime sur `muzzles` pour ce rang. Voir render/muzzles.ts.
+   * direction du tir. Prime sur `muzzles` pour ce rang. Clé « drones » : les sabords d'où partent les drones de la soute
+   * (`UnitDef.droneBay`, une arme hors de `weapons`), listés droite, gauche, droite… Voir render/muzzles.ts.
    */
   mounts?: Record<string, { at: Vec3; tips: Vec3[] }[]>;
   /**

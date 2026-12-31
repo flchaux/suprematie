@@ -1,6 +1,6 @@
-// Drones de la Cité des Anciens : ce que montrent le cadre « Drones » de la fiche de la Cité (ui/CiteDrones.svelte) et
-// la ligne « Drones à bord » d'un vaisseau porteur (ui/Selection.svelte). Sortis des composants pour être testés dans
-// Node. Simulation : sim/src/legataires/munitions.rs (`block`, `info`, `USE_…`, `SHIP_…`).
+// Drones des Anciens : ce que montrent le cadre « Drones » de la Cité et du vaisseau amiral (ui/DroneCard.svelte) et la
+// ligne « Drones à bord » des autres vaisseaux porteurs (ui/Selection.svelte). Sortis des composants pour être testés dans
+// Node. Simulation : sim/src/legataires/munitions.rs (`block`, `ship_block`, `info`, `forge_info`, `USE_…`, `SHIP_…`).
 
 import { ENERGIE, MASSE } from "@supreme/shared";
 import { DRONE_E, DRONE_M, DRONE_WORK, type CiteInfo } from "./cite.ts";
@@ -19,7 +19,9 @@ export const USE_CHOICES: { v: number; label: string; tip: string }[] = [
   { v: DRONE_USE.SHIPS, label: "Vaisseaux", tip: "Stock laissé aux vaisseaux : la Cité ne tire pas ses drones, ses vaisseaux se rechargent près d'elle" },
 ];
 
-export type DroneFields = Pick<CiteInfo, "drones" | "droneCap" | "droneWork" | "droneRate" | "droneHold" | "dronePause" | "droneUse" | "droneBlock" | "masse" | "energie">;
+/** Fabrication que montre le cadre « Drones » : stock et plafond, drone en cours, cadence, pause, ce qui l'arrête, et le
+ * compte qui la paie. */
+export type DroneForge = Pick<CiteInfo, "drones" | "droneCap" | "droneWork" | "droneRate" | "dronePause" | "droneBlock" | "masse" | "energie">;
 
 /** Avancement du drone en cours (0 à 1). */
 export function droneProgress(ct: Pick<CiteInfo, "droneWork">): number {
@@ -47,7 +49,7 @@ export function droneFlow(ct: Pick<CiteInfo, "droneRate" | "masse" | "energie">)
 }
 
 /** État de la fabrication : texte et ton (good en marche, warn arrêtée par choix ou stock plein, bad bloquée). */
-export function droneStatus(ct: DroneFields): { text: string; tone: "good" | "warn" | "bad" } {
+export function droneStatus(ct: Pick<CiteInfo, "droneBlock" | "droneWork" | "droneRate">): { text: string; tone: "good" | "warn" | "bad" } {
   switch (ct.droneBlock) {
     case BLOCK.TECH:
       return { text: "Demande la recherche Drones", tone: "bad" };
@@ -80,6 +82,27 @@ export type Rack = number[];
 
 /** Le vaisseau retient-il ses drones (il ne les tire pas) ? */
 export const rackHeld = (rk: Rack): boolean => rk[8] === 1;
+
+/** Fabrication à bord du vaisseau amiral (requête `unit`, champ `droneForge`) : points faits vers le drone suivant, points
+ * par seconde, en pause, ce qui l'arrête (BLOCK). */
+export interface ShipForge {
+  work: number;
+  rate: number;
+  pause: boolean;
+  block: number;
+}
+
+/** Cadre « Drones » du vaisseau amiral : sa soute `rk`, sa fabrication `f`, et le compte du joueur. */
+export function shipForge(rk: Rack, f: ShipForge, masse: number, energie: number): DroneForge {
+  return { drones: rk[0], droneCap: rk[1], droneWork: f.work, droneRate: f.rate, dronePause: f.pause, droneBlock: f.block, masse, energie };
+}
+
+/** Ce que devient sa soute, tirée à `range` cases : qui tire, qui s'y recharge. */
+export function shipForgeText(rk: Rack, range: number): string {
+  if (rackHeld(rk)) return "Retenus : il ne les tire pas ; ses vaisseaux d'attaque s'y rechargent à bord";
+  if (rk[7] === SHIP.LOADING) return `Près de la Cité, il en prend aussi un par seconde à son stock (${rk[6]})`;
+  return `Tirés à ${range} cases ; ses vaisseaux d'attaque s'y rechargent à bord`;
+}
 
 /** Vaisseaux de la sélection qui emportent des drones : leurs identifiants (absents d'une sélection résumée) et leur
  * nombre. */

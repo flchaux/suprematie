@@ -3,11 +3,12 @@
 //! bord d'un transport l'annonce par un événement : le client la fait sortir par la porte du modèle de sa source,
 //! ou entrer par elle (voir « Sorties » dans docs/spec/rendu.md).
 
+use crate::data::U_L_AMIRAL;
 use crate::world::World;
 
 /// Une unité sort de sa source : (identifiant de l'unité, source, x, y du centre de la source). Source : type
-/// (bits 0-7) | 1 << 8 si c'est une unité (sinon un bâtiment) | orientation << 16 (unité : `facing` ; bâtiment :
-/// `dir`, 0 à 3).
+/// (bits 0-7) | 1 << 8 si c'est une unité (sinon un bâtiment) | place dans ses hangars, à partir de 1 << 9 (vaisseau
+/// amiral des Anciens ; 0 : sans place) | orientation << 16 (unité : `facing` ; bâtiment : `dir`, 0 à 3).
 pub const EV_UNIT_OUT: i32 = 120;
 /// Une unité monte à bord d'un transport (ou rentre dans sa remorque) : mêmes mots que `EV_UNIT_OUT`, la source étant
 /// le transport.
@@ -33,6 +34,18 @@ pub fn from_unit(w: &mut World, id: u32, s: usize) {
     w.ev(EV_UNIT_OUT, id as i32, src, x, y);
 }
 
+/// Le vaisseau d'attaque `id` quitte la place `slot` (à partir de 0) des hangars du vaisseau amiral `a`.
+pub fn from_berth(w: &mut World, id: u32, a: usize, slot: usize) {
+    let src = unit_src(w, a) | berth(slot + 1);
+    let (x, y) = (w.units.x[a], w.units.y[a]);
+    w.ev(EV_UNIT_OUT, id as i32, src, x, y);
+}
+
+/// Bits de la place `n` (à partir de 1) dans le mot « source ».
+fn berth(n: usize) -> i32 {
+    (n as i32 & 0x7f) << 9
+}
+
 /// L'unité `id` rentre dans le bâtiment `b` (mécano dans son atelier qui se replie).
 pub fn into_building(w: &mut World, id: u32, b: usize) {
     let bb = &w.buildings[b];
@@ -41,9 +54,10 @@ pub fn into_building(w: &mut World, id: u32, b: usize) {
     w.ev(EV_UNIT_IN, id as i32, src, cx, cy);
 }
 
-/// L'unité `id` monte à bord de l'unité `carrier`.
+/// L'unité `id` monte à bord de l'unité `carrier` (vaisseau amiral des Anciens : elle y prend la dernière place).
 pub fn board(w: &mut World, id: u32, carrier: usize) {
-    let src = unit_src(w, carrier);
+    let place = if w.units.kind[carrier] == U_L_AMIRAL { w.units.cold[carrier].cargo.len() } else { 0 };
+    let src = unit_src(w, carrier) | berth(place);
     let (x, y) = (w.units.x[carrier], w.units.y[carrier]);
     w.ev(EV_UNIT_IN, id as i32, src, x, y);
 }

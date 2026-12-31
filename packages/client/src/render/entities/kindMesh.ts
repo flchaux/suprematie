@@ -2,7 +2,7 @@
 // instanciés, le corps et un maillage par pièce mobile.
 import * as THREE from "three/webgpu";
 import { modelTop, parseCond, parseDep, parseDoor, parseRecoil, parseStrike, parseWheel, type buildModel, type DepStep, type PivotCond, type Recoil, type Strike } from "../../models/generator.ts";
-import { isVeil, teamGeometry, teamInstancedMesh, type TeamMesh } from "../materials.ts";
+import { isVeil, setTeamColor, teamGeometry, teamInstancedMesh, type TeamMesh } from "../materials.ts";
 import { ankleKnee, isHip, kneeHip, legCode, surgeMax, type LegFold, type Splay } from "../gait.ts";
 import { kneelDrop, legFolds } from "../legChain.ts";
 import { splayLegs } from "../splayLegs.ts";
@@ -14,6 +14,7 @@ import type { SpinWeapon } from "../barillet.ts";
 import { hingeOf } from "./vehicles.ts";
 import type { MeleeGate } from "../meleeStrike.ts";
 import { slabPivotSlot } from "../slabTurn.ts";
+import { drain, type Steps } from "../../models/steps.ts";
 
 export type Built = ReturnType<typeof buildModel>;
 
@@ -55,9 +56,22 @@ export class KindMesh {
     this.builtV = typeof builtSrc === "function" ? null : builtSrc;
     this.scaleV = typeof scaleSrc === "function" ? null : scaleSrc;
   }
+  /** construction par étapes en cours (`warm`) */
+  private run: Steps<Built> | null = null;
   get built(): Built {
-    if (!this.builtV) this.builtV = (this.builtSrc as () => Built)();
+    // (demandé pendant sa construction par étapes : elle se termine d'un trait)
+    if (!this.builtV) this.builtV = this.run ? drain(this.run) : (this.builtSrc as () => Built)();
     return this.builtV;
+  }
+  /** Construit un très gros modèle par étapes (`steps`), en tâche de fond : render/warmUp.ts. */
+  *warm(steps: Steps<Built>): Steps<void> {
+    this.run = steps;
+    while (!this.builtV) {
+      const r = steps.next();
+      if (r.done) this.builtV = r.value;
+      else yield;
+    }
+    this.run = null;
   }
   get scale(): number {
     if (this.scaleV === null) this.scaleV = (this.scaleSrc as (b: Built) => number)(this.built);
@@ -201,6 +215,27 @@ function commit(tm: TeamMesh, n: number, shadows: boolean): void {
   if (n === 0) return;
   sendRange(m.instanceMatrix, n * 16);
   sendRange(tm.team, n * 3);
+}
+
+const STILL = new THREE.Matrix4();
+const LOCAL = new THREE.Matrix4();
+const SCALE = new THREE.Vector3();
+
+/** Ajoute à l'image un exemplaire au repos du modèle `km` : corps en `at` (échelle `sc` comprise), pièces mobiles à leur
+ * place, sans celles des améliorations. */
+export function addStill(km: KindMesh, at: THREE.Matrix4, sc: number, col: THREE.Color): void {
+  km.ensure(km.n + 1);
+  km.body!.mesh.setMatrixAt(km.n, at);
+  setTeamColor(km.body!, km.n, col);
+  for (const p of km.pivots) {
+    if (p.cond?.on) continue;
+    const i = p.cond ? p.n++ : km.n;
+    LOCAL.makeTranslation(p.origin.x, p.origin.y, p.origin.z).scale(SCALE.set(sc, sc, sc));
+    STILL.copy(at).scale(SCALE.set(1 / sc, 1 / sc, 1 / sc)).multiply(LOCAL);
+    p.tm.mesh.setMatrixAt(i, STILL);
+    setTeamColor(p.tm, i, col);
+  }
+  km.n++;
 }
 
 /** Barillet de sulfateuse (« bras_d_barillet ») : origine du bras qui le porte (« bras_d »), à l'échelle ; null sinon. */

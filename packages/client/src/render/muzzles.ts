@@ -107,6 +107,21 @@ export function weaponRanks(weapons: readonly number[]): number[] {
   return [...new Set(weapons)].map((_, i) => i);
 }
 
+/** Clé des sabords d'où partent les drones de la soute (`Model.mounts`). */
+export const DRONE_PORTS = "drones";
+/** Ticks entre deux drones d'un vaisseau (sim legataires/munitions.rs, DRONE_PERIOD). */
+const DRONE_EVERY = 10;
+
+/**
+ * Sabord d'où part le drone tiré au tick `fired`, parmi `n` listés droite, gauche, droite… : chacun son tour. `side` : la
+ * cible par rapport à la coque (sinus de l'angle : 1 plein flanc droit, -1 plein flanc gauche) ; quand elle est nettement
+ * d'un côté, le drone sort de ce flanc, sans traverser le vaisseau.
+ */
+export function dronePort(n: number, fired: number, side: number): number {
+  const i = ((Math.floor(fired / DRONE_EVERY) % n) + n) % n;
+  if (n < 2 || Math.abs(side) < 0.25) return i;
+  return Math.min(n - 1, (i & ~1) + (side > 0 ? 0 : 1));
+}
 /**
  * Affûts de l'arme `key` (rang de l'arme) donnés par le modèle (`Model.mounts`), un par canon : centre de l'affût
  * (repère du modèle, coque vers l'avant) et ses bouches par rapport à lui (affût tourné vers +z) ; null sans affûts.

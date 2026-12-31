@@ -80,6 +80,10 @@ pub fn set(w: &mut World, p: u8, stance: i32, refs: &[i32]) {
             let c = &mut w.units.cold[s];
             c.stance = k;
             c.post = [NO_POST, 0];
+            // (vaisseau amiral des Anciens : son escorte prend sa posture)
+            if w.units.kind[s] == U_L_AMIRAL {
+                crate::legataires::porteur::pass_stance(w, s);
+            }
         } else if let Some(b) = w.building(r) {
             let bb = &mut w.buildings[b];
             if bb.owner == p && building_takes(bb, k) {
@@ -259,7 +263,7 @@ pub fn help(w: &mut World, s: usize) -> u32 {
         w.units.cold[s].work = 0;
         crate::units::clear_goal(w, s);
     }
-    if prey == 0 && (w.tick + s as u32).is_multiple_of(HELP_SCAN) && w.units.cold[s].wtarget.iter().all(|&t| t == NONE) {
+    if prey == 0 && (w.tick + s as u32).is_multiple_of(HELP_SCAN) && !crate::combat::has_target(w, s) {
         let t = to_help(w, s, team, x, y);
         if t != NONE {
             prey = t;

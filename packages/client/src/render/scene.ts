@@ -12,6 +12,7 @@ import { DEFAULT_GFX, aoRadius, onlyPostChanged, postKey, type GfxSettings } fro
 import type { GameData, Frame } from "@supreme/shared";
 import { BClass } from "@supreme/shared";
 import { Terrain, groundHeight, type MapData } from "./terrain.ts";
+import { viewPitch } from "../game/cameraAim.ts";
 import { Entities, FLOOR_H } from "./entities.ts";
 import { Decorations } from "./decor.ts";
 import { buildingScale, buildModel, fallbackModel } from "../models/generator.ts";
@@ -394,10 +395,8 @@ export class GameScene {
 
   updateCamera(): void {
     this.clampCamera();
-    // plus on s'éloigne, plus la vue se redresse vers le dessus
-    const t = Math.min(1, Math.max(0, (this.distance - 40) / 300));
-    const tilt = this.tilt + (1.45 - this.tilt) * t;
     const d = this.distance;
+    const tilt = viewPitch(this.tilt, d);
     const off = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(tilt) * d, Math.sin(tilt) * d, Math.cos(this.yaw) * Math.cos(tilt) * d);
     this.camera.position.copy(this.target).add(off);
     this.camera.lookAt(this.target);

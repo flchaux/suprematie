@@ -2,6 +2,7 @@
 import { describe, it, expect } from "vitest";
 import { buildModel, MATERIAL_LAYER, parseCond, SKIN_LAYER } from "../src/models/generator.ts";
 import { LAYER_METAL, LAYER_ROUGH } from "../src/render/materials.ts";
+import { LAYER_CELL } from "../src/render/textures.ts";
 import { extPlace, LEGAT_BUILDING_MODELS, LEGAT_UNIT_MODELS, slotKey } from "../../../assets/models/legataires.ts";
 import { CITE_SLOT_KEYS, CITE_SLOTS, citeSlotBuilt } from "../../shared/src/render.ts";
 
@@ -26,14 +27,30 @@ describe("matières des Anciens", () => {
       expect(LAYER_ROUGH[l], color).toBeLessThan(LAYER_ROUGH[base]);
       expect(LAYER_METAL[l], color).toBeGreaterThanOrEqual(LAYER_METAL[base]);
     }
-    const polished = new Set(Object.values(legat));
     for (const [key, m] of Object.entries({ ...LEGAT_UNIT_MODELS, ...LEGAT_BUILDING_MODELS })) {
-      expect(m.skin, key).toBe("legat");
+      // (vaisseau amiral : les mêmes métaux, satinés ; voir le test suivant)
+      const skin = key === "l_amiral" ? "legat_satin" : "legat";
+      expect(m.skin, key).toBe(skin);
+      const own = new Set(Object.values(SKIN_LAYER[skin]));
       const layers = layersOf(m);
-      expect([...layers].some((l) => polished.has(l)), key).toBe(true);
+      expect([...layers].some((l) => own.has(l)), key).toBe(true);
     }
     // la Cité est très vitrée : du verre poli dans la vue de près
     expect(layersOf(LEGAT_UNIT_MODELS.cite).has(legat.vitre!)).toBe(true);
+  });
+
+  it("vaisseau amiral : métaux satinés, ni miroir comme ses petits vaisseaux, ni mats comme les machines ; mêmes verres", () => {
+    const { legat, legat_satin: satin } = SKIN_LAYER;
+    for (const color of ["faction", "light", "steel"] as const) {
+      const [poli, tiede] = [legat[color]!, satin[color]!];
+      expect(LAYER_ROUGH[tiede], color).toBeGreaterThan(LAYER_ROUGH[poli]);
+      expect(LAYER_ROUGH[tiede], color).toBeLessThan(0.55);
+    }
+    expect([satin.glass, satin.vitre]).toEqual([legat.glass, legat.vitre]);
+    // une matière de plus se déclare dans les trois tables
+    expect(LAYER_METAL).toHaveLength(LAYER_ROUGH.length);
+    expect(LAYER_CELL).toHaveLength(LAYER_ROUGH.length);
+    expect(Math.max(...Object.values(satin))).toBeLessThan(LAYER_ROUGH.length);
   });
 });
 

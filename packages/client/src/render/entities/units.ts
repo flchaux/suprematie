@@ -16,8 +16,11 @@ import { BIPED_POSE, bipedFrame, bipedRig, limbMatrix, ROLE_ARM_D, UPPER } from 
 import { BITE_TIME, biteMatrix, bitePhase, breathScale, pulseScale } from "../creatures.ts";
 import { meleeGateOf, meleeStruck } from "../meleeStrike.ts";
 import { boardPose, doorAt, doorLive, EGG_GAP, emergePose, EXIT_GAP, exitTime, pathLength, type ExitPose } from "../sorties.ts";
+import { dockPose, isBerthed, launchPose } from "../hangars.ts";
 import { setTeamColor } from "../materials.ts";
 import { drawHullShield, hasHullShield } from "./hullShield.ts";
+import { addStill } from "./kindMesh.ts";
+import { drawFlagship, flagshipFires, flagshipHides, flagshipRing, flagshipShield } from "./porteur.ts";
 import { barrelAngle, barrelSpin, spinWeaponOf } from "../barillet.ts";
 import { groundHeight, HSCALE } from "../terrain.ts";
 import type { Entities } from "../entities.ts";
@@ -147,7 +150,9 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
       modeH = was && was.kind === kind && was.mode !== undefined ? modeStep(was.mode, target, dt) : target;
       y = surface + modeH;
     }
-    const inView = x > vx0 - 4 && x < vx1 + 4 && z > vz0 - 4 && z < vz1 + 4;
+    // (un appareil en altitude se voit alors que sa place au sol est hors de la vue : d'autant plus loin qu'il est haut et grand)
+    const edge = Math.max(4, (def.radius + def.altitude) / TILE - 4);
+    const inView = x > vx0 - edge && x < vx1 + edge && z > vz0 - edge && z < vz1 + edge;
     // (collecteur des Anciens posé : il se choisit là où il est dessiné, sur son gisement, pas à son altitude de vol)
     const landed = def.key === "l_collector" ? smooth(e.anim.get(id)?.land ?? 0) * (def.altitude / TILE) : 0;
     e.screen.push({ id, kind, owner, x, y: y - landed, z, face: (buf[o + 6] & 0xffff) * ANG, visible, drawn: strategic || inView });
@@ -190,6 +195,12 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     }
     if (!inView) continue;
     const km = e.unitMeshes[kind];
+    // vaisseau amiral des Anciens : la caméra passe à travers lui, il ne se dessine ni ne se clique plus
+    const flagship = kind === e.flagshipKind;
+    if (flagship && flagshipHides(e, km, x, y, z, (buf[o + 6] & 0xffff) * ANG)) {
+      e.screen[e.screen.length - 1].drawn = false;
+      continue;
+    }
     km.ensure(km.n + 1);
     // ouvrier de la Souche au travail (il creuse un forage, soigne ou aide un organe) : tourné vers son ouvrage, sans
     // rayon ; il pique du nez en cadence (voir plus bas)
@@ -522,7 +533,7 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
         em.delay = em.rank * (em.egg ? EGG_GAP : EXIT_GAP);
         if (em.door) em.door.t1 = Math.max(em.door.t1, em.t0 + em.delay + em.dur * 0.75);
       }
-      const pose = emergePose(em, simT, END, POSE);
+      const pose = isBerthed(em) ? launchPose(em, em.berth.host, simT, END, facing, POSE) : emergePose(em, simT, END, POSE);
       if (!pose) e.emerging.delete(id);
       else {
         px = pose.x;
@@ -561,6 +572,7 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     km.body!.mesh.setMatrixAt(km.n, tmpM);
     setTeamColor(km.body!, km.n, emerge < 1 ? tmpC.copy(col).lerp(GHOST_TINT, 1 - emerge) : col);
     if (hull) drawHullShield(e, kind, km, st, buf[o + 6], flags, tmpM, col, simT);
+    if (flagship) drawFlagship(e, kind, id, km, st, tmpM, px, py, pz, facing, sc, col, simT);
     if (cart && buf[o + 6] >>> 16 !== 0) cartLoad(e, tmpM, buf[o + 6] >>> 16, sc);
     // haut du corps : il tourne vers sa cible à vitesse limitée (au plus 6 radians par seconde)
     const aim = flags & UF.IDLE && !(flags & UF.FIRING) && turret === 0 ? 0 : facing - turret;
@@ -676,7 +688,9 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     }
     km.n++;
     const r = Math.max(0.5, e.unitRadius(kind, id) / TILE + 0.15);
-    if (selected.has(id) && rings < 4000) {
+    if (flagship) {
+      if (selected.has(id)) flagshipRing(e, x, y, z, r, enemy);
+    } else if (selected.has(id) && rings < 4000) {
       tmpM.compose(tmpV.set(x, y + 0.05, z), tmpQ.identity(), tmpS.set(r, 1, r));
       e.rings.setMatrixAt(rings, tmpM);
       e.rings.setColorAt(rings, enemy ? tmpC.setRGB(1, 0.3, 0.3) : tmpC.setRGB(0.5, 1, 0.6));
@@ -709,11 +723,14 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
         e.ranks.setMatrixAt(nr++, tmpM);
       }
     }
-    // Cité des Anciens : sa bulle (charge et niveau), montrée sous sa propre barre de vie (pas sur ses dalles)
+    // Cité des Anciens : sa bulle (charge et niveau), montrée sous sa propre barre de vie (pas sur ses dalles) ; vaisseau
+    // amiral : son bouclier, de même
     const cite = citeKey(def.key);
-    const bubble = cite && citeBubbleOf(e, ctx, owner, CITE_BUB);
-    if ((selected.has(id) || frac < 0.999 || (cite && (!bubble || CITE_BUB.charge < 0.999))) && bars < 5895) {
-      const wdt = Math.max(0.8, r * 1.6);
+    const blue = cite || flagship;
+    const bubble = cite ? citeBubbleOf(e, ctx, owner, CITE_BUB) : flagship && flagshipShield(e, id, CITE_BUB);
+    if ((selected.has(id) || frac < 0.999 || (blue && (!bubble || CITE_BUB.charge < 0.999))) && bars < 5895) {
+      // (9 cases au plus : au-delà, la barre du vaisseau amiral le barrerait de part en part)
+      const wdt = Math.max(0.8, Math.min(9, r * 1.6));
       tmpM.compose(tmpV.set(x, y + 1.2 + r * 0.6, z + r), tmpQ.identity(), tmpS.set(wdt, 1, 1));
       e.bars.setMatrixAt(bars, tmpM);
       e.bars.setColorAt(bars, tmpC.setRGB(0.1, 0.1, 0.1));
@@ -722,7 +739,7 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
       e.bars.setMatrixAt(bars, tmpM);
       e.bars.setColorAt(bars, tmpC.setRGB(1 - frac, 0.25 + frac * 0.7, 0.2));
       bars++;
-      if (cite) {
+      if (blue) {
         // barre bleue juste sous la barre de vie (vide : bulle percée), un carré par niveau à sa gauche
         const k = bubble ? CITE_BUB.charge : 0;
         const yb = y + 1.03 + r * 0.6;
@@ -760,7 +777,7 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
       bars++;
     }
     // grosse unité endommagée : fumée, puis foyers qui s'allument un à un (places fixes, tirées de son identifiant)
-    if (frac < 0.4 && def.radius >= 200) fx.burning(id, x, y, z, km.height, def.radius / TILE, 1 - frac / 0.4, dt);
+    if (frac < 0.4 && def.radius >= 200) fx.burning(id, x, y, z, km.height, def.radius / TILE, 1 - frac / 0.4, dt, flagship ? flagshipFires(e, km, id) : undefined);
     // rayon de construction des ingénieurs (pas de la Souche : ses ouvriers travaillent sur place, voir plus haut)
     if (flags & UF.WORKING && !digging) {
       const aux = buf[o + 8];
@@ -847,28 +864,15 @@ export function drawBoarding(e: Entities, ctx: FrameCtx): void {
   if (e.emerging.size) for (const [id, em] of e.emerging) if (simT - em.t0 > 8 || simT - em.t0 < -2) e.emerging.delete(id);
   if (strategic) return;
   for (const b of e.boarding) {
-    const pose = boardPose(b, simT, POSE);
-    if (!pose || pose.x < vx0 - 4 || pose.x > vx1 + 4 || pose.z < vz0 - 4 || pose.z > vz1 + 4) continue;
+    const pose = isBerthed(b) ? dockPose(b, b.berth.host, simT, POSE) : boardPose(b, simT, POSE);
+    // (en altitude, il se voit de plus loin)
+    const edge = 4 + Math.max(0, pose?.y ?? 0);
+    if (!pose || pose.x < vx0 - edge || pose.x > vx1 + edge || pose.z < vz0 - edge || pose.z > vz1 + edge) continue;
     const km = e.unitMeshes[b.kind];
     if (!km) continue;
-    km.ensure(km.n + 1);
     const sc = km.scale;
-    const col = e.teamColors[cslot(b.owner)];
     tmpQ.setFromAxisAngle(UP, Math.PI / 2 - (Number.isNaN(pose.dir) ? b.facing : pose.dir));
-    tmpM.compose(tmpV.set(pose.x, pose.y, pose.z), tmpQ, tmpS.set(sc, sc, sc));
-    km.body!.mesh.setMatrixAt(km.n, tmpM);
-    setTeamColor(km.body!, km.n, col);
-    for (const p of km.pivots) {
-      if (p.cond?.on) continue;
-      const at = p.cond ? p.n++ : km.n;
-      tmpM2.makeTranslation(p.origin.x, p.origin.y, p.origin.z).scale(tmpS.set(sc, sc, sc));
-      const base = PIV_BASE.copy(tmpM);
-      base.scale(tmpS.set(1 / sc, 1 / sc, 1 / sc));
-      base.multiply(tmpM2);
-      p.tm.mesh.setMatrixAt(at, base);
-      setTeamColor(p.tm, at, col);
-    }
-    km.n++;
+    addStill(km, tmpM.compose(tmpV.set(pose.x, pose.y, pose.z), tmpQ, tmpS.set(sc, sc, sc)), sc, e.teamColors[cslot(b.owner)]);
   }
 }
 

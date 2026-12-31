@@ -100,6 +100,76 @@ describe("modèles", () => {
     expect(max).toBe(1);
   });
 
+  it("l'occlusion d'un profil suit sa boîte, ou son contour exact quand la pièce le demande", () => {
+    // un L vu de dessus, à plat, et un plot dans son angle rentrant : dans sa boîte, hors de son contour
+    const ell: [number, number][] = [[0, 0], [2, 0], [2, 0.4], [0.4, 0.4], [0.4, 2], [0, 2]];
+    const dark = (outline: boolean): number => {
+      const built = buildModel({
+        parts: [
+          { shape: "extrude", profile: ell, depth: 0.6, rot: [-90, 0, 0], pos: [-1, 1, 1], outline, color: "steel" },
+          { shape: "box", size: [0.2, 0.2, 0.2], pos: [0.6, 1, -0.6], color: "faction" },
+        ],
+      });
+      const g = built.body;
+      const [pos, mat] = [g.getAttribute("position"), g.getAttribute("mat")];
+      let min = 1;
+      // le plot seul : au centre, le L est à plus d'une demi-unité
+      for (let i = 0; i < pos.count; i++) if (Math.abs(pos.getX(i) - 0.6) < 0.11 && Math.abs(pos.getZ(i) + 0.6) < 0.11) min = Math.min(min, mat.getY(i));
+      return min;
+    };
+    expect(dark(false)).toBeLessThan(0.5);
+    expect(dark(true)).toBe(1);
+  });
+
+  it("l'occlusion simplifiée donne une valeur par orientation aux petites pièces, et aucune ombre aux pièces lumineuses", () => {
+    // un petit plot au pied d'un grand mur, sur un grand plancher : ses sommets ne sont pas tous aussi à l'ombre
+    const shades = (color: "steel" | "glow", simpleAo: boolean): { min: number; perFace: number } => {
+      const { body: g } = buildModel({
+        simpleAo,
+        parts: [
+          { shape: "box", size: [10, 0.2, 10], pos: [0, 1, 0], color: "metal" },
+          { shape: "box", size: [0.2, 3, 10], pos: [0, 2.5, 0], color: "metal" },
+          { shape: "box", size: [0.16, 0.16, 0.16], pos: [0.24, 1.19, 0], color },
+        ],
+      });
+      const [pos, nor, mat] = [g.getAttribute("position"), g.getAttribute("normal"), g.getAttribute("mat")];
+      const faces = new Map<string, Set<number>>();
+      let min = 1;
+      for (let i = 0; i < pos.count; i++) {
+        if (Math.hypot(pos.getX(i) - 0.24, pos.getY(i) - 1.19, pos.getZ(i)) > 0.2) continue;
+        const face = [nor.getX(i), nor.getY(i), nor.getZ(i)].map((v) => Math.round(v)).join();
+        faces.set(face, (faces.get(face) ?? new Set()).add(mat.getY(i)));
+        min = Math.min(min, mat.getY(i));
+      }
+      expect(faces.size).toBe(6);
+      return { min, perFace: Math.max(...[...faces.values()].map((v) => v.size)) };
+    };
+    expect(shades("steel", false).perFace).toBeGreaterThan(1);
+    expect(shades("steel", true).perFace).toBe(1);
+    expect(shades("steel", true).min).toBeLessThan(0.8);
+    expect(shades("glow", false).min).toBeLessThan(0.8);
+    expect(shades("glow", true).min).toBe(1);
+  });
+
+  it("une pièce « de loin » n'est que dans la version allégée, une pièce fine que dans l'autre", () => {
+    const built = buildModel({
+      parts: [
+        { shape: "box", size: [1, 1, 1], pos: [0, 0.5, 0], color: "faction" },
+        // (rangée de fenêtres fines, qu'un trait de lumière remplace de loin)
+        { shape: "box", size: [0.1, 0.1, 0.1], pos: [0, 2, 0], color: "glow", fine: true, repeat: { count: 12, step: [0.2, 0, 0] } },
+        { shape: "box", size: [0.1, 0.1, 0.1], pos: [0, 3, 0], color: "glow", far: true },
+      ],
+    });
+    const top = (g: BufferGeometry): number => {
+      const p = g.getAttribute("position");
+      let m = 0;
+      for (let i = 0; i < p.count; i++) m = Math.max(m, p.getY(i));
+      return m;
+    };
+    expect(top(built.body)).toBeCloseTo(2.05);
+    expect(top(built.bodyLo!)).toBeCloseTo(3.05);
+  });
+
   it("donnent leur point le plus haut (icônes de production) : corps et pièces mobiles, améliorations comprises", () => {
     const maxY = (g: BufferGeometry, dy: number) => {
       const p = g.getAttribute("position");

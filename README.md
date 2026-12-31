@@ -45,6 +45,7 @@ Les icônes d'objets, de bâtiments et d'unités et les illustrations sont gén�
 | `npm run test:browser` | Déterminisme Node.js / Chrome |
 | `npm run bench` | Banc de performance : 8 IA, temps de simulation (moyenne, p99) et temps des IA |
 | `npm run test:bots` | Partie entre IA jusqu'à la victoire, sans désynchronisation |
+| `node tools/bench/batailles.ts` | Batailles simulées du vaisseau amiral des Anciens contre les unités volantes et l'antiaérien |
 | `node tools/bench/stress.ts` | Partie de référence synthétique en WebAssembly (objectif < 25 ms/tick) |
 | `npm run viewer:capture` | Capture du visualiseur de modèles (`tools/viewer`) |
 | `node tools/sync-test.mjs 10000` | Deux onglets Chrome reliés par le relais, ordres aléatoires (serveur de test : `tools/testserver.sh`) |

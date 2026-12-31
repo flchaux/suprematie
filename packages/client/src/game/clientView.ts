@@ -12,6 +12,7 @@ import { sfx } from "../audio/sound.ts";
 import { ui, pushMessage, hasTechUI } from "./state.svelte.ts";
 import { keymap, kb, keyOf } from "./keys.svelte.ts";
 import { keyboardPan, type FocusLike } from "./heldKeys.ts";
+import { groundAim, viewPitch } from "./cameraAim.ts";
 import { buildingRanges, unitRanges, type Circle, type RangeKind, type Ranges } from "../render/ranges.ts";
 import type { GameClient } from "./client.ts";
 import { TILE } from "./clientConsts.ts";
@@ -48,25 +49,38 @@ function selectionPins(gc: GameClient): number[] {
 }
 
 /**
- * Pas des grandes unités de l'image (Entities.steps) : grondement, plus fort près du point regardé et de près (mêmes
- * règles que les sons de combat, clientEvents.ts), et secousse de la caméra quand le pas est tout près.
+ * Pas des grandes unités de l'image (Entities.steps) et vaisseaux géants qui s'écrasent (Entities.crashes) : grondement, plus
+ * fort près du point regardé et de près (mêmes règles que les sons de combat, clientEvents.ts), et secousse de la caméra quand
+ * c'est tout près.
  */
 function heavySteps(gc: GameClient): void {
   const sc = gc.scene;
   const en = sc?.entities;
-  if (!sc || !en || !en.nSteps) return;
-  const cam = sc.target;
-  const high = 1 - 0.5 * Math.min(1, Math.max(0, (sc.distance - 30) / 220));
-  const el = gc.canvasEl;
+  if (!sc || !en) return;
   for (let i = 0; i < en.nSteps; i++) {
     const s = en.steps[i];
-    const near = Math.max(0, 1 - Math.hypot(s.x - cam.x, s.z - cam.z) / (sc.distance * 1.2 + 20)) * high;
-    let pan = 0;
-    if (el && gc.map && sc.project(s.x, groundHeight(gc.map, s.x, s.z), s.z, PAN_PT)) pan = Math.max(-1, Math.min(1, (PAN_PT.x / Math.max(1, el.clientWidth)) * 2 - 1));
-    sfx.step(s.w, s.metal, near, pan);
+    ear(gc, sc, s.x, s.z);
+    sfx.step(s.w, s.metal, EAR.near, EAR.pan);
     // secousse : seulement près, et d'autant plus que l'unité est grande
-    sc.addShake(s.w * near * near * near * 0.9);
+    sc.addShake(s.w * EAR.near ** 3 * 0.9);
   }
+  for (const k of en.crashes) {
+    ear(gc, sc, k.x, k.z);
+    sfx.explosion(k.r, 2, EAR.near, EAR.pan, CRASH_POWER);
+    sc.addShake(EAR.near);
+  }
+  en.crashes.length = 0;
+}
+/** Puissance (voir boomLoudness) du fracas d'un vaisseau géant qui touche le sol. */
+const CRASH_POWER = 20000;
+const EAR = { near: 0, pan: 0 };
+/** Écoute un point du monde : force (0 à 1) et côté (-1 à 1), écrits dans EAR. */
+function ear(gc: GameClient, sc: NonNullable<GameClient["scene"]>, x: number, z: number): void {
+  const high = 1 - 0.5 * Math.min(1, Math.max(0, (sc.distance - 30) / 220));
+  EAR.near = Math.max(0, 1 - Math.hypot(x - sc.target.x, z - sc.target.z) / (sc.distance * 1.2 + 20)) * high;
+  EAR.pan = 0;
+  const el = gc.canvasEl;
+  if (el && gc.map && sc.project(x, groundHeight(gc.map, x, z), z, PAN_PT)) EAR.pan = Math.max(-1, Math.min(1, (PAN_PT.x / Math.max(1, el.clientWidth)) * 2 - 1));
 }
 const PAN_PT = { x: 0, y: 0 };
 
@@ -409,9 +423,20 @@ export function lookAt(c: GameClient, x: number, z: number): void {
   sc.addMarker(x, z, 0xffb547);
 }
 
+/** La caméra se centre sur les unités sélectionnées telles qu'on les voit : les appareils en altitude, pas leur place au sol. */
 export function centerOnSelection(c: GameClient): void {
   const pts = c.selectedUnits();
-  if (!pts.length || !c.scene) return;
-  c.scene.target.x = pts.reduce((s, u) => s + u.x, 0) / pts.length / TILE;
-  c.scene.target.z = pts.reduce((s, u) => s + u.y, 0) / pts.length / TILE;
+  const sc = c.scene;
+  if (!pts.length || !sc) return;
+  const drawn = new Map(sc.entities?.screen.map((u) => [u.id, u.y]));
+  let x = 0, z = 0, h = 0;
+  for (const u of pts) {
+    const ux = u.x / TILE, uz = u.y / TILE;
+    x += ux / pts.length;
+    z += uz / pts.length;
+    if (c.map) h += Math.max(0, (drawn.get(u.id) ?? 0) - groundHeight(c.map, ux, uz)) / pts.length;
+  }
+  const at = groundAim(x, z, h, sc.yaw, viewPitch(sc.tilt, sc.distance));
+  sc.target.x = at.x;
+  sc.target.z = at.z;
 }

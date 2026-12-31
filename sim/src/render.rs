@@ -704,6 +704,8 @@ pub fn render_pinned(w: &World, x0: i32, y0: i32, x1: i32, y1: i32, detail: i32,
     nm += crate::chimere::view_words(w, &mut out);
     // Anciens : bâtiments des dalles de la Cité (pièces de son modèle), dans la même liste (batiments::view_words)
     nm += crate::legataires::batiments::view_words(w, &mut out);
+    // Anciens : vaisseaux d'attaque à bord du vaisseau amiral et charge de son bouclier (porteur::view_words)
+    nm += crate::legataires::porteur::view_words(w, &mut out);
     out[15] = nm;
     // Transhumants : nuages de fumigènes (tous : la fumée se voit ; le client les montre là où il voit)
     for c in &w.smokes {
@@ -1120,7 +1122,7 @@ pub fn info_unit(w: &World, id: u32) -> String {
     let reach = if d.drones > 0 { js_list(crate::drones::in_reach(w, w.units.owner[s], w.units.x[s], w.units.y[s], d.supply * TILE, Some(crate::drones::Store::U(s))).iter()) } else { "[]".into() };
     let drones = w.carriers.iter().filter(|k| k.alive && k.kind == crate::drones::DRONE && k.a == id && k.relay == 0).count();
     format!(
-        "{{\"kind\":{},\"owner\":{},\"hp\":{},\"shield\":{},\"orders\":{},\"cargo\":{},\"cargoKinds\":{},\"deployed\":{},\"ready\":{},\"children\":{},\"xp\":{},\"lvl\":{},\"maxHp\":{},\"cloaked\":{},\"radarStealth\":{},\"harvest\":{},\"hold\":{},\"reach\":{},\"drones\":{},\"loading\":{},\"pack\":{},\"packLeft\":{},\"pickup\":{},\"deliver\":{},\"mods\":{},\"egg\":{},\"soil\":{},\"tame\":{},\"tow\":{},\"morph\":{},\"thirst\":{},\"home\":{},\"haul\":{},\"requests\":{},\"guerilla\":{}{}{},\"chimera\":{},\"rack\":{},\"cite\":{},\"collect\":{},\"battery\":{},\"cartJob\":{}}}",
+        "{{\"kind\":{},\"owner\":{},\"hp\":{},\"shield\":{},\"orders\":{},\"cargo\":{},\"cargoKinds\":{},\"deployed\":{},\"ready\":{},\"children\":{},\"xp\":{},\"lvl\":{},\"maxHp\":{},\"cloaked\":{},\"radarStealth\":{},\"harvest\":{},\"hold\":{},\"reach\":{},\"drones\":{},\"loading\":{},\"pack\":{},\"packLeft\":{},\"pickup\":{},\"deliver\":{},\"mods\":{},\"egg\":{},\"soil\":{},\"tame\":{},\"tow\":{},\"morph\":{},\"thirst\":{},\"home\":{},\"haul\":{},\"requests\":{},\"guerilla\":{}{}{},\"chimera\":{},\"rack\":{},\"cite\":{},\"collect\":{},\"battery\":{},\"cartJob\":{},\"hangar\":{},\"droneForge\":{}}}",
         w.units.kind[s],
         w.units.owner[s],
         w.units.hp[s],
@@ -1187,7 +1189,11 @@ pub fn info_unit(w: &World, id: u32) -> String {
             n => format!("[{},{}]", if c.deployed { n } else { c.timer.min(n) }, n),
         },
         // chariot de convoi : sa mission en cours [mission, sujet] (chariots::job_info), ou null
-        crate::chariots::job_info(w, s)
+        crate::chariots::job_info(w, s),
+        // Anciens : hangars du vaisseau amiral (réglage, places, vaisseaux dehors), ou null
+        crate::legataires::porteur::info(w, s),
+        // Anciens : drones que le vaisseau amiral fabrique à bord, ou null
+        crate::legataires::munitions::forge_info(w, s)
     )
 }
 

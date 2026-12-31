@@ -266,7 +266,7 @@ Les mécaniques demandées qui ne sont pas dans la version réduite :
   - la **forge à drones** : un bâtiment que la cité pose dans son lien (150 M, 300 E). Chaque forge, trois au plus, ajoute 6 drones au stock et accélère la fabrication.
   Ce sont des projectiles, pas des unités : ils ne comptent pas dans la limite de 1 000 unités.
 - **Décharge d'énergie** : seconde surcharge. Toute la réserve d'énergie part dans un rayon tiré par le cœur sur un point à 40 cases : 3 dégâts par E dépensé, sur 3 cases.
-- **Rameaux** : stades 19 à 60, palier 6, un vaisseau amiral. Les rameaux sont remplacés par les branches intermédiaires. Le vaisseau amiral est réalisé le 20 décembre 2026 : un seul par joueur, il porte le lien avec lui à 24 cases.
+- **Rameaux** : stades 19 à 60, palier 6, un vaisseau amiral. Les rameaux sont remplacés par les branches intermédiaires. Le vaisseau amiral est réalisé le 20 décembre 2026 : un seul par joueur, il porte le lien avec lui à 24 cases. Refait en vaisseau géant, porteur de vaisseaux d'attaque, le 31 décembre 2026.
 - **Orbite** : en fin d'arbre, un satellite de veille (vue sur une zone choisie) et une frappe depuis l'orbite. Le reste de la race vole dans la couche aérienne actuelle.
 - **Bot**.
 

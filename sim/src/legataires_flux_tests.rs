@@ -142,6 +142,26 @@ fn the_hangars_show_the_price_of_the_unit_in_production() {
     assert!(get(e, ENERGIE).1 > 0, "et son énergie : {e:?}");
 }
 
+/// Le vaisseau amiral paie les drones qu'il fabrique à bord : 30 M et 90 E pour 200 points, à 20 points par seconde.
+#[test]
+fn the_flagship_shows_the_price_of_the_drones_it_makes() {
+    let mut w = game();
+    let (x, y) = (w.map.w * TILE / 2, w.map.h * TILE / 2);
+    let a = slot_of(w.spawn_unit(U_L_AMIRAL, 0, x, y));
+    w.units.cold[a].shield = crate::ameliorations::unit_shield(&w, a).1;
+    let rates = |w: &World| {
+        let es = entries(&eco_rates(w, 0));
+        let e = es.iter().find(|e| e.unit == U_L_AMIRAL as i32).expect("le vaisseau amiral");
+        (get(e, MASSE).1, get(e, ENERGIE).1)
+    };
+    let (m, e) = rates(&w);
+    w.units.cold[a].rack_pause = true;
+    let (m0, e0) = rates(&w);
+    // (centièmes par minute)
+    assert_eq!((m - m0, e - e0), (3 * 6000, 9 * 6000));
+    assert_eq!((m0, e0), (0, 48 * 6000), "en pause : l'entretien seul");
+}
+
 /// Les chiffres disent ce que le compte gagne et dépense : sur 30 s de récolte et de fabrication, la somme des débits de
 /// tous les lieux est celle que relèvent les compteurs du joueur (`produced`, `consumed`), à quelques pour cent près.
 #[test]

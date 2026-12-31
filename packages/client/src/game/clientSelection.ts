@@ -15,6 +15,7 @@ import { planUnder, plansInRect, selectPlans, setPlanSel } from "./clientPlans.t
 import { factoriesFrom, factoryQuery, idleBuilders, keyTwice, nearPick, quickCamera, quickPick, scanQuick, type QuickId } from "./quickSelect.ts";
 import { boxPick } from "./boxPick.ts";
 import type { UnitScreen } from "../render/entities.ts";
+import { flagshipHit } from "../render/entities/porteur.ts";
 import { citeStage, slabAt, SLAB_TOP, type SubSel } from "./subSelect.ts";
 
 export function findBuilding(c: GameClient, ref: number): { ref: number; kind: number; owner: number; x: number; y: number } | null {
@@ -137,9 +138,41 @@ export function quickKeyTwice(c: GameClient, id: QuickId): boolean {
 }
 
 // ---------- sélection ----------
+const pickCaster = new THREE.Raycaster();
+const pickNdc = new THREE.Vector2();
+/** Rayon de la caméra par le point écran (x, y). */
+function cameraRay(c: GameClient, el: HTMLElement, x: number, y: number): THREE.Ray {
+  pickNdc.set((x / el.clientWidth) * 2 - 1, -(y / el.clientHeight) * 2 + 1);
+  pickCaster.setFromCamera(pickNdc, c.scene!.camera);
+  return pickCaster.ray;
+}
+
+/**
+ * Vaisseau amiral des Anciens que l'on voit sous le point écran (x, y), et sa distance à la caméra (cases). Il est immense :
+ * le clic le touche sur sa silhouette exacte, et il cache ce qui est derrière lui. Rien en vue stratégique (une icône).
+ */
+function flagshipUnder(c: GameClient, x: number, y: number): { u: UnitScreen; t: number } | null {
+  const e = c.scene?.entities;
+  if (!e?.hosts.size || !c.canvasEl || c.scene!.strategic) return null;
+  const { origin, direction } = cameraRay(c, c.canvasEl, x, y);
+  let best: { u: UnitScreen; t: number } | null = null;
+  for (const u of e.screen) {
+    if (u.kind !== e.flagshipKind || !u.visible || !u.drawn) continue;
+    const t = flagshipHit(e, u, origin, direction);
+    if (t >= 0 && (!best || t < best.t)) best = { u, t };
+  }
+  return best;
+}
+
+/** Vue stratégique : l'icône d'une unité se clique, pas la place de son modèle ; demi-largeur au plus (cases). */
+const ICON_HALF = 4;
+
 export function ownedUnitAt(c: GameClient, x: number, y: number, anyOwner = false): { id: number; kind: number; owner: number } | null {
   const sc = c.scene;
   if (!sc) return null;
+  // vaisseau amiral : seule une unité devant lui l'emporte
+  const front = flagshipUnder(c, x, y);
+  const eye = sc.camera.position;
   // le clic touche l'unité n'importe où sur sa silhouette : segment écran du pied au sommet du
   // modèle, épaissi de sa demi-largeur (et de quelques pixels de tolérance) ; la plus proche gagne
   let best = null;
@@ -159,13 +192,15 @@ export function ownedUnitAt(c: GameClient, x: number, y: number, anyOwner = fals
     if (!anyOwner && u.owner !== ui.me) continue;
     // nos bâtiments de dalle : c'est la dalle qu'on choisit (slabUnder), pas la cible ; ceux de l'ennemi se visent
     if (u.owner === ui.me && c.data!.units[u.kind]?.key === "l_dalle") continue;
+    if (!sc.strategic && u.kind === sc.entities.flagshipKind) continue;
+    if (front && Math.hypot(u.x - eye.x, u.y - eye.y, u.z - eye.z) > front.t) continue;
     const km = sc.entities.unitMeshes[u.kind];
     const h = Math.max(0.4, km?.height ?? 0.8);
     const r = sc.entities.unitRadius(u.kind, u.id) / TILE;
     // grande unité (l'Arche…) : sa silhouette couvre les bâtiments derrière elle ; un clic dont le sol tombe sur un
     // bâtiment hors de son emprise va au bâtiment
     if (behind && r >= 1 && Math.hypot(behind.x - u.x, behind.z - u.z) > r) continue;
-    const half = Math.max(0.35, (r * 2.3) / 2);
+    const half = Math.min(sc.strategic ? ICON_HALF : Infinity, Math.max(0.35, (r * 2.3) / 2));
     if (!sc.project(u.x, u.y, u.z, foot) || !sc.project(u.x, u.y + h, u.z, top)) continue;
     sc.project(u.x + right.x * half, u.y + h / 2, u.z + right.z * half, side);
     const mid = { x: (foot.x + top.x) / 2, y: (foot.y + top.y) / 2 };
@@ -180,7 +215,7 @@ export function ownedUnitAt(c: GameClient, x: number, y: number, anyOwner = fals
       best = u;
     }
   }
-  return best;
+  return best ?? (front && (anyOwner || front.u.owner === ui.me) ? front.u : null);
 }
 
 /** Le relief s'interpose-t-il entre la caméra et ce point ? (échantillons le long du segment, jusqu'au plus haut sommet) */
@@ -225,25 +260,20 @@ export function setSub(_c: GameClient, sub: SubSel | null): void {
   ui.sub = sub;
 }
 
-const slabRay = new THREE.Raycaster();
-const slabNdc = new THREE.Vector2();
-
 /**
  * Dalle d'une de nos Cités sous le point écran (x, y) : l'identifiant de la Cité et l'index de la dalle. Le rayon de
- * la caméra coupe le plan du dessus des dalles de chaque Cité à l'écran ; la plus proche de la caméra l'emporte.
+ * la caméra coupe le plan du dessus des dalles de chaque Cité à l'écran ; la plus proche de la caméra l'emporte. Aucune
+ * quand le vaisseau amiral la cache.
  */
 export function slabUnder(c: GameClient, x: number, y: number): { host: number; index: number } | null {
   const sc = c.scene;
   const d = c.data;
   const el = c.canvasEl;
   if (!sc?.entities || !d || !el) return null;
-  slabNdc.set((x / el.clientWidth) * 2 - 1, -(y / el.clientHeight) * 2 + 1);
-  slabRay.setFromCamera(slabNdc, sc.camera);
-  const o = slabRay.ray.origin;
-  const dir = slabRay.ray.direction;
-  if (Math.abs(dir.y) < 1e-4) return null;
   let best: { host: number; index: number } | null = null;
-  let bestT = Infinity;
+  let bestT = flagshipUnder(c, x, y)?.t ?? Infinity;
+  const { origin: o, direction: dir } = cameraRay(c, el, x, y);
+  if (Math.abs(dir.y) < 1e-4) return null;
   for (const u of sc.entities.screen) {
     if (u.owner !== ui.me || !u.drawn || d.units[u.kind]?.key !== "cite") continue;
     const km = sc.entities.unitMeshes[u.kind];

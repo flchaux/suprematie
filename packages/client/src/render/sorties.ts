@@ -5,6 +5,7 @@
 // s'ouvrent pendant ce temps. Rendu seul : la simulation n'annonce que l'événement (sim/src/sorties.rs). Module pur,
 // partagé par le jeu (entities/units.ts, entities/buildings.ts) et l'outil de capture.
 import type { BuiltModel } from "../models/generator.ts";
+import type { Berth } from "./hangars.ts";
 
 /** Vitesse de sortie (cases par seconde) : celle de l'unité, bornée. */
 export const EXIT_SPEED_MIN = 1.6;
@@ -65,6 +66,8 @@ export interface Emerging {
   dur: number;
   pts: number[];
   egg: boolean;
+  /** hangars du vaisseau amiral : départ ou rentrée par une place (render/hangars.ts), au lieu du chemin */
+  berth?: Berth;
 }
 
 /** Une entrée en cours (embarquement) : l'unité disparue de l'image, dessinée le long du chemin inverse. */

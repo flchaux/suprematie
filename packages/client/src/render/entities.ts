@@ -17,12 +17,13 @@
 //   hatches.ts      trappes ouvertes et conduites des machines jumelles
 import * as THREE from "three/webgpu";
 import type { GameData, Frame, ModView } from "@supreme/shared";
-import { chimeraHas, citeSlotBuilt, frameMods, BClass, Layer, NATURE_COLOR, NATURE_TEAM, RACE_TRANSH, SMOKE_WORDS } from "@supreme/shared";
+import { chimeraHas, citeSlotBuilt, exitSlot, frameMods, BClass, Layer, NATURE_COLOR, NATURE_TEAM, RACE_LEGAT, RACE_TRANSH, SMOKE_WORDS } from "@supreme/shared";
 import { texture as tslTexture, uv, vec2, instancedBufferAttribute } from "three/tsl";
 import { buildingScale, buildingSize, buildModel, fallbackModel, unitSize, withHatches } from "../models/generator.ts";
 import { playerColorOf } from "../game/colors.ts";
 import { FLOOR_H } from "./liftAnim.ts";
 import { updateAmbiance } from "./ambiance.ts";
+import { inBackground } from "./warmUp.ts";
 import { SiteWork } from "./siteWork.ts";
 import { TEX_PER_TILE_UNIT, TEX_PER_TILE_BUILDING } from "./materials.ts";
 import { HAB_UNIT } from "./habillage.ts";
@@ -30,7 +31,8 @@ import { UNIT_MODELS } from "../../../../assets/models/units.ts";
 import { BUILDING_MODELS } from "../../../../assets/models/buildings.ts";
 import { VEHICLE_MODELS } from "../../../../assets/models/vehicles.ts";
 import { groundHeight, HSCALE, type MapData } from "./terrain.ts";
-import { buildingYaw, exitPaths, exitTime, pathIndex, pathLength, unitYaw, worldPath, type Boarding, type Door, type Emerging } from "./sorties.ts";
+import { buildingYaw, exitPaths, exitTime, pathIndex, pathLength, unitYaw, worldPath, type Boarding, type Door, type Emerging, type ExitPoint } from "./sorties.ts";
+import { DOCK_TIME, LAUNCH_TIME, type Host } from "./hangars.ts";
 import { Effects } from "./effects.ts";
 import { Marks } from "./marks.ts";
 import { StudyBeams } from "./studyBeam.ts";
@@ -42,8 +44,9 @@ import { drawBuildings } from "./entities/buildings.ts";
 import { Assemblies } from "./entities/assembly.ts";
 import { Sites } from "./entities/sites.ts";
 import { drawWells, WELLS_MAX } from "./entities/wells.ts";
+import { berthOf, flagshipRings, warmFlagship } from "./entities/porteur.ts";
 import { drawCarriers, drawItems, type Lift } from "./entities/cargo.ts";
-import { drawProjectiles, projectileMeshes, type MuzzleAim } from "./entities/projectiles.ts";
+import { drawProjectiles, projectileMeshes, type BeamSource, type MuzzleAim } from "./entities/projectiles.ts";
 import { drawWrecks } from "./entities/wrecks.ts";
 import { Deaths, drawDeathUnits } from "./entities/deaths.ts";
 import { HullShields } from "./entities/hullShield.ts";
@@ -146,6 +149,14 @@ export class Entities {
   itemColors: THREE.Color[] = [];
   /** type d'unité du chariot de convoi des Transhumants (-1 : aucun) */
   cartKind: number;
+  /** vaisseau amiral des Anciens et vaisseaux d'attaque de ses hangars (entities/porteur.ts) : types d'unité, pose des vaisseaux
+   * amiraux dessinés, chemins des places du modèle (relevés une fois) */
+  flagshipKind: number;
+  wingKind: number;
+  hosts = new Map<number, Host>();
+  berths: ExitPoint[][] | null = null;
+  /** le vaisseau amiral se prépare en tâche de fond (warmFlagship) */
+  private flagshipWarm = false;
   /** chariots de convoi chargés de l'image : matrice du modèle, objet, places remplies, échelle du modèle (relevés
    * par la passe des unités, leur chargement est dessiné par celle des objets) */
   cartLoads: { m: THREE.Matrix4; item: number; n: number; scale: number }[] = [];
@@ -161,7 +172,7 @@ export class Entities {
   beamCore: THREE.InstancedMesh;
   beamGlow: THREE.InstancedMesh;
   /** origine des rayons prolongés par arme : hauteur et avancée (vers la cible) du pivot « laser » */
-  beamFrom = new Map<number, { h: number; fwd: number; air: boolean; big: number; side: number }>();
+  beamFrom = new Map<number, BeamSource>();
   /** bouches des armes par type d'unité et arme (cache de projectiles.ts, muzzleOf) */
   muzzleFrom = new Map<number, MuzzleAim | null>();
   effects: Effects;
@@ -215,6 +226,8 @@ export class Entities {
   rings: THREE.InstancedMesh;
   /** cercle du composant choisi de la sélection (dalle de la Cité, game/subSelect.ts) : plus fin, doré */
   subRings: THREE.InstancedMesh;
+  /** anneau de sélection du vaisseau amiral des Anciens (entities/porteur.ts) */
+  wideRings: THREE.InstancedMesh;
   /** composant choisi de la sélection (fixé par le client à chaque image) : hôte et dalle, ou rien */
   sub: { host: number; kind: string; index: number } | null = null;
   /** Cité de chaque joueur vue à cette image ou à une précédente (render/entities/slabs.ts) : identifiant (-1 :
@@ -254,6 +267,9 @@ export class Entities {
    */
   steps = Array.from({ length: 24 }, () => ({ x: 0, z: 0, w: 0, metal: true }));
   nSteps = 0;
+  /** vaisseaux géants qui viennent de s'écraser (entities/deaths.ts) : place et rayon (cases) ; vidé par le client, qui en tire
+   * le son et la secousse */
+  crashes: { x: number; z: number; r: number }[] = [];
   anim = new Map<number, { phase: number; /** poses de pied comptées (gait.ts, footfalls) */ steps?: number; /** enveloppe de marche (0 repos, 1 marche ; gait.ts) */ amp?: number; torso: number; seen: number; dep?: number; /** allure lissée d'un appareil en vol (flottement, vehicleAnim.ts hoverBob) */ fly?: number; lx?: number; lz?: number; warp?: number; dist?: number; pack?: number; packTick?: number; born?: number; hit?: number; hitTick?: number; /** dernier coup au corps-à-corps d'une unité gardée (render/meleeStrike.ts) */ melee?: number; kind?: number; /** joueur, orientation (radians) et hauteur dessinée : pour la dessiner encore quand elle monte à bord (sorties.ts) */ owner?: number; face?: number; ly?: number; /** sulfateuse : lancée (0 à 1) et angle du barillet (render/barillet.ts) */ spinV?: number; spinA?: number; /** Cité des Anciens : dernier tick où le sol a grondé, plongée (0 à 1) (render/citeAnim.ts) */ quake?: number; sink?: number; /** hauteur dessinée (0 au sol, 1 en vol) */ lift?: number; /** unité des Anciens : altitude dessinée au-dessus de la surface, selon son mode (cases ; render/unitMode.ts) */ mode?: number; /** collecteur des Anciens : posé sur son gisement (0 en vol, 1 posé ; render/transfer.ts) */ land?: number; /** bouclier personnel : dernière charge (‰) et dernier coup (entities/hullShield.ts) */ shCharge?: number; shHit?: number }>();
   /** morsures annoncées à ce tick (EV.FIRE d'une arme de morsure) : le Béhémoth frappe sur ses griffes, pas sur ses dards (render/meleeStrike.ts) */
   melee = newMeleeNotes();
@@ -325,6 +341,8 @@ export class Entities {
     this.modIds = new Map((data.mods ?? []).map((m, i) => [m.key, i]));
     this.quickKeys = (data.mods ?? []).filter((m) => m.quick).map((m) => m.key);
     this.cartKind = data.units.findIndex((u) => u.key === "t_cart");
+    this.flagshipKind = data.units.findIndex((u) => u.key === "l_amiral");
+    this.wingKind = data.units.findIndex((u) => u.key === "l_lame");
     this.assemblies = new Assemblies(this.group, data, TEX_PER_TILE_UNIT);
     this.sites = new Sites(this.group, data);
     // modèles construits à la demande (première apparition), sauf les tapis (variantes à l'échelle du tapis droit)
@@ -517,6 +535,8 @@ export class Entities {
     this.subRings.count = 0;
     this.subRings.frustumCulled = false;
     this.group.add(this.subRings);
+    this.wideRings = flagshipRings();
+    this.group.add(this.wideRings);
     this.bars = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 0.12).rotateX(-Math.PI / 2), basic({ depthTest: false }), 6000);
     this.bars.renderOrder = 6;
     this.bars.count = 0;
@@ -579,7 +599,7 @@ export class Entities {
    * Source d'une sortie ou d'une entrée (mot « source » des événements UNIT_OUT et UNIT_IN : type, unité ou bâtiment,
    * orientation ; centre (x, z) en cases) : son modèle, son repère et ses chemins de sortie dans le monde.
    */
-  private exitSource(src: number, x: number, z: number): { kind: number; unit: boolean; paths: { x: number; y: number; z: number }[][]; yaw: number; y: number; scale: number } | null {
+  private exitSource(src: number, x: number, z: number): { kind: number; unit: boolean; built: Built; paths: ExitPoint[][]; yaw: number; y: number; scale: number } | null {
     const kind = src & 0xff;
     const unit = ((src >> 8) & 1) === 1;
     const orient = (src >>> 16) & 0xffff;
@@ -594,7 +614,7 @@ export class Entities {
       else y = this.unitHeight(kind, x, z);
     } else y = this.data.buildings[kind].water ? water : groundHeight(this.map, x, z);
     const yaw = unit ? unitYaw((orient * Math.PI * 2) / 65536) : buildingYaw(orient & 3);
-    return { kind, unit, paths: exitPaths(km.built, unit), yaw, y, scale: km.scale };
+    return { kind, unit, built: km.built, paths: exitPaths(km.built, unit), yaw, y, scale: km.scale };
   }
 
   /**
@@ -606,11 +626,17 @@ export class Entities {
     const x = sx / TILE, z = sy / TILE;
     const s = this.exitSource(src, x, z);
     if (!s) return;
+    const t0 = (tick - 1) / 20;
+    const slot = exitSlot(src);
+    if (slot >= 0) {
+      const berth = berthOf(this, s.built, slot, x, s.y, z, s.yaw, s.scale, t0);
+      this.emerging.set(id >>> 0, { t0, delay: 0, dur: LAUNCH_TIME, pts: [], egg: false, rank: 0, door: null, berth });
+      return;
+    }
     const key = `${src}|${sx}|${sy}`;
     if (this.lastExit.key === key && this.lastExit.tick === tick) this.lastExit.n++;
     else this.lastExit = { key, tick, n: 0 };
     const path = s.paths[pathIndex(id, s.paths.length)];
-    const t0 = (tick - 1) / 20;
     const door: Door = { kind: s.kind, unit: s.unit, x, z, t0, t1: t0 + 1 };
     if (this.doors.length < 400) this.doors.push(door);
     if (this.emerging.size < 2000) this.emerging.set(id >>> 0, { t0, delay: 0, dur: -1, pts: worldPath(path, x, s.y, z, s.yaw, s.scale), egg: false, rank: this.lastExit.n, door });
@@ -626,11 +652,18 @@ export class Entities {
     const x = sx / TILE, z = sy / TILE;
     const s = this.exitSource(src, x, z);
     if (!s) return;
-    const path = worldPath(s.paths[pathIndex(id, s.paths.length)], x, s.y, z, s.yaw, s.scale);
     const pts = [st.lx, st.ly ?? this.unitHeight(st.kind, st.lx, st.lz), st.lz];
+    const t0 = (tick - 1) / 20;
+    const slot = exitSlot(src);
+    if (slot >= 0) {
+      const face = st.face ?? 0;
+      const berth = berthOf(this, s.built, slot, x, s.y, z, s.yaw, s.scale, t0, face);
+      if (this.boarding.length < 400) this.boarding.push({ id: id >>> 0, kind: st.kind, owner: st.owner ?? 0, facing: face, t0, delay: 0, dur: DOCK_TIME, pts, egg: false, berth });
+      return;
+    }
+    const path = worldPath(s.paths[pathIndex(id, s.paths.length)], x, s.y, z, s.yaw, s.scale);
     for (let i = path.length - 3; i >= 0; i -= 3) pts.push(path[i], path[i + 1], path[i + 2]);
     const def = this.data.units[st.kind];
-    const t0 = (tick - 1) / 20;
     const dur = exitTime(pathLength(pts), def.speed / 10, false);
     if (this.doors.length < 400) this.doors.push({ kind: s.kind, unit: s.unit, x, z, t0, t1: t0 + dur });
     if (this.boarding.length < 400) this.boarding.push({ id: id >>> 0, kind: st.kind, owner: st.owner ?? 0, facing: st.face ?? 0, t0, delay: 0, dur, pts, egg: false });
@@ -673,35 +706,16 @@ export class Entities {
   }
 
   /**
-   * Met à jour toutes les instances pour l'image courante.
-   * alpha : interpolation entre le tick précédent et le tick courant (0..1).
-   */
-  /**
    * Construit en tâche de fond, pendant les temps morts du navigateur, les modèles pas encore apparus :
-   * la première apparition d'une sorte d'entité ne fige pas l'image. Un modèle par temps mort.
+   * la première apparition d'une sorte d'entité ne fige pas l'image (render/warmUp.ts).
    */
   warmUp(): void {
     const all: KindMesh[] = [...this.unitMeshes, ...this.buildingMeshes];
     for (const l of this.levelMeshes.values()) all.push(...l);
-    if (this.wallSeg) all.push(this.wallSeg);
-    if (this.armoredWallSeg) all.push(this.armoredWallSeg);
-    if (this.reactiveWallSeg) all.push(this.reactiveWallSeg);
-    if (this.rootSeg) all.push(this.rootSeg);
-    if (this.brambleSeg) all.push(this.brambleSeg);
-    if (this.pipeSeg) all.push(this.pipeSeg);
-    for (const m of [this.liftMast, this.liftTray, ...this.beltQuays.values()]) if (m) all.push(m);
-    let i = 0;
-    const idle: (cb: (d?: { timeRemaining(): number }) => void) => void =
-      typeof requestIdleCallback === "function" ? (cb) => requestIdleCallback(cb, { timeout: 2000 }) : (cb) => setTimeout(cb, 30);
-    const step = (d?: { timeRemaining(): number }) => {
-      // tant qu'il reste du temps dans ce temps mort (au moins un modèle)
-      do {
-        if (i >= all.length) return;
-        void all[i++].scale; // construit le modèle et son échelle
-      } while (d && d.timeRemaining() > 8);
-      idle(step);
-    };
-    idle(step);
+    for (const m of [this.wallSeg, this.armoredWallSeg, this.reactiveWallSeg, this.rootSeg, this.brambleSeg, this.pipeSeg, this.liftMast, this.liftTray, ...this.beltQuays.values()]) if (m) all.push(m);
+    // (lire son échelle construit un modèle ; le vaisseau amiral se prépare à part : warmFlagship)
+    const flagship = this.unitMeshes[this.flagshipKind];
+    inBackground(all.filter((k) => k !== flagship).map((k) => () => (k.scale, null)));
   }
 
   /** Niveau de détail réduit pour tous les modèles (pièces fines retirées), selon la distance de la caméra. */
@@ -714,9 +728,17 @@ export class Entities {
     for (const k of all) k?.setLod(lo);
   }
 
+  /**
+   * Met à jour toutes les instances pour l'image courante.
+   * alpha : interpolation entre le tick précédent et le tick courant (0..1).
+   */
   update(f: Frame, alpha: number, me: number, myTeam: number, selected: Set<number>, strategic: boolean, iconScale: number, dt: number, spectator: boolean, viewRect: [number, number, number, number]): void {
     // nettoyage de l'état d'animation des unités disparues ou longtemps hors de vue
-    if (++this.animFrame % 600 === 0) for (const [k, v] of this.anim) if (this.animFrame - v.seen > 600) this.anim.delete(k);
+    if (++this.animFrame % 600 === 0) {
+      for (const [k, v] of this.anim) if (this.animFrame - v.seen > 600) this.anim.delete(k);
+      for (const [k, v] of this.hosts) if (this.animFrame - v.seen > 600) this.hosts.delete(k);
+    }
+    if (!this.flagshipWarm && this.animFrame % 60 === 0 && f.players.some((p) => p.race === RACE_LEGAT)) this.flagshipWarm = warmFlagship(this);
     const buf = f.buf;
     const vis = f.vis;
     const vw = f.visW;
@@ -845,6 +867,7 @@ export class Entities {
     };
     this.nSteps = 0;
     this.subRings.count = 0;
+    this.wideRings.count = 0;
     this.studyBeams.begin();
     this.transfers.begin(simT);
     drawUnits(this, ctx);
@@ -902,6 +925,7 @@ export class Entities {
     this.rings.count = rings;
     sendInstances(this.rings, true);
     sendInstances(this.subRings);
+    sendInstances(this.wideRings, true);
     this.bars.count = bars;
     sendInstances(this.bars, true);
     // barres des chantiers

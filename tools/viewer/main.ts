@@ -271,8 +271,10 @@ if (set !== "decor") list.forEach((d, i) => {
   }
   const tri = lo ? built.trianglesLo : built.triangles;
   tris += tri;
+  // taille des repères ci-dessous : une part du modèle ; bien plus petits sur le vaisseau amiral, qui a 31 canons
+  const mark = Math.max(size.x, size.z) > 6 ? target * 0.2 : Math.max(size.x, size.z);
   // ?bouches : bouches des armes (render/muzzles.ts), tourelles droit devant ; rouge : première arme, jaune : deuxième,
-  // vert : troisième
+  // vert : troisième, magenta : quatrième
   if (BOUCHES && set === "units") {
     const ws = (data.units as { key: string; weapons?: number[] }[]).find((u) => u.key === d.key)?.weapons ?? [];
     // un rang par sorte d'arme ; affûts répartis (Model.mounts) : bouches de chaque affût, coque et affût vers l'avant
@@ -280,7 +282,7 @@ if (set !== "decor") list.forEach((d, i) => {
       const mounts = mountsOf(built, String(slot));
       const pts = mounts ? mounts.flatMap((m) => m.tips.map((t) => t.clone().add(m.at))) : muzzlesOf(built, String(slot));
       for (const m of pts) {
-        const ball = new THREE.Mesh(new THREE.SphereGeometry(0.045 * Math.max(size.x, size.z), 8, 6), new THREE.MeshBasicNodeMaterial({ color: [0xff2020, 0xffe020, 0x20ff40][slot % 3], depthTest: false }));
+        const ball = new THREE.Mesh(new THREE.SphereGeometry(0.045 * mark, 8, 6), new THREE.MeshBasicNodeMaterial({ color: [0xff2020, 0xffe020, 0x20ff40, 0xff40ff][slot % 4], depthTest: false }));
         ball.renderOrder = 10;
         ball.position.copy(m).applyMatrix4(root);
         scene.add(ball);
@@ -289,7 +291,7 @@ if (set !== "decor") list.forEach((d, i) => {
   }
   // ?sorties : chemins de sortie, du fond (vert) au pied de la porte (rouge)
   if (SORTIES) {
-    const r = 0.03 * Math.max(size.x, size.z);
+    const r = 0.03 * mark;
     for (const path of exitPaths(built, set === "units")) {
       path.forEach((q, k) => {
         const t = path.length > 1 ? k / (path.length - 1) : 1;

@@ -66,7 +66,7 @@
       <div class="weapons small">
         {#each st.weapons as w}
           <div class="weapon">
-            <span class="wname">{w.fam || "Arme"}{#if w.count > 1} <span class="num dim">× {w.count}</span>{/if}<span class="dim"> · {w.targets}</span></span>
+            <span class="wname">{w.name || w.fam || "Arme"}{#if w.count > 1}{" "}<span class="num dim">× {w.count}</span>{/if}{" "}<span class="dim">· {w.name && w.fam ? `${w.fam.toLowerCase()}, ` : ""}{w.targets}</span></span>
             <span class="wstats">
               <span class="chip" title={w.salvo > 1 ? `Salve de ${w.salvo} projectiles` : "Dégâts d'un tir"}><Icon name="attack" size={12} /><span class="num">{fmtShot(w)}</span></span>
               {#if w.spin}<span class="chip" title={`Temps entre deux tirs : lente au départ, elle accélère tant qu'elle tire (pleine cadence après ${fmtSecs(w.spin.secs)} de tir)`}><Icon name="clock" size={12} /><span class="num">{fmtSecs(w.spin.from)} → {fmtSecs(w.every)}</span></span>{:else}<span class="chip" title="Temps entre deux tirs"><Icon name="clock" size={12} /><span class="num">{fmtSecs(w.every)}</span></span>{/if}

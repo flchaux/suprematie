@@ -139,7 +139,12 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 /// - 65 : mission de campagne (`World::campaign`, à la fin ; voir campagne.rs) ; aucune dans une sauvegarde plus ancienne.
 /// - 66 : Transhumants : réglages du module replié (`UnitCold::pack_set`, à la fin ; voir transhumants::pack_settings) ;
 ///   aucun dans une sauvegarde plus ancienne : le module se redéploie avec ses réglages par défaut, comme avant.
-pub const VERSION: u32 = 66;
+/// - 67 : Anciens : hangars du vaisseau amiral (`UnitCold::hangar`, à la fin ; voir legataires/porteur.rs) et cibles des
+///   sortes d'armes au-delà de la deuxième (`UnitCold::aims`, à la fin ; voir combat::kind_target) ; dans une sauvegarde plus
+///   ancienne, ses hangars sont vides et sur « Automatique ».
+/// - 68 : Anciens : drones fabriqués à bord du vaisseau amiral (`UnitCold::rack_work`, `rack_pause`, à la fin ; voir
+///   legataires/munitions.rs, `make`) ; dans une sauvegarde plus ancienne, la fabrication est en marche et part de zéro.
+pub const VERSION: u32 = 68;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])

@@ -1,11 +1,12 @@
 // Contrôleur de partie, ordres aux unités : clic droit contextuel et curseur qui l'annonce, modes d'ordre (attaque,
-// patrouille, récolte, navette…), récolte, apprivoisement, livraison, déploiement, Arche et améliorations.
+// patrouille, récolte, navette…), récolte, apprivoisement, livraison, déploiement, Arche et améliorations. Ordres des
+// Anciens : clientLegat.ts.
 //
 // Méthodes de GameClient (client.ts) sorties en fonctions libres : le client est leur premier paramètre, `c`
 // (`gc` dans les fonctions qui ont déjà une variable `c`).
 import * as Ord from "@supreme/shared/orders.ts";
 import { cursorCss, type CursorKind } from "../ui/cursors.ts";
-import { ARTEFACT_WORDS, CITE_ACT, SEVE, BUILDING_WORDS, WRECK_WORDS, BClass, Layer, hasTech, smeltRecipe, NATURE_TEAM, LINK_FAIL, LINK_MECH, carryOf } from "@supreme/shared";
+import { SEVE, BUILDING_WORDS, WRECK_WORDS, BClass, Layer, hasTech, smeltRecipe, NATURE_TEAM, LINK_FAIL, LINK_MECH } from "@supreme/shared";
 import { ui, pushMessage } from "./state.svelte.ts";
 import { sfx } from "../audio/sound.ts";
 import type { GameClient } from "./client.ts";
@@ -21,9 +22,9 @@ import { FERRY_MIN_GAP, ferryRefusal } from "./ferryRoutes.ts";
 import { stanceBuilding } from "./stances.ts";
 import { minesClick } from "./clientGuerilla.ts";
 import { hasRamp, rampButton } from "./soute.ts";
-import { recallList, recycles } from "./cite.ts";
-import { droneCarriers } from "./citeDrones.ts";
-import { hasModes } from "../render/unitMode.ts";
+import { recycles } from "./cite.ts";
+import { citeDockOf, citeModeClick, hidesGround, isArtefact, studyArtefact } from "./clientLegat.ts";
+import { boarders } from "./hangar.ts";
 import { buildingDamaged, mecanosOf, unitDamaged } from "./mecanoRepair.ts";
 
 // ---------- mécano des Transhumants : réparation des alliés ----------
@@ -150,32 +151,6 @@ export function arkAnchor(c: GameClient, anchor: boolean): void {
   if (a.length) c.cmd(Ord.arkAnchor(a, anchor));
   sfx.confirm();
 }
-/** Anciens : ordre à la Cité du joueur (curseurs, mode, surcharge, croissance…). */
-export function citeOrder(c: GameClient, action: number, args: number[] = []): void {
-  c.cmd(Ord.cite(action, args));
-  sfx.click();
-}
-/** Anciens : rappel des vaisseaux sélectionnés auprès de la Cité (recherche Rappel). */
-export function recallSelected(c: GameClient): void {
-  const { ids } = recallList(c.data!.units, c.selectedUnits(), Layer.Air);
-  if (!ids.length) return;
-  c.cmd(Ord.recall(ids));
-  sfx.confirm();
-}
-/** Anciens : les vaisseaux sélectionnés retiennent leurs drones (`on`) ou les tirent (sim legataires/munitions.rs). */
-export function rackHoldSelected(c: GameClient, on: boolean): void {
-  const { ids } = droneCarriers(c.data!.units, c.selectedUnits());
-  if (!ids.length) return;
-  c.cmd(Ord.rackHold(on, ids));
-  sfx.confirm();
-}
-/** Anciens : les unités sélectionnées qui ont deux modes volent (`fly`) ou rasent le sol (render/unitMode.ts). */
-export function unitModeSelected(c: GameClient, fly: boolean): void {
-  const ids = c.selectedUnits().filter((u) => hasModes(c.data!.units[u.kind])).map((u) => u.id);
-  if (!ids.length) return;
-  c.cmd(Ord.unitMode(fly, ids));
-  sfx.confirm();
-}
 export function arkBoost(c: GameClient): void {
   const a = arks(c);
   if (a.length) c.cmd(Ord.arkBoost(a));
@@ -226,7 +201,7 @@ function cursorIntent(gc: GameClient, x: number, y: number): CursorKind {
   const g = gc.groundAt(x, y);
   if (!g) return mode ? "invalid" : "default";
   const unit = ownedUnitAt(gc, x, y, true);
-  const tb = gc.buildingAtTile(Math.floor(g.x), Math.floor(g.z));
+  const tb = !mode && hidesGround(gc, unit) ? null : gc.buildingAtTile(Math.floor(g.x), Math.floor(g.z));
   const mine = (owner: number) => owner === ui.me;
   const enemy = (owner: number) => gc.teamOf(owner) !== gc.teamOf(ui.me);
   if (mode) {
@@ -291,7 +266,7 @@ function cursorIntent(gc: GameClient, x: number, y: number): CursorKind {
   const carts = units.some((u) => gc.data!.units[u.kind].key === "t_cart");
   // chariots de convoi sur notre Arche : ils s'y rattachent
   if (unit && mine(unit.owner) && carts && gc.data.units[unit.kind].key === "ark") return "load";
-  if (unit && mine(unit.owner) && !ids.includes(unit.id)) return carryOf(gc.data.units[unit.kind]) > 0 ? "load" : "assist";
+  if (unit && mine(unit.owner) && !ids.includes(unit.id)) return boarders(gc.data.units, gc.data.units[unit.kind], units).aboard.length ? "load" : "assist";
   if (tb && hungryHeart(gc, tb) && units.some((u) => sacrificeValue(gc, u.kind) > 0)) return "load";
   if (tb && mine(tb.owner)) {
     const def = gc.data.buildings[tb.kind];
@@ -319,16 +294,6 @@ function cursorIntent(gc: GameClient, x: number, y: number): CursorKind {
     }
   }
   return "move";
-}
-
-/**
- * Aire de pose de la Cité quand la sélection n'est qu'une Cité posée à nous (référence, -1 sinon) : ses ordres de
- * production (file, ralliement) vont à ce bâtiment caché, qui fabrique ses unités.
- */
-export function citeDockOf(c: GameClient, units: readonly { id: number; kind: number }[]): number {
-  if (units.length !== 1 || c.data?.units[units[0].kind]?.key !== "cite") return -1;
-  const cd = ui.citeDock;
-  return cd && ui.unitInfo?.cite?.dock === cd.ref ? cd.ref : -1;
 }
 
 // ---------- ordres ----------
@@ -370,7 +335,7 @@ export function contextCommand(c: GameClient, x: number, y: number, queue: boole
     sfx.confirm();
     return;
   }
-  const tb = c.buildingAtTile(Math.floor(g.x), Math.floor(g.z));
+  const tb = hidesGround(c, target) ? null : c.buildingAtTile(Math.floor(g.x), Math.floor(g.z));
   const engs = units.filter((u) => c.data!.units[u.kind].buildPower > 0).map((u) => u.id);
   const others = units.filter((u) => c.data!.units[u.kind].buildPower === 0);
   // Reine sur un nid de mordeurs sauvage : elle l'apprivoise (les autres unités restent à l'écart)
@@ -433,13 +398,10 @@ export function contextCommand(c: GameClient, x: number, y: number, queue: boole
       sfx.confirm();
       return;
     }
-    if (carryOf(td) > 0) {
-      c.cmd(Ord.load(target.id, ids));
-      sfx.confirm();
-      return;
-    }
-    // escorte / réparation
-    c.cmd(Ord.target(O.ASSIST, ids, target.id, queue));
+    // transport : elles montent à bord ; les autres (vaisseau amiral : tout sauf les vaisseaux d'attaque) escortent, réparent
+    const { aboard, rest } = boarders(c.data.units, td, units);
+    if (aboard.length) c.cmd(Ord.load(target.id, aboard.map((u) => u.id)));
+    if (rest.length) c.cmd(Ord.target(O.ASSIST, rest.map((u) => u.id), target.id, queue));
     sfx.confirm();
     return;
   }
@@ -650,42 +612,6 @@ export function denLimit(c: GameClient): { have: number; max: number } {
   return { have, max };
 }
 
-/** Artefact des Anciens (sim legataires/artefacts.rs) : un vestige de la carte, clé `art_…`. */
-export function isArtefact(c: GameClient, kind: number): boolean {
-  return c.data?.buildings[kind]?.key.startsWith("art_") ?? false;
-}
-
-/** État de l'artefact `ref` pour ce joueur (0 non repéré, 1 repéré, 2 étudié ; -1 inconnu). */
-export function artefactState(ref: number): number {
-  for (let i = 0; i + ARTEFACT_WORDS - 1 < ui.artefacts.length; i += ARTEFACT_WORDS) {
-    if (ui.artefacts[i + 4] === ref) return ui.artefacts[i + 2];
-  }
-  return -1;
-}
-
-/** Ordre « Étudier » pour les navettes de recherche de la sélection ; faux s'il n'y en a pas. */
-function studyArtefact(c: GameClient, units: { id: number; kind: number }[], art: number, queue: boolean): boolean {
-  const ships = units.filter((u) => c.data!.units[u.kind].key === "l_navette").map((u) => u.id);
-  if (!ships.length) return false;
-  if (artefactState(art) === 2) {
-    pushMessage("Artefact déjà étudié", "alert");
-    sfx.error();
-    return true;
-  }
-  c.cmd(Ord.study(ships, art, queue));
-  pushMessage("Étude de l'artefact : 80 s près de lui. La navette doit rester sur place, sinon l'étude est perdue", "info");
-  sfx.confirm();
-  return true;
-}
-
-/** Anciens : exploration automatique des navettes sélectionnées, en marche (`on`) ou arrêtée. */
-export function autoExploreSelected(c: GameClient, on: boolean): void {
-  const ids = c.selectedUnits().filter((u) => c.data!.units[u.kind].key === "l_navette").map((u) => u.id);
-  if (!ids.length) return;
-  c.cmd(Ord.autoExplore(on, ids));
-  sfx.confirm();
-}
-
 /** Ordre « Apprivoiser » pour les Reines de la sélection ; faux s'il n'y en a pas. */
 function tameNest(c: GameClient, units: { id: number; kind: number }[], nest: number, queue: boolean): boolean {
   const queens = units.filter((u) => c.data!.units[u.kind].key === "queen").map((u) => u.id);
@@ -875,28 +801,10 @@ export async function modeClick(c: GameClient, x: number, y: number, queue: bool
       if (!queue) c.cancelMode();
       return;
     case "citeDischarge":
-      // décharge de la Cité des Anciens : le point visé (la simulation refuse au-delà de sa portée)
-      c.citeOrder(CITE_ACT.DISCHARGE, [gx, gy]);
-      c.scene?.addMarker(g.x, g.z, 0x80e0ff);
-      c.cancelMode();
-      return;
     case "citeSat":
     case "citeStrike":
-      // satellite de veille, frappe orbitale (la simulation refuse une frappe sur un point que l'équipe ne voit pas)
-      c.citeOrder(ui.mode === "citeSat" ? CITE_ACT.SAT : CITE_ACT.STRIKE, [gx, gy]);
-      c.scene?.addMarker(g.x, g.z, ui.mode === "citeSat" ? 0x80e0ff : 0xff6040);
-      c.cancelMode();
-      return;
     case "citeRings":
-      // Anciens, fiche de la Cité (chambre d'anneaux) : une plateforme d'anneaux cliquée échange ses unités avec
-      // l'aire de pose de la Cité (même ordre qu'une liaison partie de la plateforme ; refus : EV.LINK_FAILED)
-      if (tb && tb.owner === ui.me && c.data.buildings[tb.kind]?.key === "l_anneaux" && ui.citeDock) {
-        c.cmd(Ord.special(tb.ref, gx, gy, ui.citeDock.ref));
-        c.cancelMode();
-      } else {
-        pushMessage("Cliquez une de vos plateformes d'anneaux", "alert");
-        sfx.error();
-      }
+      citeModeClick(c, mode, g.x, g.z, tb);
       return;
     case "unload":
       c.cmd(Ord.point(O.UNLOAD, ids, gx, gy, queue));

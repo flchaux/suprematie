@@ -6,7 +6,8 @@
 import * as THREE from "three/webgpu";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Model } from "../../../../assets/models/types.ts";
-import { bakeAO, colorize, condShown, flatten, footprintWidth, parseCond, SKIN_LAYER, withVariant, type Flat } from "./generator.ts";
+import { bakeAO } from "./bakedAo.ts";
+import { colorize, condShown, flatten, footprintWidth, parseCond, SKIN_LAYER, withVariant, type Flat } from "./generator.ts";
 
 /** Tranches de hauteur du montage : une pièce d'une tranche plus basse passe avant, quelle que soit sa place. */
 export const ASSEMBLY_LAYERS = 8;
@@ -60,7 +61,7 @@ export function pieceWork(b: THREE.Box3, size: number): number {
  */
 export function buildAssembly(model: Model, size: number, bySize = false): Assembly {
   const flats: Flat[] = [];
-  flatten(model.parts, new THREE.Matrix4(), flats, {}, 0, false, size / footprintWidth(model));
+  flatten(model.parts, new THREE.Matrix4(), flats, {}, false, size / footprintWidth(model));
   const skin = model.skin ? SKIN_LAYER[model.skin] : undefined;
   const parts: { g: THREE.BufferGeometry; self: number; f: Flat }[] = [];
   const box = new THREE.Box3();

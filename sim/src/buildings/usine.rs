@@ -199,8 +199,10 @@ pub(super) fn tick_factory(w: &mut World, b: usize) {
                 w.units.hp[s] = w.max_hp(s);
             }
             w.units.cold[s].orders.push(Order::Move { x: rally.0, y: rally.1, gx: rally.0, gy: rally.1, attack: false, pace: 0, wait: 0 });
-            // Anciens : un vaisseau prend ses drones au stock de la Cité à sa sortie (legataires/munitions.rs)
+            // Anciens : le vaisseau amiral sort la soute pleine et ses premiers vaisseaux d'attaque à bord
+            // (legataires/porteur.rs) ; un autre vaisseau prend ses drones au stock de la Cité (legataires/munitions.rs)
             if def.race == RACE_LEGAT {
+                crate::legataires::porteur::crew(w, s);
                 crate::legataires::munitions::arm(w, s);
             }
             if def.race == RACE_TRANSH {

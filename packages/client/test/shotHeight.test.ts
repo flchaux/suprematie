@@ -56,4 +56,14 @@ describe("hauteur des tirs", () => {
     expect(booms.map((b) => b[0])).toEqual([0.25, 2]);
     expect([explosionRadius(64 | (2048 << 16)), explosionHeight(64 | (2048 << 16))]).toEqual([0.25, 8]);
   });
+
+  it("l'explosion en vol d'un vaisseau géant reste plus petite que lui ; au sol, une explosion garde son rayon", () => {
+    // vaisseau amiral des Anciens : rayon 2 600, tué à 18 cases de haut
+    const giant = (2600 * 2) | (4608 << 16);
+    expect(explosionRadius(giant)).toBe(11);
+    expect(explosionHeight(giant)).toBe(18);
+    expect(explosionRadius(2600 * 2)).toBeCloseTo(20.3, 1);
+    // le croiseur stellaire, juste en dessous, garde la sienne
+    expect(explosionRadius((1300 * 2) | (3000 << 16))).toBeCloseTo(10.16, 1);
+  });
 });

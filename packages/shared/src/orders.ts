@@ -101,10 +101,12 @@ export const O = {
   L_FOUND: 103,
   /** Anciens : avant-poste : [action (0 améliorer, 1 annuler), avant-poste (référence), amélioration] */
   L_OUTPOST: 104,
-  /** Anciens : des vaisseaux retiennent leurs drones (sim legataires/munitions.rs, `hold`) : [1 retenus ou 0 tir libre, n, unités…] */
+  /** Anciens : drones des vaisseaux (sim legataires/munitions.rs, `set`) : [réglage (RACK), n, unités…] */
   L_RACK: 105,
   /** ressource livrée par un drone d'héliport : [réf. de l'héliport, place (0 à 5), objet (0 : automatique)] */
   DRONE_ITEM: 106,
+  /** Anciens : hangars du vaisseau amiral (sim legataires/porteur.rs, `set`) : [réglage (HANGAR), n, unités…] */
+  L_HANGAR: 107,
   /** déplacer des constructions prévues (fantômes) : [dx, dy (cases), n, puis type, x, y, direction (octet de pose) par plan] */
   MOVE_PLANS: 79,
   /** commandant, ingénieurs : demande de ravitaillement, quantité d'un objet à garder dans la soute (0 : retirer) : [objet, quantité, n, unités…] */
@@ -370,9 +372,19 @@ export function recall(ships: number[]): Cmd {
 export function unitMode(fly: boolean, ids: number[]): Cmd {
   return [O.L_MODE, fly ? 1 : 0, ids.length, ...ids.map((x) => x | 0)];
 }
-/** Anciens : les vaisseaux `ids` retiennent leurs drones (`on`) ou les tirent. */
-export function rackHold(on: boolean, ids: number[]): Cmd {
-  return [O.L_RACK, on ? 1 : 0, ids.length, ...ids.map((x) => x | 0)];
+/** Réglages des drones d'un vaisseau (sim legataires/munitions.rs, RACK_…) : il les tire ou les retient ; le vaisseau amiral
+ * en fabrique, ou la fabrication est en pause. */
+export const RACK = { FIRE: 0, HOLD: 1, MAKE: 2, PAUSE: 3 } as const;
+/** Anciens : réglage `set` (RACK) des drones des vaisseaux `ids`. */
+export function rack(set: number, ids: number[]): Cmd {
+  return [O.L_RACK, set | 0, ids.length, ...ids.map((x) => x | 0)];
+}
+/** Réglages des hangars du vaisseau amiral (sim legataires/porteur.rs, HG_…) : ses vaisseaux d'attaque sortent d'eux-mêmes
+ * quand un ennemi approche, restent dehors autour de lui, ou restent à bord. */
+export const HANGAR = { AUTO: 0, OUT: 1, IN: 2 } as const;
+/** Anciens : réglage `mode` (HANGAR) des hangars des vaisseaux amiraux `ids`. */
+export function hangarMode(mode: number, ids: number[]): Cmd {
+  return [O.L_HANGAR, mode | 0, ids.length, ...ids.map((x) => x | 0)];
 }
 /** Anciens : les navettes `ids` étudient l'artefact `art` (référence du bâtiment). */
 export function study(ids: number[], art: number, queue = false): Cmd {

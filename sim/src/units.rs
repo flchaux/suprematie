@@ -197,6 +197,9 @@ pub fn turn_rate(kind: u16) -> i32 {
     } else if legged(kind) {
         // des jambes tournent vite : un demi-tour en 8 ticks
         4096
+    } else if kind == U_L_AMIRAL {
+        // (23 cases de long : un demi-tour en 10 s)
+        160
     } else if d.radius > 500 {
         500
     } else if d.radius > 280 {
@@ -850,6 +853,10 @@ pub fn update_units(w: &mut World) {
             if (layer_of(units, o) == Layer::Air) != air {
                 return;
             }
+            // vaisseau amiral des Anciens : il vole au-dessus des autres, seuls les gros vaisseaux s'en écartent
+            if k == U_L_AMIRAL && od.radius <= 500 {
+                return;
+            }
             let ro = if units.kind[o] == U_ARK { crate::ameliorations::ark_radius(units.cold[o].mods) } else { od.radius };
             let rr = r + ro;
             let dx = (x - units.x[o]) as i64;
@@ -892,7 +899,7 @@ pub fn update_units(w: &mut World) {
         });
         push[s].0 += px as i32;
         push[s].1 += py as i32;
-        if big {
+        if big && k != U_L_AMIRAL {
             let units = &w.units;
             let mut extra: Vec<(usize, i32, i32)> = Vec::new();
             w.grid.fine.query(x, y, r + 320, |o| {
@@ -1000,6 +1007,9 @@ pub fn update_units(w: &mut World) {
         if legat {
             crate::legataires::lien::heal(w, s);
             crate::legataires::munitions::ship(w, s);
+            if kind == U_L_AMIRAL {
+                crate::legataires::porteur::tick(w, s);
+            }
         }
         // bâtiment de dalle des Anciens : c'est la Cité qui le place (legataires/batiments.rs) ; une tourelle ou une
         // batterie vise et tire d'elle-même
@@ -1352,10 +1362,15 @@ fn run_order(w: &mut World, s: usize) -> u32 {
                 return NONE;
             }
             if let Some(t) = w.unit(target) {
-                // escorte
+                // vaisseau d'attaque des Anciens auprès de leur vaisseau amiral (legataires/porteur.rs)
+                if crate::legataires::porteur::escorts(w, s, t) {
+                    return crate::legataires::porteur::escort(w, s, t);
+                }
+                // escorte (autour du vaisseau amiral, qui fait 23 cases de long : au-delà de son bord)
                 let (tx, ty) = (w.units.x[t], w.units.y[t]);
                 let d = dist(w.units.x[s], w.units.y[s], tx, ty);
-                if d > 7 * TILE {
+                let edge = if w.units.kind[t] == U_L_AMIRAL { udef(U_L_AMIRAL).radius } else { 0 };
+                if d > 7 * TILE + edge {
                     let g = w.units.cold[s].goal;
                     if g != 0 {
                         let gt = (g & 0xffff_ffff) as i32;
@@ -1363,7 +1378,7 @@ fn run_order(w: &mut World, s: usize) -> u32 {
                             clear_goal(w, s);
                         }
                     }
-                    steer(w, s, tx, ty, tx, ty, 5 * TILE);
+                    steer(w, s, tx, ty, tx, ty, 5 * TILE + edge);
                     w.units.cold[s].stuck = 0;
                 } else if def.build_power > 0 && w.units.hp[t] < w.max_hp(t) && w.team_of(w.units.owner[t]) == w.team_of(owner) {
                     let bp = build_power(w, s) as i32;
@@ -1692,6 +1707,13 @@ fn run_order(w: &mut World, s: usize) -> u32 {
                 pop_order(w, s);
                 return NONE;
             };
+            // vaisseau amiral des Anciens : ses vaisseaux d'attaque montent à bord par ses flancs (legataires/porteur.rs)
+            if w.units.kind[t] == U_L_AMIRAL {
+                if crate::legataires::porteur::dock(w, s, t) {
+                    pop_order(w, s);
+                }
+                return NONE;
+            }
             let (tx, ty) = (w.units.x[t], w.units.y[t]);
             if dist(w.units.x[s], w.units.y[s], tx, ty) > 2 * TILE + crate::ameliorations::radius(&w.units, t) {
                 steer(w, s, tx, ty, tx, ty, TILE);
@@ -1865,14 +1887,17 @@ fn has_target_in_range(w: &World, s: usize) -> bool {
     if crate::troupeau::closes_in(w, s) {
         return w.units.cold[s].wtarget[0] != NONE;
     }
-    w.units.cold[s].wtarget.iter().any(|&t| t != NONE)
+    crate::combat::has_target(w, s)
 }
 
-/// Places à bord d'une sorte d'unité : celles de sa fiche (`UnitDef::carry`) ; la Cité des Anciens, CITE_CARRY (sa
-/// fiche garde `carry` à 0 : le client dessine les transports posés au sol, pas elle).
+/// Places à bord d'une sorte d'unité : celles de sa fiche (`UnitDef::carry`) ; la Cité des Anciens, CITE_CARRY, et leur
+/// vaisseau amiral, porteur::PLACES (leur fiche garde `carry` à 0 : le client dessine les transports posés au sol, pas
+/// eux).
 pub fn carry_of(kind: u16) -> usize {
     if crate::legataires::is_cite(kind) {
         crate::legataires::CITE_CARRY
+    } else if kind == U_L_AMIRAL {
+        crate::legataires::porteur::PLACES
     } else {
         udef(kind).carry as usize
     }
@@ -1894,6 +1919,10 @@ pub fn can_load(w: &World, carrier: usize, t: usize) -> bool {
     // commandant, une autre Cité ni un bâtiment de dalle
     if crate::legataires::is_cite(w.units.kind[carrier]) {
         return w.units.cold[t].carried_by == NONE && td.radius <= crate::legataires::CITE_CARRY_R && !td.commander && td.tier != 6 && tk != U_L_DALLE && !crate::metamorphose::is_chrysalis(tk) && !crate::trains::is_rail_car(tk) && !crate::ponte::is_egg(tk);
+    }
+    // vaisseau amiral des Anciens : leurs vaisseaux d'attaque seulement (legataires/porteur.rs)
+    if w.units.kind[carrier] == U_L_AMIRAL {
+        return tk == U_L_LAME && w.units.cold[t].carried_by == NONE;
     }
     // le transport lourd emporte aussi les unités lourdes (marcheurs, artillerie lourde), jamais les expérimentales
     let max_r = if w.units.kind[carrier] == U_HEAVY_TRANSPORT { 520 } else { 300 };

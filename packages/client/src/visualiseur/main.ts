@@ -10,13 +10,13 @@ import { loadModelTextures } from "../render/textures.ts";
 import { loadScultaModels } from "../models/scultaLoad.ts";
 import { UNIT_MODELS } from "../../../../assets/models/units.ts";
 import { BUILDING_MODELS } from "../../../../assets/models/buildings.ts";
-import { unitStats, targetsOf, fmtStat, fmtSecs, fmtTiles, fmtRange, fmtShot, TICKS_PER_SEC, type WeaponStats } from "../game/unitStats.ts";
+import { unitStats, weaponName, targetsOf, fmtStat, fmtSecs, fmtTiles, fmtRange, fmtShot, TICKS_PER_SEC, type WeaponStats } from "../game/unitStats.ts";
 import { UNIT_DESCS } from "../game/unitDescs.ts";
 import { BUILDING_DESCS } from "../game/buildingDescs.ts";
 import { sprite } from "../ui/sprites.ts";
 import { entryOrder, type Entry } from "./entries.ts";
 import { animState, animsFor, bodyDrop, bodySurge, pivotMatrix, pivotRoles, strideOf, type AnimKey, type PivotRole } from "./animate.ts";
-import { Stand, type StandGun } from "./stand.ts";
+import { gunsOf, Stand, type StandGun } from "./stand.ts";
 import { DALLE_Y, extPlace, slotKey } from "../../../../assets/models/legataires.ts";
 import { TILE } from "./shots.ts";
 import { startsOrbit } from "./orbit.ts";
@@ -262,7 +262,7 @@ let shotAge = 9;
 function gunName(wi: number): string {
   const w = data.weapons[wi];
   const fam = w.fam !== undefined && w.fam >= 0 ? data.families?.fam[w.fam] : "";
-  return `${fam || "Arme"} · ${fmtTiles(w.range)}`;
+  return `${weaponName(wi) || fam || "Arme"} · ${fmtTiles(w.range)}`;
 }
 /** type de l'unité montrée (-1 : bâtiment) : le stand fait partir ses tirs des bouches de ses armes */
 let shooter = -1;
@@ -295,7 +295,7 @@ function setGuns(list: number[], bay?: [number, number, number, number, number] 
 function aimGuns(reset: boolean): void {
   const wi = Number(gunSel.value);
   const ofSlab = (g: StandGun) => (typeof g === "number" ? g : g.wi) === wi;
-  const pick: StandGun[] = drone && wi === drone.wi ? [drone] : wi >= 0 ? [...guns.filter((g) => g === wi), ...slabGuns.filter(ofSlab)] : [...guns, ...slabGuns, ...(drone ? [drone] : [])];
+  const pick: StandGun[] = drone && wi === drone.wi ? [drone] : wi >= 0 ? [...gunsOf(data, guns, wi), ...slabGuns.filter(ofSlab)] : [...guns, ...slabGuns, ...(drone ? [drone] : [])];
   stand.setWeapons(pick, shooter);
   const { min, max } = stand.reach();
   rangeIn.min = String(min);
@@ -407,7 +407,7 @@ function costHtml(cost: [number, number][]): string {
 }
 function weaponHtml(w: WeaponStats): string {
   const parts = [
-    `<b>${w.count > 1 ? `${w.count} × ` : ""}${esc(w.fam || "Arme")}</b> · ${esc(w.targets)}`,
+    `<b>${w.count > 1 ? `${w.count} × ` : ""}${esc(w.name || w.fam || "Arme")}</b> · ${esc(w.targets)}`,
     w.spin
       ? `${fmtShot(w)} dégâts toutes les ${fmtSecs(w.spin.from)}, puis toutes les ${fmtSecs(w.every)} après ${fmtSecs(w.spin.secs)} de tir · <b>${fmtStat(w.dps)}</b> dégâts/s lancée`
       : `${fmtShot(w)} dégâts toutes les ${fmtSecs(w.every)} · <b>${fmtStat(w.dps)}</b> dégâts/s`,

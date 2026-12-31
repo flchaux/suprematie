@@ -49,6 +49,16 @@ describe("usure des arêtes", () => {
     expect(cy.on).toBeLessThan(cy.all);
   });
 
+  it("un flanc incliné (`slope`) n'est pas une arête : rien, et il reste dans la version allégée", () => {
+    const deck: Part = { shape: "extrude", profile: [[-1, -1], [1, -1], [1, 1], [-1, 1]], depth: 0.6, bevel: 0.25, slope: true, rot: [-90, 0, 0], pos: [0, 0.5, 0], color: "faction" };
+    const b = buildModel({ parts: [deck, { shape: "box", size: [0.1, 0.1, 0.1], pos: [0, 1.2, 0], color: "steel", fine: true }] });
+    expect(marked(b.body).on).toBe(0);
+    const plain = buildModel(one({ ...deck, slope: false }));
+    expect(marked(plain.body).on).toBeGreaterThan(0);
+    // la dalle allégée garde ses flancs : plus de triangles que le bloc sans chanfrein
+    expect(b.bodyLo!.getAttribute("position").count).toBeGreaterThan(12 * 3);
+  });
+
   it("rien sur un bloc, un cylindre sans chanfrein ni dans la version allégée", () => {
     expect(marked(buildModel(one({ shape: "box", size: [1, 1, 1], rot: [20, 30, 0], color: "faction" })).body).on).toBe(0);
     expect(marked(buildModel(one({ shape: "cylinder", sides: 8, radius: 0.3, height: 0.5, color: "steel" })).body).on).toBe(0);

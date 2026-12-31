@@ -1,10 +1,11 @@
 // Rendu des entités, morts animées (logique pure : render/deathAnim.ts). À la mort d'une unité qu'on voyait (événement
 // UNIT_DIED, `unitDied`) : un marcheur s'effondre, jambes repliées, et son épave garde cette pose ; un appareil part en
-// vrille jusqu'au sol (explosion et épave à l'impact) ; un navire gîte et coule, un sous-marin plonge ; un véhicule à
-// tourelle perd sa tourelle, qui monte en tournoyant et retombe à côté de la coque (aussi pour une tourelle de défense,
-// `buildingDied`) ; un organisme s'affaisse et se dégonfle. Les pièces qui bougent sont celles du modèle : la carcasse
-// calcinée de l'épave et ses pièces mobiles calcinées de même (machines), le modèle de l'unité (organismes). L'épave
-// de la simulation reste cachée tant que l'animation la remplace.
+// vrille jusqu'au sol (explosion et épave à l'impact) ; un vaisseau géant gîte et s'abat en flammes, entier jusqu'au sol,
+// des explosions le long de sa coque ; un navire gîte et coule, un sous-marin plonge ; un véhicule à tourelle perd sa
+// tourelle, qui monte en tournoyant et retombe à côté de la coque (aussi pour une tourelle de défense, `buildingDied`) ;
+// un organisme s'affaisse et se dégonfle. Les pièces qui bougent sont celles du modèle : la carcasse calcinée de l'épave
+// et ses pièces mobiles calcinées de même (machines), le modèle de l'unité (organismes, vaisseau géant). L'épave de la
+// simulation reste cachée tant que l'animation la remplace.
 import * as THREE from "three/webgpu";
 import { Layer, WRECK_WORDS, type Frame } from "@supreme/shared";
 import { parseCond, parseRecoil } from "../../models/generator.ts";
@@ -14,7 +15,7 @@ import { splayLegs, splayMatrix } from "../splayLegs.ts";
 import { setTeamColor } from "../materials.ts";
 import { groundHeight, HSCALE } from "../terrain.ts";
 import {
-  blendPose, collapseK, COLLAPSE_TIME, DEFLATE_REST, DEFLATE_SINK, DEFLATE_TIME, deflatePose, DIVE_TIME, FADE, fadeK, flightQuat, FOLD_HIP, FOLD_KNEE, LINGER, newSpiral, newToss, planSpiral,
+  blendPose, collapseK, COLLAPSE_TIME, DEFLATE_REST, DEFLATE_SINK, DEFLATE_TIME, deflatePose, DIVE_TIME, FADE, fadeK, flightQuat, FOLD_HIP, FOLD_KNEE, GIANT_R, giantFall, giantPose, LINGER, newSpiral, newToss, planSpiral,
   planToss, rotOf, SINK_TIME, sinkPose, spiralPose, SPLAY_SPREAD, TOSS_FADE, TOSS_LINGER, tossPose, wreckPose, type Deflate, type FlightPose, type Spiral, type Toss, type TossPose,
 } from "../deathAnim.ts";
 import type { Entities } from "../entities.ts";
@@ -27,6 +28,15 @@ const M_DEFLATE = 2;
 const M_SPIRAL = 3;
 const M_SINK = 4;
 const M_TOSS = 5;
+const M_FALL = 6;
+/** Vaisseau géant qui tombe : une explosion sur sa coque toutes les BOOM_EVERY secondes. */
+const BOOM_EVERY = 0.3;
+/** Après l'impact d'un appareil, l'épave de la simulation reprend la place au bout de HANDOVER secondes : les effets de
+ * l'impact ont alors été joués. */
+const HANDOVER = 0.25;
+/** Un impact pas encore joué garde sa mort en vie LATE secondes de plus : à deux ou trois images par seconde, ou en
+ * replay accéléré, une seule image couvre toute la fin de la chute. */
+const LATE = 2;
 /** morts animées en même temps (au plus) */
 const DEATH_MAX = 64;
 /** instances par pièce calcinée (comme les épaves) */
@@ -90,6 +100,9 @@ interface Death {
   sub: boolean;
   /** effets déjà joués (bit 1 : impact ou fin de chute) */
   done: number;
+  /** vaisseau géant : durée de sa chute (s) et explosions déjà jouées */
+  fall: number;
+  booms: number;
   /** fin de l'animation (s depuis t0) */
   end: number;
   hull: THREE.Quaternion;
@@ -239,7 +252,7 @@ function alloc(e: Entities): Death | null {
   if (D.list.length >= DEATH_MAX) return null;
   const d: Death = {
     live: false, mode: 0, model: 0, owner: 0, t0: 0, sx: 0, sz: 0, x0: 0, y0: 0, z0: 0, yaw: 0, torso: 0, phase: 0, amp: 0, seed: 0, sc: 1, size: 1,
-    simWreck: false, sub: false, done: 0, end: 0, hull: new THREE.Quaternion(), wreck: new THREE.Matrix4(), spiral: newSpiral(), toss: newToss(),
+    simWreck: false, sub: false, done: 0, fall: 0, booms: 0, end: 0, hull: new THREE.Quaternion(), wreck: new THREE.Matrix4(), spiral: newSpiral(), toss: newToss(),
   };
   D.list.push(d);
   return d;
@@ -261,6 +274,7 @@ function begin(e: Entities, d: Death, mode: number, model: number, f: Frame, sx:
   d.sx = sx;
   d.sz = sz;
   d.done = 0;
+  d.booms = 0;
   d.seed = (Math.abs(sx * 31 + sz * 17) >>> 0) % 997;
   e.deaths.n++;
 }
@@ -293,7 +307,7 @@ export function unitDied(e: Entities, f: Frame, sx: number, sz: number, kind: nu
   const creature = def.bio || def.key.startsWith("beast_");
   const air = def.layer === Layer.Air;
   const naval = def.layer === Layer.Naval || def.layer === Layer.Sub;
-  const mode = creature ? M_DEFLATE : air ? M_SPIRAL : naval ? M_SINK : parts.walker ? M_COLLAPSE : parts.toss.length ? M_TOSS : 0;
+  const mode = creature ? M_DEFLATE : air ? (def.radius / TILE >= GIANT_R ? M_FALL : M_SPIRAL) : naval ? M_SINK : parts.walker ? M_COLLAPSE : parts.toss.length ? M_TOSS : 0;
   if (!mode) return;
   const d = alloc(e);
   if (!d) return;
@@ -320,7 +334,10 @@ export function unitDied(e: Entities, f: Frame, sx: number, sz: number, kind: nu
   else if (mode === M_SPIRAL) {
     const water = e.map.waterLevel * HSCALE;
     planSpiral(d.spiral, d.x0, d.y0, d.z0, face, def.tier === 6, d.seed, x, z, (px, pz) => Math.max(groundHeight(e.map, px, pz), water));
-    d.end = d.spiral.dur + (d.simWreck ? 0 : LINGER + FADE);
+    d.end = d.spiral.dur + (d.simWreck ? HANDOVER : LINGER + FADE);
+  } else if (mode === M_FALL) {
+    d.fall = giantFall(d.y0 - Math.max(g, e.map.waterLevel * HSCALE));
+    d.end = d.fall + (d.simWreck ? HANDOVER : LINGER + FADE);
   } else startToss(e, d, parts, x, z, def.radius / TILE);
   if (d.simWreck) e.deaths.hiding++;
 }
@@ -394,50 +411,118 @@ function expire(e: Entities, simT: number): void {
   for (const d of D.list) {
     if (!d.live) continue;
     const t = simT - d.t0;
-    if (t <= d.end && t > -2) continue;
+    const crash = (d.mode === M_SPIRAL || d.mode === M_FALL) && !(d.done & 1);
+    if (t <= d.end + (crash ? LATE : 0) && t > -2) continue;
     d.live = false;
     D.n--;
     if (d.simWreck) D.hiding--;
   }
 }
 
-/** Organismes qui meurent : le modèle de l'unité s'affaisse et se dégonfle (avant la fin des maillages des unités). */
+/** Modèle de l'unité, corps en `BODY` (échelle `sc`), à la couleur `col` ; pièces mobiles figées, repliées de `k`. */
+function putModel(e: Entities, d: Death, parts: Parts, k: number, col: THREE.Color): void {
+  const km = parts.km;
+  const sc = d.sc;
+  km.ensure(km.n + 1);
+  km.body!.mesh.setMatrixAt(km.n, BODY);
+  setTeamColor(km.body!, km.n, col);
+  for (let i = 0; i < km.pivots.length; i++) {
+    const p = km.pivots[i];
+    const info = parts.info[i];
+    if (!info || info.skip) continue;
+    const at = p.cond ? p.n++ : km.n;
+    pivotLocal(LOC, info, k, d.phase, d.amp, d.torso).scale(S0.set(sc, sc, sc));
+    BASE.copy(BODY).scale(S0.set(1 / sc, 1 / sc, 1 / sc)).multiply(LOC);
+    p.tm.mesh.setMatrixAt(at, BASE);
+    setTeamColor(p.tm, at, col);
+  }
+  km.n++;
+}
+
+/**
+ * Morts dessinées avec le modèle de l'unité (avant la fin des maillages des unités) : organisme qui s'affaisse et se
+ * dégonfle, vaisseau géant qui tombe.
+ */
 export function drawDeathUnits(e: Entities, ctx: FrameCtx): void {
   const { strategic, simT, cslot } = ctx;
   expire(e, simT);
   if (strategic || !e.deaths.n) return;
   for (const d of e.deaths.list) {
-    if (!d.live || d.mode !== M_DEFLATE || !inView(ctx, d.x0, d.z0)) continue;
+    if (!d.live || (d.mode !== M_DEFLATE && d.mode !== M_FALL) || !inView(ctx, d.x0, d.z0, d.size)) continue;
     const t = Math.max(0, simT - d.t0);
-    deflatePose(t, DF);
     const parts = e.deaths.parts.get(d.model);
     if (!parts) continue;
+    if (d.mode === M_FALL) {
+      if (t < d.fall) giantFalls(e, ctx, d, parts, t);
+      continue;
+    }
+    deflatePose(t, DF);
     const km = parts.km;
-    km.ensure(km.n + 1);
     const sc = d.sc;
     const g = groundHeight(e.map, d.x0, d.z0);
     const y = d.y0 + (Math.min(d.y0, g + km.height * 0.02) - d.y0) * DF.k - DF.sink * km.height * 1.1;
     Q0.copy(d.hull).multiply(Q1.setFromAxisAngle(AX.set(0, 0, 1), (d.seed & 1 ? 1 : -1) * DF.tilt));
     BODY.compose(V0.set(d.x0, y, d.z0), Q0, S0.set(sc * DF.sxz, sc * DF.sy, sc * DF.sxz));
-    km.body!.mesh.setMatrixAt(km.n, BODY);
-    const col = tmpC.copy(e.teamColors[cslot(d.owner)]).multiplyScalar(1 - 0.45 * DF.k);
-    setTeamColor(km.body!, km.n, col);
-    for (let i = 0; i < km.pivots.length; i++) {
-      const p = km.pivots[i];
-      const info = parts.info[i];
-      if (!info || info.skip) continue;
-      const at = p.cond ? p.n++ : km.n;
-      pivotLocal(LOC, info, DF.k, d.phase, d.amp, d.torso).scale(S0.set(sc, sc, sc));
-      BASE.copy(BODY).scale(S0.set(1 / sc, 1 / sc, 1 / sc)).multiply(LOC);
-      p.tm.mesh.setMatrixAt(at, BASE);
-      setTeamColor(p.tm, at, col);
-    }
-    km.n++;
+    putModel(e, d, parts, DF.k, tmpC.copy(e.teamColors[cslot(d.owner)]).multiplyScalar(1 - 0.45 * DF.k));
   }
 }
 
-function inView(ctx: FrameCtx, x: number, z: number): boolean {
-  return x > ctx.vx0 - 6 && x < ctx.vx1 + 6 && z > ctx.vz0 - 6 && z < ctx.vz1 + 6;
+/** Vaisseau géant, `t` secondes après sa mort : il tombe, entier et en flammes, des explosions le long de sa coque. */
+function giantFalls(e: Entities, ctx: FrameCtx, d: Death, parts: Parts, t: number): void {
+  const { dt, fx } = ctx;
+  giantPose(BODY, t, d.fall, d.seed & 1 ? 1 : -1, d.x0, d.y0, d.z0, d.yaw, d.sc, d.wreck);
+  // (ses couleurs s'éteignent en tombant)
+  putModel(e, d, parts, 0, tmpC.copy(e.teamColors[ctx.cslot(d.owner)]).multiplyScalar(1 - (0.8 * t) / d.fall));
+  if (dt <= 0) return;
+  const at = e.hulls.spotsOf(d.model - 1, parts.km, BODY);
+  const n = at.length / 3;
+  fx.burning(d.seed, BODY.elements[12], BODY.elements[13], BODY.elements[14], parts.km.height, d.size / 2, 1, dt, at);
+  for (let k = Math.floor(dt * 18 + Math.random()); k > 0; k--) {
+    const i = Math.floor(Math.random() * n) * 3;
+    SP.x = at[i] + Math.random() - 0.5;
+    SP.y = at[i + 1];
+    SP.z = at[i + 2] + Math.random() - 0.5;
+    SP.vx = 0;
+    SP.vy = 1;
+    SP.vz = 0;
+    SP.life = 2 + Math.random();
+    SP.s0 = 1;
+    SP.s1 = 3.6;
+    SP.c0 = SMOKE0;
+    SP.c1 = SMOKE1;
+    SP.a = 0.6;
+    SP.drag = 1;
+    fx.smoke.spawn(SP);
+  }
+  const due = Math.floor(t / BOOM_EVERY) + 1;
+  if (due === d.booms) return;
+  d.booms = due;
+  const i = ((d.seed + due * 5) % n) * 3;
+  fx.explosion(at[i], at[i + 2], 1.4 + ((due * 3) % 5) * 0.4, 1, at[i + 1] - surfaceAt(e, at[i], at[i + 2]));
+}
+
+/** Il touche le sol : grande explosion et onde, d'autres le long de la coque, et l'épave brûle sur toute sa longueur. */
+function giantLands(e: Entities, ctx: FrameCtx, d: Death, parts: Parts): void {
+  const { fx, cslot } = ctx;
+  const x = d.sx / TILE, z = d.sz / TILE;
+  const dry = groundHeight(e.map, x, z) > e.map.waterLevel * HSCALE + 0.01;
+  const at = e.hulls.spotsOf(d.model - 1, parts.km, d.wreck);
+  fx.explosion(x, z, d.size * 0.45, 2, 0);
+  fx.wreckage(x, z, d.size, e.teamColors[cslot(d.owner)], false, 0, dry);
+  for (let i = 0; i < at.length; i += 6) {
+    fx.explosion(at[i], at[i + 2], 3, 1, Math.max(0, at[i + 1] - surfaceAt(e, at[i], at[i + 2])));
+    if (dry) fx.ignite(at[i], at[i + 2], Math.max(0.2, at[i + 1] - groundHeight(e.map, at[i], at[i + 2])), 1.5, 50 + 8 * i);
+  }
+  e.crashes.push({ x, z, r: d.size / 2 });
+}
+
+/** Hauteur du sol, ou de l'eau si elle est plus haute. */
+const surfaceAt = (e: Entities, x: number, z: number): number => Math.max(groundHeight(e.map, x, z), e.map.waterLevel * HSCALE);
+
+/** (x, z) est-il dans la zone vue, élargie pour une unité de largeur `size` ? */
+function inView(ctx: FrameCtx, x: number, z: number, size = 0): boolean {
+  const m = Math.max(6, size);
+  return x > ctx.vx0 - m && x < ctx.vx1 + m && z > ctx.vz0 - m && z < ctx.vz1 + m;
 }
 
 /** Carcasse calcinée d'un modèle à la matrice `m` (comme une épave). */
@@ -526,8 +611,16 @@ export function drawDeathWrecks(e: Entities, ctx: FrameCtx): void {
           fx.explosion(s.ex, s.ez, Math.max(0.6, d.size * 0.6), 1, 0);
           fx.wreckage(s.ex, s.ez, d.size, e.teamColors[cslot(d.owner)], false, 0, s.ey > water + 0.01);
         }
-        if (d.simWreck || !inView(ctx, s.ex, s.ez)) continue;
-        putBody(e, d.model, sinkBy(BODY.copy(d.wreck), fadeK(t - s.dur) * km.height * 1.2));
+        if (!inView(ctx, s.ex, s.ez)) continue;
+        putBody(e, d.model, sinkBy(BODY.copy(d.wreck), d.simWreck ? 0 : fadeK(t - s.dur) * km.height * 1.2));
+      } else if (d.mode === M_FALL) {
+        // (jusqu'au sol : drawDeathUnits)
+        if (t < d.fall) continue;
+        if (!(d.done & 1)) {
+          d.done |= 1;
+          giantLands(e, ctx, d, parts);
+        }
+        if (inView(ctx, x, z, d.size)) putBody(e, d.model, sinkBy(BODY.copy(d.wreck), d.simWreck ? 0 : fadeK(t - d.fall) * km.height * 1.2));
       } else if (d.mode === M_SINK) {
         if (!inView(ctx, x, z)) continue;
         sinkPose(BODY, t, d.sub, d.seed & 1 ? 1 : -1, d.x0, d.y0, d.z0, d.yaw, sc, d.wreck);

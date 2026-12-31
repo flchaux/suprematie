@@ -95,8 +95,9 @@ export const EV = {
   /** éclosion d'un œuf de la Souche : x, y, type de l'œuf | type de l'organisme << 8, joueur | orientation << 8 */
   HATCH: 48,
   /** une unité sort visiblement de sa source (usine, couveuse, nid, porteur, transport qui débarque) : identifiant de
-   * l'unité, source (type, bits 0-7 | 1 << 8 si c'est une unité | orientation << 16 : `facing`, ou `dir` d'un bâtiment),
-   * x, y du centre de la source (sim/src/sorties.rs) */
+   * l'unité, source (type, bits 0-7 | 1 << 8 si c'est une unité | place dans ses hangars, à partir de 1, << 9 (vaisseau
+   * amiral des Anciens : `exitSlot` ; 0 : sans place) | orientation << 16 : `facing`, ou `dir` d'un bâtiment), x, y du
+   * centre de la source (sim/src/sorties.rs) */
   UNIT_OUT: 120,
   /** une unité monte à bord d'un transport (ou rentre dans sa remorque, son atelier) : mêmes mots que UNIT_OUT */
   UNIT_IN: 121,
@@ -440,6 +441,9 @@ export function parseFrame(buf: Int32Array): Frame {
   return f;
 }
 
+/** Place des hangars (à partir de 0) dans le mot « source » d'un événement UNIT_OUT ou UNIT_IN ; -1 : sans place. */
+export const exitSlot = (src: number): number => ((src >>> 9) & 0x7f) - 1;
+
 /** lvl : vétérance (0 à 5) */
 export interface BotUnit { id: number; kind: number; owner: number; x: number; y: number; hp: number; lvl: number; order: number; nOrders: number; carried: boolean; cargo: number }
 export interface BotBuilding { ref: number; kind: number; owner: number; dir: number; x: number; y: number; hp: number; build: number; working: boolean; stalled: boolean; unpowered: boolean; ammo: number; charged: boolean; queue: number; recipe: number; /** niveau d'amélioration */ level: number; /** amélioration en cours */ upgrading: boolean }
@@ -507,6 +511,9 @@ export interface ModView {
   /** Cité des Anciens : chantier de bâtiment en cours, dalle (de 0), bâtiment (1 à 9) et avancement (0 à 1) */
   /** Anciens : chantiers de dalle en cours, dans l'ordre de lancement (plusieurs à la fois) */
   sites?: { slot: number; kind: number; done: number }[];
+  /** Vaisseau amiral des Anciens : vaisseaux d'attaque à bord (les premières places de ses hangars), charge de son bouclier (0 à 1) */
+  aboard?: number;
+  charge?: number;
 }
 /** Drapeau (troisième mot) d'une entrée de cocon ou de Chimère dans la liste des améliorations. */
 export const CHIMERA_VIEW_FLAG = 1 << 31;
@@ -524,6 +531,9 @@ export const CITE_VIEW_JOB = 1 << 8;
 /** Sous CITE_VIEW_FLAG : améliorations de la Cité au-delà du cinquième emplacement ; deuxième mot : emplacements 5 à 7, un
  * octet chacun (sim legataires::batiments::VIEW_MODS). */
 export const CITE_VIEW_MODS = 1 << 9;
+/** Drapeau (troisième mot) d'une entrée de vaisseau amiral des Anciens (sim legataires::porteur::view_words) ; deuxième mot :
+ * vaisseaux d'attaque à bord | charge du bouclier (‰) << 8. */
+export const CARRIER_VIEW_FLAG = 1 << 29;
 /** Dalles de la Cité (sim legataires::croissance::STAGES). */
 export const CITE_SLOTS = 36;
 /**
@@ -557,6 +567,10 @@ export function frameMods(f: Frame): Map<number, ModView> {
     const hi = f.buf[o + 2];
     if (hi & CHIMERA_VIEW_FLAG) {
       m.set(f.buf[o] >>> 0, { mods: [], job: 0, traits: lo & 0xffff, n: (lo >>> 16) & 7 });
+      continue;
+    }
+    if (hi & CARRIER_VIEW_FLAG) {
+      m.set(f.buf[o] >>> 0, { mods: [], job: 0, aboard: lo & 0xff, charge: Math.min(1, ((lo >>> 8) & 0x7ff) / 1000) });
       continue;
     }
     if (hi & CITE_VIEW_FLAG) {

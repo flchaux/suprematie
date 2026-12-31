@@ -1,7 +1,8 @@
 //! Le lien des Anciens (docs/spec/races.md, « Le lien ») : autour de leur Cité, posée ou en vol, dans un rayon de
 //! RANGE_BASE cases plus RANGE_DALLE par dalle ajoutée, leurs unités rechargent leur bouclier (de vide à plein en
 //! SHIELD_TICKS) et regagnent HEAL_PM ‰ de leurs PV par seconde. Hors du lien, rien ne recharge ni ne répare, sauf le
-//! bouclier du croiseur, qui a son générateur à bord : de vide à plein en OWN_SHIELD_TICKS, au même prix. Le
+//! bouclier du croiseur, qui a son générateur à bord : de vide à plein en OWN_SHIELD_TICKS, au même prix, et celui du
+//! vaisseau amiral, dont le générateur fait tout le travail, dans le lien comme au loin : AMIRAL_SHIELD_TICKS. Le
 //! vaisseau amiral relaie le lien autour de lui (flotte.rs), et chaque avant-poste à LIEN_R cases (avant_postes.rs).
 
 use super::*;
@@ -12,6 +13,9 @@ pub const RANGE_DALLE: i32 = 2;
 pub const SHIELD_TICKS: i32 = 400;
 /// Bouclier du croiseur hors du lien : de vide à plein en 60 s (23 décembre 2026).
 pub const OWN_SHIELD_TICKS: i32 = 1200;
+/// Bouclier du vaisseau amiral, partout : de vide à plein en 5 min (100 points par seconde, 50 E). À la vitesse du lien, ses
+/// 30 000 points videraient le compte.
+pub const AMIRAL_SHIELD_TICKS: i32 = 6000;
 
 /// Durée de recharge (ticks, de vide à plein) du bouclier de l'unité `s` là où elle est ; None : il ne se recharge pas
 /// (hors du lien) ou pas ici (la Cité : energie.rs).
@@ -19,6 +23,8 @@ pub fn shield_ticks(w: &World, s: usize) -> Option<i32> {
     let kind = w.units.kind[s];
     if is_cite(kind) {
         None
+    } else if kind == U_L_AMIRAL {
+        Some(AMIRAL_SHIELD_TICKS)
     } else if inside(w, s) {
         Some(SHIELD_TICKS)
     } else {

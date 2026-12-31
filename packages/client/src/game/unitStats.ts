@@ -11,8 +11,16 @@ const M_NAVAL = 2;
 const M_SUB = 4;
 const M_AIR = 8;
 
+/** Armes qui ont un nom (rang dans WEAPONS, sim/src/data.rs) : celles du vaisseau amiral des Anciens, quatre sortes de la même
+ * famille. */
+const WEAPON_NAMES: Record<number, string> = { 178: "Rayon de proue", 191: "Batteries à plasma", 192: "Canons de flanc", 193: "Tourelles antiaériennes" };
+/** Nom de l'arme `wi`, "" si elle n'en a pas. */
+export const weaponName = (wi: number): string => WEAPON_NAMES[wi] ?? "";
+
 /** Une arme de l'unité (deux armes identiques n'en font qu'une, `count` 2). */
 export interface WeaponStats {
+  /** nom de l'arme (`weaponName`) ; absent : elle se présente par sa famille */
+  name?: string;
   /** famille de l'arme (« Balles », « Explosif »…), "" sans données */
   fam: string;
   count: number;
@@ -86,7 +94,9 @@ export function unitStats(d: GameData, kind: number, lvl = 0): UnitStats {
       prev.dps += perShot / every;
       continue;
     }
+    const name = weaponName(wi);
     byWeapon.set(wi, {
+      ...(name ? { name } : {}),
       fam: (w.fam !== undefined && w.fam >= 0 ? d.families?.fam[w.fam] : "") ?? "",
       count: 1,
       perShot,
