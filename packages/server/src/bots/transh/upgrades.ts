@@ -1,11 +1,11 @@
 // Améliorations des Transhumants (Arche, modules, chariots ; celles des unités de combat passent par les gabarits,
 // voir workshop.ts). Une installation à la fois, dans l'ordre de la personnalité, quand la recherche est faite et
-// que les réserves à portée (30 cases) et les relevés la paient sans priver la recherche.
+// que les réserves à portée (30 cases) la paient (les améliorations ne coûtent pas de relevés depuis le 31 décembre
+// 2026 : elles ne prennent plus rien à la recherche).
 import type { ArkInfo, Cmd } from "@supreme/shared";
 import { BUILD_FULL, installMod } from "@supreme/shared";
 import type { TranshAI } from "./ai.ts";
 import { GEYSER } from "./camp.ts";
-import { researchReserve } from "./research.ts";
 import { aaPressure, AA_RESPONSE } from "../strategy.ts";
 
 /** Améliorations de l'Arche qui passent devant sous une menace aérienne (tourelles, mises en antiaérien). */
@@ -71,8 +71,6 @@ export function upgradesThink(ai: TranshAI, out: Cmd[]): void {
   if (combat < 5 && ai.tick < 8 * MIN && !ai.underPressure) return;
   if (ai.modSave && ai.tick > ai.modSave.until) ai.modSave = null;
   const mods = ai.ctx.data.mods as ModDef[];
-  const rel = ai.ids.item.releves;
-  const spare = ai.stock(rel) - researchReserve(ai);
   const ix = new Map(mods.map((m, i) => [m.key, i]));
   let looked = 0;
   // aviation ennemie : les tourelles de l'Arche d'abord (elles passent en antiaérien, ark.ts `arkAA`)
@@ -85,9 +83,6 @@ export function upgradesThink(ai: TranshAI, out: Cmd[]): void {
     if (m.tech && !ai.has(m.tech)) continue;
     // l'Arche s'équipe une fois l'économie lancée (ses améliorations coûtent cher en plaques)
     if (m.host === ai.ids.u.ark && ai.tick < 8 * MIN && (ai.my.bByKind.get(ai.ids.b.t_furnace)?.length ?? 0) < ai.tp.armyFirst) continue;
-    const needRel = m.cost.find((c) => c[0] === rel)?.[1] ?? 0;
-    if (needRel > spare - 5) continue;
-    const items = m.cost.filter(([it]) => it !== rel);
     for (const [ref, unit] of hostsFor(ai, m)) {
       const k = `${ref}:${i}`;
       if (ai.tick - (ai.modTried.get(k) ?? -1e9) < 3 * MIN) continue;
@@ -113,7 +108,7 @@ export function upgradesThink(ai: TranshAI, out: Cmd[]): void {
       // pas de quoi payer : les unités de combat attendent un peu que les réserves se remplissent (au plus 30 s,
       // une fois toutes les deux minutes et demie), l'économie continue
       if (!ai.modSave && ai.tick >= ai.modSaveNext) {
-        ai.modSave = { cost: items, until: ai.tick + 600 };
+        ai.modSave = { cost: m.cost, until: ai.tick + 600 };
         ai.modSaveNext = ai.tick + 3000;
       }
       return;

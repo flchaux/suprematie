@@ -314,7 +314,7 @@ fn the_workshop_delivers_equipped_units_and_pays_for_it() {
     steps(&mut w, 30);
     assert!(w.buildings[b].working);
     assert_eq!(w.buildings[b].kit, set_of(M_RIDER_LONG, M_RIDER_PLATE, 0), "équipement payé au début");
-    assert_eq!(w.players[0].purse[RELEVES as usize], rel - 8, "relevés des deux améliorations");
+    assert_eq!(w.players[0].purse[RELEVES as usize], rel, "pas de relevés (31 décembre 2026)");
     assert!(stock_has(&w.units.cold[s].hold, STEEL) + 8 <= steel, "acier des deux améliorations");
     steps(&mut w, 900);
     let u = (0..w.units.alive.len()).find(|&u| w.units.alive[u] && w.units.kind[u] == U_RIDER).expect("sorti");
@@ -325,13 +325,15 @@ fn the_workshop_delivers_equipped_units_and_pays_for_it() {
     for it in 1..=ENERGY_CELL {
         crate::buildings::factory_put(&mut w.buildings[b], it, 16);
     }
-    let rel = w.players[0].purse[RELEVES as usize];
+    let steel = stock_has(&w.units.cold[s].hold, STEEL);
     steps(&mut w, 70);
-    assert_eq!(w.players[0].purse[RELEVES as usize], rel - 8);
+    assert_eq!(stock_has(&w.units.cold[s].hold, STEEL), steel - 8);
     order(&mut w, 0, O_FACTORY_QUEUE, &[r, U_RIDER as i32, -1]);
-    assert_eq!((w.players[0].purse[RELEVES as usize], w.buildings[b].kit), (rel, 0));
-    // sans relevés : l'unité sort nue et s'équipera plus tard
-    w.players[0].purse[RELEVES as usize] = -1000;
+    // (l'acier de l'équipement revient, avec ce que l'atelier avait reçu pour l'unité)
+    assert!(stock_has(&w.units.cold[s].hold, STEEL) >= steel && w.buildings[b].kit == 0);
+    let steel = stock_has(&w.units.cold[s].hold, STEEL);
+    // sans acier à portée : l'unité sort nue et s'équipera plus tard
+    crate::drones::take(&mut w.units.cold[s].hold, STEEL, steel);
     order(&mut w, 0, O_FACTORY_QUEUE, &[r, U_RIDER as i32, 1]);
     for it in 1..=ENERGY_CELL {
         crate::buildings::factory_put(&mut w.buildings[b], it, 16);
@@ -339,7 +341,7 @@ fn the_workshop_delivers_equipped_units_and_pays_for_it() {
     steps(&mut w, 900);
     let v = (0..w.units.alive.len()).find(|&v| w.units.alive[v] && w.units.kind[v] == U_RIDER && v != u).expect("sorti");
     assert_eq!((w.units.cold[v].mods, w.units.cold[v].want), (0, set_of(M_RIDER_LONG, M_RIDER_PLATE, 0)));
-    w.players[0].purse[RELEVES as usize] = 100;
+    put(&mut w.units.cold[s].hold, STEEL, steel);
     steps(&mut w, 700);
     assert_eq!(w.units.cold[v].mods as u32, set_of(M_RIDER_LONG, M_RIDER_PLATE, 0));
 }

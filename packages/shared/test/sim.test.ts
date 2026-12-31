@@ -104,7 +104,9 @@ describe("données", () => {
     const cart = data.units.findIndex((u) => u.key === "t_shield_cart");
     expect(data.mods.filter((m) => m.host === cart).map((m) => [m.slot, m.rank])).toEqual([[0, 1], [0, 2], [0, 3], [0, 1], [1, 1], [1, 2], [1, 3], [2, 1], [2, 2]]);
     for (const key of ["tracker", "rider", "harrow", "towed_gun", "ram", "mastiff", "shepherd", "t_roll_droid"]) expect(new Set(data.mods.filter((m) => data.units[m.host]?.key === key).map((m) => m.slot)), key).toEqual(new Set([0, 1, 2]));
-    expect(data.mods.find((m) => m.key === "ark_turrets2")?.cost).toContainEqual([30, 40]);
+    // pas de relevés (objet 30) dans le coût d'une amélioration (31 décembre 2026)
+    expect(data.mods.find((m) => m.key === "ark_turrets2")?.cost).toEqual([[8, 20], [10, 20], [12, 8]]);
+    expect(data.mods.some((m) => m.cost.some(([it]) => it === 30))).toBe(false);
     // une unité de commandement par race (la Cité des Anciens, posée ou en vol)
     expect(data.units.filter((u) => u.commander).map((u) => u.key)).toEqual(["commander", "queen", "ark", "cite", "cite_vol"]);
     expect(data.units[0].key).toBe("commander");

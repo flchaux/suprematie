@@ -37,7 +37,7 @@ export const ITEM_DESCS: Record<string, string> = {
   masse: "Ressource des Anciens : les collecteurs la tirent des gisements de fer, de cuivre et de silicium. Paie les unités et la croissance de la Cité.",
   energie: "Ressource des Anciens : produite par le cœur de la Cité et tirée par les collecteurs de l'hydrocarbure, du cristal et des geysers. Paie les unités, la recherche et le bouclier.",
   metal_ore: "Minerai des Transhumants qui ont la Fonte mixte : leur foreuse le tire du fer comme du cuivre, leur fonderie en fait des plaques de fer ou de cuivre.",
-  releves: "Paient recherches et améliorations. S'obtiennent en explorant et en détruisant.",
+  releves: "Paient la recherche des Transhumants. S'obtiennent en explorant et en détruisant.",
 };
 
 const CRAFTERS = ["Fonderie", "Assembleur", "Raffinerie", "Usine chimique"];

@@ -54,7 +54,7 @@
         {#if ui.race === 2}
           <h3>Transhumants</h3>
           <ul>
-            <li><b>Améliorations</b> : sélectionnez l'<b>Arche</b> seule. Elle a cinq emplacements (armement, coque, pont, mobilité, soutien) ; chacun ne garde qu'une branche. Une amélioration coûte des composants (soute de l'Arche, réserves et soutes repliées à moins de 30 cases) et des relevés, et s'installe en 25 à 90 s, même en roulant ; l'annuler rend tout, la remplacer par une autre branche rend la moitié des composants.</li>
+            <li><b>Améliorations</b> : sélectionnez l'<b>Arche</b> seule. Elle a cinq emplacements (armement, coque, pont, mobilité, soutien) ; chacun ne garde qu'une branche. Une amélioration coûte des composants (soute de l'Arche, réserves et soutes repliées à moins de 30 cases), pas de relevés, et s'installe en 25 à 90 s, même en roulant ; l'annuler rend tout, la remplacer par une autre branche rend la moitié des composants.</li>
             <li><b>Amphibie</b> : l'Arche, ses remorques, les chenillards, les chariots et toutes vos unités traversent l'eau. Un module ne se déploie que sur la terre ; sur l'eau, vos unités craignent les torpilles.</li>
             <li><b>Réseau</b> : les bâtiments qui se touchent par un côté (poteaux et bastion compris) se passent tous les objets, de proche en proche, comme s'ils étaient collés : une file de modules ou de poteaux relie une foreuse à une fonderie éloignée. Une passerelle en métal marque chaque jonction ; la fiche donne la taille du réseau.</li>
             <li><b>Soute</b> : elle alimente les fabricants et les ateliers de son réseau, et donne tout ce qu'elle a, sauf ce qu'elle garde pour les ateliers (ce qui manque à leur prochaine unité). Une fonderie « Automatique » reliée à une soute fond son minerai le plus abondant. <b>Pas de drones</b> : tout passe par contact ou par les chariots de convoi.</li>
@@ -72,7 +72,7 @@
             <li><b>Armée de l'atelier</b> : peu d'unités, chères et longues à produire, mais chacune vaut plus qu'une unité ordinaire du même prix.</li>
             <li><b>Chariot bouclier</b> (Projecteurs de convoi) : sa bulle arrête les tirs ennemis venus du dehors ; gardez le convoi dedans. Il s'améliore dans sa fiche : émetteur (rayon, ou bulle réfléchissante qui renvoie une part des coups), accumulateurs (points), régénérateurs (recharge).</li>
             <li><b>Tourelles</b> (pont) : 1, 3 puis 9. « Déployer » (touche {keyOf("deploy") || "Déployer"}) les pose autour de l'Arche à l'arrêt. Consigne « suivre » : elles rentrent quand l'Arche part et se redéploient où elle s'arrête ; « tenir la place » : elles restent en avant-poste jusqu'au rappel. Une tourelle détruite se reconstruit à bord (30 s, payée).</li>
-            <li><b>Relevés</b> : gagnés en explorant (un par carré de 8 × 8 cases découvert) et en détruisant des ennemis ; ils paient la recherche et une part des améliorations. La recherche débloque surtout des améliorations.</li>
+            <li><b>Relevés</b> : gagnés en explorant (un par carré de 8 × 8 cases découvert) et en détruisant des ennemis ; ils paient la recherche (les améliorations n'en coûtent pas). La recherche débloque surtout des améliorations.</li>
           </ul>
         {/if}
         <h3>Furtivité et radar</h3>

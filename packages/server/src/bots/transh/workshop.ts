@@ -7,7 +7,6 @@ import type { BotBuilding, Cmd } from "@supreme/shared";
 import { ANCHOR, BUILD_FULL, RECIPE_NONE, factoryQueue, kitActive, kitSet, setRecipe } from "@supreme/shared";
 import type { TranshAI } from "./ai.ts";
 import { assemblerRoles, buildSlot, chenillards, deploysOf, geyserFor, madeInCamp, outposts, producible } from "./camp.ts";
-import { researchReserve } from "./research.ts";
 import { capTierFloor } from "../util.ts";
 import { anticipate, aaPressure, AA_RESPONSE } from "../strategy.ts";
 import { counterDefense } from "../counter.ts";
@@ -457,13 +456,12 @@ export function choose(ai: TranshAI, idle: boolean, ark: boolean): string | null
   return !(ai.modSave && !armyShort(ai)) ? first : null;
 }
 
-/** Gabarits d'équipement : enregistrés dès que la recherche les permet, actifs quand les relevés suffisent. */
+/** Gabarits d'équipement : enregistrés dès que la recherche les permet, et actifs (ils ne coûtent plus de relevés
+ * depuis le 31 décembre 2026 : l'atelier paie leurs composants au début de la fabrication, ou l'unité sort nue). */
 export function kitsThink(ai: TranshAI, out: Cmd[]): void {
   if (!ai.has(ai.ids.t.t_gear)) return;
   const mods = ai.ctx.data.mods as { key: string; tech: number; cost: [number, number][] }[];
   const modIx = new Map(mods.map((m, i) => [m.key, i]));
-  const rel = ai.ids.item.releves;
-  const spare = ai.stock(rel) - researchReserve(ai);
   for (const [key, kit] of Object.entries(KITS)) {
     if (!ai.tp.troops[key] || !unitOk(ai, key)) continue;
     const kind = ai.ids.u[key];
@@ -479,12 +477,9 @@ export function kitsThink(ai: TranshAI, out: Cmd[]): void {
       ai.kitsSet.set(kind, sig);
       out.push(kitSet(kind, 0, ids));
     }
-    const rels = ids.reduce((a, i) => a + (i ? (mods[i].cost.find((c) => c[0] === rel)?.[1] ?? 0) : 0), 0);
-    const on = spare > rels * 3 + 20;
-    if (on !== ai.kitsOn.has(kind)) {
-      if (on) ai.kitsOn.add(kind);
-      else ai.kitsOn.delete(kind);
-      out.push(kitActive(kind, on ? 1 : 0));
+    if (!ai.kitsOn.has(kind)) {
+      ai.kitsOn.add(kind);
+      out.push(kitActive(kind, 1));
     }
   }
 }
