@@ -119,8 +119,9 @@ export interface ArkInfo {
   shieldR: number; shieldMax: number; dock: boolean; cap: number;
   /** remorques : [amélioration, état (CAR), ticks, PV ‰, unité (-1)] ; équipement payé de l'unité de l'atelier embarqué */
   cars: [number, number, number, number, number][]; kit: number;
-  /** chariots de convoi attelés à l'Arche, plafond, coût d'un de plus [objet, nombre] */
-  carts: number; cartsMax: number; cartCost: [number, number][];
+  /** chariots de convoi attelés à l'Arche, plafond (6, 9 ou 12 selon les recherches Attelages), prochaine recherche
+   * qui le relève (indice ; 0 : aucune), coût d'un de plus [objet, nombre] */
+  carts: number; cartsMax: number; cartsTech: number; cartCost: [number, number][];
   /** camp : modules à portée qu'elle replierait, chenillards repliés avec son camp (à redéployer) */
   campFold: number; campUnfold: number;
   /** déploiement (ANCHOR : en route, se déploie, déployée, se replie), ticks restants pour se déployer ou se replier,

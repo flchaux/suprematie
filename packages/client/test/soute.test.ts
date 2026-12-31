@@ -38,6 +38,9 @@ describe("chariots à bord de l'Arche", () => {
     const { aboardCap, ARK_CARTS } = await import("../src/game/soute.ts");
     expect(aboardCap("ark", 0)).toBe(ARK_CARTS);
     expect(ARK_CARTS).toBe(6);
+    // plafond de l'Arche relevé par Attelages et Grands attelages (sim chariots::carts_max)
+    expect(aboardCap("ark", 0, 9)).toBe(9);
+    expect(aboardCap("ark", 0, 12)).toBe(12);
     expect(aboardCap("hauler", 12)).toBe(12);
     expect(aboardCap("tank", 0)).toBe(0);
   });
@@ -54,5 +57,16 @@ describe("mission d'un chariot de convoi", () => {
     expect(cartJobText([3, 1], name)).toBe("Mission : extraire (minerai de fer) faute de mieux");
     expect(cartJobText([-1, 0], name)).toBeNull();
     expect(cartJobText(null, name)).toBeNull();
+  });
+});
+
+describe("plafond de chariots d'un foyer", () => {
+  it("le bouton d'attelage donne le compte et le plafond ; plein, la recherche qui le relève", async () => {
+    const { hitchTitle, cartsFullText } = await import("../src/game/soute.ts");
+    expect(hitchTitle(4, 9, "cette soute")).toBe("Atteler un chariot de convoi (4 / 9), payé par cette soute, puis par les réserves à moins de 30 cases");
+    expect(cartsFullText(5, 6, "Attelages")).toBeNull();
+    expect(cartsFullText(6, 6, "Attelages")).toBe("plafond atteint : 9 avec la recherche Attelages");
+    expect(cartsFullText(9, 9, "Grands attelages")).toBe("plafond atteint : 12 avec la recherche Grands attelages");
+    expect(cartsFullText(12, 12, "")).toBe("plafond atteint");
   });
 });

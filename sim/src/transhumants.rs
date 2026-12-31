@@ -1279,7 +1279,8 @@ pub fn info(w: &World, b: usize) -> String {
         format!(",\"onLava\":{}", crate::ameliorations::on_lava(bb))
     } else if bb.kind == B_T_HOLD {
         let cost: Vec<String> = udef(U_T_CART).cost.iter().map(|&(it, n)| format!("[{},{}]", it, n)).collect();
-        format!(",\"carts\":{},\"cartsMax\":{},\"cartCost\":[{}]", carts_of(w, b).len(), CARTS_PER_HOLD, cost.join(","))
+        let o = w.buildings[b].owner;
+        format!(",\"carts\":{},\"cartsMax\":{},\"cartsTech\":{},\"cartCost\":[{}]", carts_of(w, b).len(), crate::chariots::carts_max(w, o), crate::chariots::carts_next_tech(w, o), cost.join(","))
     } else if bb.kind == B_T_WORKSHOP {
         // Arches du joueur : en jeu, en jeu et en file, plafond (bouton de l'Arche grisé au plafond)
         format!(",\"arks\":[{},{},{}]{}", arks_of(w, bb.owner), arks_planned(w, bb.owner), ARKS_MAX, crate::mecano::info(w, b))
