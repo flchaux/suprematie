@@ -373,6 +373,31 @@ fn idle_units_step_up_when_a_nearby_ally_is_attacked() {
     }
 }
 
+/// Entraide contre un volant : le Mastodonte, dont le canon (34 cases) ne tire pas en l'air, s'approche de la canonnière
+/// qui tire sur son voisin jusqu'à la portée de ses canons qui le peuvent (20 cases), et la touche.
+#[test]
+fn a_helper_closes_in_to_the_weapon_that_can_hit() {
+    let (mut w, cx, cy) = field();
+    let kind = |key: &str| UNITS.iter().position(|u| u.key == key).unwrap() as u16;
+    let (big, foe_kind) = (kind("mastodon"), kind("gunship"));
+    let helper = unit(&mut w, big, 0, cx, cy);
+    let ally = unit(&mut w, U_LINE_ROBOT, 0, cx + 9, cy);
+    let foe = unit(&mut w, foe_kind, 1, cx + 23, cy);
+    for s in [helper, ally, foe] {
+        w.units.hp[s] = 1_000_000;
+    }
+    let gap = |w: &World| dist(w.units.x[helper], w.units.y[helper], w.units.x[foe], w.units.y[foe]);
+    let air = udef(big).weapons.iter().map(|&wi| &WEAPONS[wi as usize]).filter(|d| d.mask & M_AIR != 0).map(|d| d.range).max().unwrap() * TILE;
+    let long = crate::units::max_range(big) * TILE;
+    assert!(gap(&w) > air + udef(foe_kind).radius && gap(&w) < long * 9 / 10, "hors de portée de ses canons antiaériens, à portée de son canon");
+    for _ in 0..300 {
+        w.step(&[]);
+    }
+    assert!(w.units.hp[ally] < 1_000_000, "la canonnière tire sur le robot");
+    assert!(gap(&w) <= air, "le Mastodonte est resté à {} cases", gap(&w) / TILE);
+    assert!(w.units.hp[foe] < 1_000_000, "la canonnière est touchée");
+}
+
 /// Entraide mesurée : un agresseur trop loin (artillerie, plus de 12 cases au-delà de la portée) n'attire personne ;
 /// ni le commandant, ni une unité en Tenir la position, en Riposter ou en Halte au feu ne quittent leur place.
 #[test]

@@ -281,7 +281,7 @@ Code : `sim/src/souche.rs` (réseau, organes), `sim/src/soil.rs` (herbe mangée,
 
     | Trait | Familles | Effet (niveaux 1, 2, 3) |
     |---|---|---|
-    | Poche d'acide | cracheur, grand cracheur, planeur, raie, pilonneur, méduse céleste | arme 169 : crachat en cloche, 200 dégâts, 34 cases (6 au moins), zone 2 cases, toujours une flaque (520, 10 dégâts) ; dégâts 100, 130, 160 % ; elle garde ses distances au lieu de courir au contact |
+    | Poche d'acide | cracheur, grand cracheur, planeur, raie, pilonneur, méduse céleste | arme 169 : crachat en cloche, 200 dégâts, 34 cases (6 au moins), zone 2 cases, toujours une flaque (520, 10 dégâts) ; dégâts 100, 130, 160 % ; elle garde ses distances au lieu de courir au contact, sauf pour mordre ce qui est trop près pour cracher |
     | Cuirasse | carapace, broyeur, léviathan, Béhémoth | dégâts subis −20, −30, −40 % |
     | Piquants | dard, frelon, ichneumon | arme 170 : dards antiaériens, 2 × 40 dégâts toutes les 0,4 s, 30 cases ; 100, 130, 160 % |
     | Vrilles | liane, étrangleur | ce qu'elle mord est enlacé 1,5, 2,25, 3 s, au plus toutes les 3 s ; au niveau 3, tout ce qui est au sol à 2 cases de la proie |
