@@ -1094,6 +1094,8 @@ mod attelages_tests;
 #[cfg(test)]
 mod murs_tests;
 #[cfg(test)]
+mod priorites_chariots_tests;
+#[cfg(test)]
 mod niveaux_tests;
 #[cfg(test)]
 mod rampe_tests;
