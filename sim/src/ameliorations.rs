@@ -1786,7 +1786,8 @@ fn ark_info(w: &World, s: usize) -> String {
     let (sr, sh) = unit_shield(w, s);
     // chariots de convoi attelés à l'Arche (compte, plafond, coût d'un de plus)
     let cart_cost: Vec<String> = udef(U_T_CART).cost.iter().map(|&(it, n)| format!("[{},{}]", it, n)).collect();
-    let carts = format!(",\"carts\":{},\"cartsMax\":{},\"cartCost\":[{}]", crate::chariots::ark_carts(w, s).len(), crate::chariots::CARTS_PER_HOLD, cart_cost.join(","));
+    let o = w.units.owner[s];
+    let carts = format!(",\"carts\":{},\"cartsMax\":{},\"cartsTech\":{},\"cartCost\":[{}]", crate::chariots::ark_carts(w, s).len(), crate::chariots::carts_max(w, o), crate::chariots::carts_next_tech(w, o), cart_cost.join(","));
     // camp : modules à portée qu'elle replierait, chenillards de son camp à redéployer
     let (fold_n, camp_n) = crate::camp::info(w, s);
     let carts = format!("{carts},\"campFold\":{fold_n},\"campUnfold\":{camp_n}{}", crate::ancrage::info(w, i));

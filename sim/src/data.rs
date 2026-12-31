@@ -840,7 +840,7 @@ pub const T_LOGISTICS3: u8 = 31;
 /// Forage profond I (les quatre suivants à la suite, voir gisements.rs)
 pub const T_DEEP_MINING1: u8 = 134;
 
-pub const TECHS: [TechDef; 189] = [
+pub const TECHS: [TechDef; 191] = [
     t!("none", "Base", 0, 0, 0, [], ""),
     t!("automation", "Automatisation", 1, 10, 2, [], "Bras long, rail et gare, répartiteur ; améliorations : extracteur, générateur et dépôt"),
     t!("land_prod", "Production terrestre", 1, 15, 2, [], "Usine terrestre, drone ingénieur, robot de ligne, moto-glisseur, char léger"),
@@ -1052,6 +1052,9 @@ pub const TECHS: [TechDef; 189] = [
     t!("l_chars", "Chars flottants", 4, 5000, 0, [T_L_LAMES, T_L_ANNEAUX], "Char flottant : unité lourde au sol, à grande bulle et deux canons à plasma ; trop lourd pour voler ou pour la soute de la Cité", race: RACE_LEGAT),
     t!("l_avant_postes", "Avant-postes", 5, 12000, 0, [T_L_AIGUILLES, T_L_PLANS3], "Les hangars fabriquent le vaisseau de colonisation, qui fonde un avant-poste : il partage le compte de la Cité et en relève le plafond, avec des drones pour se défendre, un lien et un relai des collecteurs. Trois au plus", race: RACE_LEGAT),
     t!("l_disrupteur", "Disrupteur", 4, 5000, 0, [T_L_EGIDES], "Le bouclier mobile émet toutes les 2 s une onde de 6 cases qui désagrège les réplicateurs (200 dégâts) et frappe leurs ruches ; elle ne touche rien d'autre", race: RACE_LEGAT),
+    // Transhumants : plafond de chariots de convoi par foyer (31 décembre 2026 ; voir chariots::carts_max)
+    t!("t_hitches", "Attelages", 1, 10, 6, [], "Chariots de convoi : 9 par soute et par Arche au lieu de 6, à bord de l'Arche compris", race: RACE_TRANSH),
+    t!("t_hitches2", "Grands attelages", 2, 15, 8, [T_T_HITCHES], "Chariots de convoi : 12 par soute et par Arche", race: RACE_TRANSH),
 ];
 /// Chimères (palier 6, après Métamorphose et Mémoire du sang) : fusion d'organismes vétérans (voir chimere.rs).
 pub const T_S_CHIMERAS: u8 = 149;
@@ -1157,6 +1160,10 @@ pub const T_T_FAST_TRANSFER: u8 = 129;
 /// Transhumants : Fonte mixte, la foreuse nomade donne du minerai métallique sur le fer comme sur le cuivre (voir
 /// `transhumants::drill_output`).
 pub const T_T_MIXED_ORE: u8 = 130;
+/// Transhumants : Attelages puis Grands attelages, 9 puis 12 chariots de convoi par foyer au lieu de 6 (voir
+/// `chariots::carts_max`).
+pub const T_T_HITCHES: u8 = 189;
+pub const T_T_HITCHES2: u8 = 190;
 /// Recherches de la Souche et des Transhumants (indices dans TECHS).
 pub const T_S_SPITTERS: u8 = 48;
 pub const T_S_SHELLS: u8 = 49;

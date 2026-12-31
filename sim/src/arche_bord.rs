@@ -15,13 +15,13 @@
 //!
 //! Rien de nouveau dans la sauvegarde : ordres, passagers et `carried_by` y sont déjà.
 
-use crate::chariots::{ark_carts, CARTS_PER_HOLD, GATHER_RANGE};
+use crate::chariots::{ark_carts, carts_max, GATHER_RANGE};
 use crate::data::*;
 use crate::fixed::{dist2, TILE};
 use crate::world::*;
 
 /// Le chariot `t` peut-il monter dans l'Arche `ark` : un chariot de convoi attelé à elle, du même joueur, pas déjà à
-/// bord, une place libre (CARTS_PER_HOLD), et l'Arche en route ou qui se replie (pas déployée, pas embarquée).
+/// bord, une place libre (`carts_max` : 6, 9 ou 12 selon les recherches), et l'Arche en route ou qui se replie (pas déployée, pas embarquée).
 pub fn boards(w: &World, ark: usize, t: usize) -> bool {
     let st = crate::ancrage::state(w, ark);
     w.units.kind[t] == U_T_CART
@@ -29,7 +29,7 @@ pub fn boards(w: &World, ark: usize, t: usize) -> bool {
         && w.units.cold[t].parent == w.unit_id(ark)
         && w.units.cold[t].carried_by == NONE
         && w.units.cold[ark].carried_by == NONE
-        && w.units.cold[ark].cargo.len() < CARTS_PER_HOLD
+        && w.units.cold[ark].cargo.len() < carts_max(w, w.units.owner[ark])
         && matches!(st, crate::ancrage::ST_FREE | crate::ancrage::ST_LIFTING)
 }
 
