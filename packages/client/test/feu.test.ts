@@ -10,12 +10,19 @@ function flatMap(water = 0, height = 40): MapData {
   return { w: 64, h: 64, waterLevel: water, heights: new Uint8Array(64 * 64).fill(height), starts: [], spots: [], biomes: new Uint8Array(0) } as unknown as MapData;
 }
 const camera = new THREE.PerspectiveCamera();
-/** fait vivre un incendie `secs` secondes à 30 images par seconde */
-function burn(fx: Effects, secs: number, damage: number, r = 1.5): void {
-  for (let t = 0; t < secs; t += 1 / 30) {
+/** fait vivre un incendie `secs` secondes à 30 images par seconde ; rend ce qui brûle, en moyenne par image (tout est tiré
+ * au hasard : à un instant donné, il arrive une fois sur huit qu'aucune lueur ne soit en vie) */
+function burn(fx: Effects, secs: number, damage: number, r = 1.5): { flames: number; fire: number; glow: number } {
+  const sum = { flames: 0, fire: 0, glow: 0 };
+  let n = 0;
+  for (let t = 0; t < secs; t += 1 / 30, n++) {
     fx.burning(1234, 32, 3.2, 32, 2, r, damage, 1 / 30);
     fx.update(1 / 30, camera);
+    sum.flames += fx.flames.n;
+    sum.fire += fx.fire.n;
+    sum.glow += fx.glow.mesh.count;
   }
+  return { flames: sum.flames / n, fire: sum.fire / n, glow: sum.glow / n };
 }
 
 describe("foyers d'une entité endommagée", () => {
@@ -64,17 +71,16 @@ describe("foyers d'une entité endommagée", () => {
   });
 
   it("les flammes, les braises et la lueur viennent avec les dégâts, et le feu grossit", () => {
-    const low = new Effects(flatMap());
-    burn(low, 3, FLAME_AT + 0.05);
-    expect(low.flames.n).toBeGreaterThan(0);
-    expect(low.glow.mesh.count).toBeGreaterThan(0);
-    const high = new Effects(flatMap());
-    burn(high, 3, 1);
-    expect(high.flames.n).toBeGreaterThan(low.flames.n * 2);
-    expect(high.fire.n).toBeGreaterThan(low.fire.n);
+    const low = burn(new Effects(flatMap()), 3, FLAME_AT + 0.05);
+    expect(low.flames).toBeGreaterThan(0);
+    expect(low.glow).toBeGreaterThan(0);
+    const fx = new Effects(flatMap());
+    const high = burn(fx, 3, 1);
+    expect(high.flames).toBeGreaterThan(low.flames * 2);
+    expect(high.fire).toBeGreaterThan(low.fire);
     // borné : une entité près d'être détruite ne vide pas les réserves
-    expect(high.flames.n).toBeLessThan(80);
-    expect(high.smoke.n).toBeLessThan(80);
+    expect(fx.flames.n).toBeLessThan(80);
+    expect(fx.smoke.n).toBeLessThan(80);
   });
 
   it("très grande unité : les foyers brûlent aux places données, un à un selon les dégâts", () => {
@@ -107,13 +113,12 @@ describe("foyers d'une entité endommagée", () => {
   });
 
   it("qualité réduite : moins de flammes", () => {
-    const full = new Effects(flatMap());
-    const reduced = new Effects(flatMap());
-    reduced.quality = 0.4;
-    burn(full, 4, 1);
-    burn(reduced, 4, 1);
-    expect(reduced.flames.n).toBeLessThan(full.flames.n * 0.7);
-    expect(reduced.flames.n).toBeGreaterThan(0);
+    const full = burn(new Effects(flatMap()), 4, 1);
+    const fx = new Effects(flatMap());
+    fx.quality = 0.4;
+    const reduced = burn(fx, 4, 1);
+    expect(reduced.flames).toBeLessThan(full.flames * 0.7);
+    expect(reduced.flames).toBeGreaterThan(0);
   });
 });
 
