@@ -251,3 +251,33 @@ fn furnaces_switch_to_metal_ore_when_mixed_smelting_ends() {
     assert!(w.players[0].consumed[METAL_ORE as usize] >= 4, "minerai métallique fondu : {}", w.players[0].consumed[METAL_ORE as usize]);
     assert!(w.players[0].produced[IRON_PLATE as usize] >= before + 2, "plaques de fer : {} → {}", before, w.players[0].produced[IRON_PLATE as usize]);
 }
+
+/// Avec la Fonte mixte, le minerai de fer et de cuivre disparaît de partout, même arrivé après la fin de la recherche
+/// (chariot, soute dépliée, sauvegarde plus ancienne, mission où la recherche est donnée d'office) : la soute le change
+/// en minerai métallique à son passage, ses fonderies passent au minerai métallique, et un ordre de recette sur les
+/// plaques au minerai de fer ou de cuivre donne la recette au minerai métallique.
+#[test]
+fn with_mixed_smelting_iron_and_copper_ore_vanish_everywhere() {
+    let (mut w, x, y) = base();
+    w.players[0].set_tech(T_T_MIXED_ORE);
+    let h = put(&mut w, B_T_HOLD, x, y + 20);
+    let f = put(&mut w, B_T_FURNACE, x + 2, y + 20);
+    w.buildings[f].recipe = rec("iron_plate");
+    w.buildings[f].repeat = true;
+    stock(&mut w, h, IRON_ORE, 10);
+    stock(&mut w, h, COPPER_ORE, 4);
+    steps(&mut w, 40);
+    assert_eq!((has(&w, h, IRON_ORE), has(&w, h, COPPER_ORE)), (0, 0), "plus de minerai de fer ni de cuivre dans la soute");
+    assert_eq!(w.buildings[f].recipe, rec("iron_plate_mixed"), "la fonderie passe au minerai métallique");
+    steps(&mut w, 300);
+    assert!(w.players[0].produced[IRON_PLATE as usize] >= 3, "elle fond le minerai métallique");
+    let rf = w.building_ref(f) as i32;
+    w.step(&[4, O_SET_RECIPE, 0, rf, rec("copper_plate") as i32]);
+    assert_eq!(w.buildings[f].recipe, rec("copper_plate_mixed"), "ordre de recette : la plaque de cuivre au minerai métallique");
+    // sans la recherche, rien ne change
+    let (mut w, x, y) = base();
+    let h = put(&mut w, B_T_HOLD, x, y + 20);
+    stock(&mut w, h, IRON_ORE, 10);
+    steps(&mut w, 40);
+    assert_eq!(has(&w, h, METAL_ORE), 0);
+}

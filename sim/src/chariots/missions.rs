@@ -59,8 +59,10 @@ pub(super) fn take_haul(w: &mut World, s: usize, site: u32, feed: bool) {
 /// 1. Livrer le chantier hors du camp auquel il manque quelque chose que son foyer a (sans ce qu'il garde pour les
 ///    ateliers), qu'aucun autre chariot ne sert : le plus proche.
 /// 2. Sinon, la navette de ramassage d'un module terminé que rien ne sert (`orphan`) : une foreuse d'abord, puis un
-///    générateur qui a besoin de combustible, un fabricant, un atelier ; le plus proche à rang égal. Un chariot par
-///    module, un de plus par charge pleine (`cart_cap`) qui attend en sortie.
+///    générateur qui a besoin de combustible, un fabricant, un atelier ; à rang égal, le moins servi par d'autres chariots,
+///    puis le plus proche. Un chariot par
+///    module, un de plus par charge pleine (`cart_cap`) qui attend en sortie, jusqu'à FULL_CARTS pour un module arrêté
+///    sortie pleine.
 /// 3. Sinon, extraire au gisement libre le plus proche de son foyer (`mine_pick`), qu'il rapporte au foyer.
 ///
 /// À égalité, le plus petit indice. Arrivé au foyer sans rien à porter à un chantier, il le laisse (`haul_step`) ; une
@@ -222,12 +224,17 @@ pub(super) fn mission(w: &World, s: usize, h: Store, sites: bool) -> Option<(u32
     if sites {
         return None;
     }
-    // un chariot par module ; un de plus par charge pleine qui attend en sortie
+    // un chariot par module ; un de plus par charge pleine qui attend en sortie ; un module arrêté, sortie pleine (une
+    // foreuse à 5 minerais : son chariot est en route), en attire jusqu'à FULL_CARTS (31 décembre 2026 : une foreuse
+    // pleine restait arrêtée pendant que les autres chariots extrayaient au gisement, ce qui rapporte dix fois moins)
     let cap = crate::ameliorations::cart_cap(w, s).max(1);
-    let room = |w: &World, b: usize| carts_on(w.building_ref(b)) < (w.buildings[b].out as u32 / cap).max(1);
+    let room = |w: &World, b: usize| {
+        let (n, bb) = (carts_on(w.building_ref(b)), &w.buildings[b]);
+        n < (bb.out as u32 / cap).max(1) || (n < FULL_CARTS && buildings::out_full(bb))
+    };
     let camp = crate::ancrage::camp(w, owner);
-    let pick = cand.into_iter().filter(|&b| near(w, b) && room(w, b) && Store::B(b) != h && camp.binary_search(&b).is_err()).filter_map(|b| orphan(w, s, h, b).map(|rank| (rank, d2(w, b), b))).min();
-    pick.map(|(_, _, b)| (w.building_ref(b), false))
+    let pick = cand.into_iter().filter(|&b| near(w, b) && room(w, b) && Store::B(b) != h && camp.binary_search(&b).is_err()).filter_map(|b| orphan(w, s, h, b).map(|rank| (rank, carts_on(w.building_ref(b)), d2(w, b), b))).min();
+    pick.map(|(_, _, _, b)| (w.building_ref(b), false))
 }
 
 /// Le module `b` est-il laissé à lui-même par son réseau de transfert (voir transfert.rs) : seul, ou dans un réseau

@@ -6,6 +6,7 @@
   import { client } from "../game/client.ts";
   import { canPay } from "../game/reach.ts";
   import { arkBuildKinds, arkRecipes, arkUnitKinds, moduleTech } from "../game/catalog.ts";
+  import { mixedReplaced } from "../game/research.ts";
   import Item from "./Item.svelte";
   import { BUILDING_DESCS } from "../game/buildingDescs.ts";
   import { UNIT_DESCS } from "../game/unitDescs.ts";
@@ -93,7 +94,7 @@
   /** durée de fabrication à l'Arche, en secondes : à 60 % avec l'atelier embarqué, rien sans lui */
   const arkSecs = (i: number): number => (shopAboard ? Math.ceil(d!.units[i].build / 0.6) : 0);
   /** recettes de l'Arche déployée (fonderie ou assembleur), celles que nos recherches ont débloquées */
-  const craftRecipes = $derived(d && isArk ? arkRecipes(d).filter(({ r }) => hasTechUI(r.tech)) : []);
+  const craftRecipes = $derived(d && isArk ? arkRecipes(d).filter(({ r }) => hasTechUI(r.tech) && !mixedReplaced(d, hasTechUI, r)) : []);
   let craftPicking = $state(false);
   const ANCHOR_TEXT = ["en route", "se déploie", "camp déployé", "le camp part"];
   /** modules que l'Arche déployée fait poser (ils se construisent seuls sur sa soute) */

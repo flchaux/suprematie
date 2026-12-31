@@ -5,7 +5,21 @@ pub struct W {
     /// version du format écrit (voir save.rs) : les champs ajoutés après elle ne sont pas écrits (tests
     /// des anciennes sauvegardes)
     pub version: u32,
+    /// relevé des parties écrites (diagnostic d'une désynchronisation, voir `save::sections`) ; absent : rien de relevé
+    pub marks: Option<Box<Marks>>,
 }
+
+/// Parties d'un instantané : le chemin de chaque champ (« units.cold[12].orders »), avec ses octets de début et de fin,
+/// jusqu'à `MARK_DEPTH` niveaux (un indice d'élément compte pour un niveau). Les éléments d'un tableau de nombres ne
+/// sont pas détaillés (`Ser::LEAF`).
+#[derive(Default)]
+pub struct Marks {
+    path: Vec<String>,
+    starts: Vec<usize>,
+    pub out: Vec<(String, u32, u32)>,
+}
+pub const MARK_DEPTH: usize = 4;
+
 pub struct R<'a> {
     pub buf: &'a [u8],
     pub pos: usize,
@@ -15,7 +29,46 @@ pub struct R<'a> {
 
 impl W {
     pub fn new() -> W {
-        W { buf: Vec::with_capacity(1 << 20), version: crate::save::VERSION }
+        W { buf: Vec::with_capacity(1 << 20), version: crate::save::VERSION, marks: None }
+    }
+    /// Début du champ `name` (relevé des parties seulement).
+    #[inline]
+    pub fn enter(&mut self, name: &'static str) {
+        if let Some(m) = &mut self.marks {
+            m.path.push(name.to_string());
+            m.starts.push(self.buf.len());
+        }
+    }
+    /// Début de l'élément `i` d'une liste (relevé des parties seulement).
+    #[inline]
+    pub fn enter_index(&mut self, i: usize) {
+        if let Some(m) = &mut self.marks {
+            m.path.push(format!("[{i}]"));
+            m.starts.push(self.buf.len());
+        }
+    }
+    /// Fin du champ ou de l'élément commencé par le dernier `enter`.
+    #[inline]
+    pub fn leave(&mut self) {
+        if let Some(m) = &mut self.marks {
+            let start = m.starts.pop().unwrap_or(0);
+            if m.path.len() <= MARK_DEPTH {
+                let mut label = String::new();
+                for seg in &m.path {
+                    if !label.is_empty() && !seg.starts_with('[') {
+                        label.push('.');
+                    }
+                    label.push_str(seg);
+                }
+                m.out.push((label, start as u32, self.buf.len() as u32));
+            }
+            m.path.pop();
+        }
+    }
+    /// Le relevé descend-il encore d'un niveau ?
+    #[inline]
+    pub fn marks_deeper(&self) -> bool {
+        self.marks.as_ref().is_some_and(|m| m.path.len() < MARK_DEPTH)
     }
     #[inline]
     pub fn u8(&mut self, v: u8) {
@@ -72,6 +125,8 @@ impl<'a> R<'a> {
 }
 
 pub trait Ser: Sized {
+    /// nombre ou valeur simple : les éléments d'une liste de ce type ne sont pas détaillés dans le relevé des parties
+    const LEAF: bool = false;
     fn ser(&self, w: &mut W);
     fn de(r: &mut R) -> Self;
 }
@@ -79,6 +134,7 @@ pub trait Ser: Sized {
 macro_rules! ser_uint {
     ($($t:ty),*) => {$(
         impl Ser for $t {
+            const LEAF: bool = true;
             #[inline] fn ser(&self, w: &mut W) { w.var(*self as u64) }
             #[inline] fn de(r: &mut R) -> Self { r.var() as $t }
         }
@@ -87,6 +143,7 @@ macro_rules! ser_uint {
 macro_rules! ser_int {
     ($($t:ty),*) => {$(
         impl Ser for $t {
+            const LEAF: bool = true;
             #[inline] fn ser(&self, w: &mut W) { w.svar(*self as i64) }
             #[inline] fn de(r: &mut R) -> Self { r.svar() as $t }
         }
@@ -96,6 +153,7 @@ ser_uint!(u8, u16, u32, u64);
 ser_int!(i8, i16, i32, i64);
 
 impl Ser for bool {
+    const LEAF: bool = true;
     fn ser(&self, w: &mut W) {
         w.u8(*self as u8)
     }
@@ -107,6 +165,14 @@ impl Ser for bool {
 impl<T: Ser> Ser for Vec<T> {
     fn ser(&self, w: &mut W) {
         w.var(self.len() as u64);
+        if !T::LEAF && w.marks_deeper() {
+            for (i, x) in self.iter().enumerate() {
+                w.enter_index(i);
+                x.ser(w);
+                w.leave();
+            }
+            return;
+        }
         for x in self {
             x.ser(w);
         }
@@ -142,6 +208,7 @@ impl<T: Ser> Ser for Option<T> {
 }
 
 impl<T: Ser + Copy + Default, const N: usize> Ser for [T; N] {
+    const LEAF: bool = T::LEAF;
     fn ser(&self, w: &mut W) {
         // écriture d'un format d'avant les races (tests des anciennes sauvegardes) : objets d'alors
         let n = if N == crate::data::NUM_ITEMS { crate::data::items_in(w.version) } else { N };
@@ -162,6 +229,7 @@ impl<T: Ser + Copy + Default, const N: usize> Ser for [T; N] {
 }
 
 impl<A: Ser, B: Ser> Ser for (A, B) {
+    const LEAF: bool = A::LEAF && B::LEAF;
     fn ser(&self, w: &mut W) {
         self.0.ser(w);
         self.1.ser(w);
@@ -213,7 +281,7 @@ impl<T: Ser> Ser for std::collections::VecDeque<T> {
 macro_rules! ser_struct {
     ($t:ident { $($f:ident),* $(,)? }) => {
         impl $crate::ser::Ser for $t {
-            fn ser(&self, w: &mut $crate::ser::W) { $( $crate::ser::Ser::ser(&self.$f, w); )* }
+            fn ser(&self, w: &mut $crate::ser::W) { $( w.enter(stringify!($f)); $crate::ser::Ser::ser(&self.$f, w); w.leave(); )* }
             fn de(r: &mut $crate::ser::R) -> Self { $t { $( $f: $crate::ser::Ser::de(r), )* } }
         }
     };
@@ -221,7 +289,10 @@ macro_rules! ser_struct {
     // défaut) ; plusieurs groupes « since N » se suivent, par version croissante
     ($t:ident { $($f:ident),* $(; since $v:literal : $($n:ident),*)+ $(,)? }) => {
         impl $crate::ser::Ser for $t {
-            fn ser(&self, w: &mut $crate::ser::W) { $( $crate::ser::Ser::ser(&self.$f, w); )* $( $( if w.version >= $v { $crate::ser::Ser::ser(&self.$n, w); } )* )+ }
+            fn ser(&self, w: &mut $crate::ser::W) {
+                $( w.enter(stringify!($f)); $crate::ser::Ser::ser(&self.$f, w); w.leave(); )*
+                $( $( if w.version >= $v { w.enter(stringify!($n)); $crate::ser::Ser::ser(&self.$n, w); w.leave(); } )* )+
+            }
             fn de(r: &mut $crate::ser::R) -> Self {
                 $t { $( $f: $crate::ser::Ser::de(r), )* $( $( $n: if r.version >= $v { $crate::ser::Ser::de(r) } else { Default::default() }, )* )+ }
             }

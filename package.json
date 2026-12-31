@@ -14,7 +14,7 @@
     "test": "npm run build:sim && npm run test:rust && npm run lint && npm run test:js && npm run test:determinism && npm run test:ai",
     "test:rust": "node tools/cargo.mjs test --release",
     "test:js": "vitest run",
-    "test:determinism": "node tools/determinism.mjs",
+    "test:determinism": "node tools/determinism.mjs && node tools/reload-check.ts --minutes 12",
     "test:browser": "node tools/browser-determinism.mjs",
     "test:bots": "node tools/bench/bench.ts --minutes 30 --check",
     "test:ai": "node tools/bench/ai-check.ts --solo-games 1 --souche-games 2 --transh-games 2 --fauna-games 4",

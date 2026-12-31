@@ -617,6 +617,8 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
             if bb.def().class != BClass::Crafter {
                 return;
             }
+            // fonderie nomade d'un joueur qui a la Fonte mixte : la plaque de fer ou de cuivre vient du minerai métallique
+            let r = if bb.kind == B_T_FURNACE && (0..RECIPES.len() as i32).contains(&r) { crate::transhumants::mixed_for(w, p, r as u8) as i32 } else { r };
             let ok = r == RECIPE_NONE as i32 || (r >= 0 && (r as usize) < RECIPES.len() && RECIPES[r as usize].crafter == bb.def().crafter && w.players[p as usize].has_tech(RECIPES[r as usize].tech));
             if !ok || bb.recipe as i32 == r {
                 return;

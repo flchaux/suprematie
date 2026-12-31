@@ -8,7 +8,12 @@ use crate::world::*;
 
 /// Deux Transhumants (joueurs 0 et 1), terrain plat autour du départ du joueur 0, électricité partout.
 fn base() -> (World, i32, i32) {
-    let mut w = World::new(&[4242, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100, 0, 1, RACE_TRANSH as i32, RACE_TRANSH as i32]);
+    base_with(RACE_TRANSH)
+}
+
+/// Comme `base`, le joueur 1 de la race `race1`.
+fn base_with(race1: u8) -> (World, i32, i32) {
+    let mut w = World::new(&[4242, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100, 0, 1, RACE_TRANSH as i32, race1 as i32]);
     w.place_start_buildings();
     let (sx, sy) = w.map.starts[0];
     let (x0, y0, x1, y1) = (sx - 40, sy - 40, sx + 40, sy + 40);
@@ -294,6 +299,58 @@ fn networks_survive_save_and_load() {
     }
     assert!(crate::transfert::same_net(&w2, d, f));
     assert!(made(&w2, 0, IRON_PLATE) > 0);
+}
+
+/// Une partie relue continue octet pour octet comme l'originale : relire ne réveille pas avant l'heure les producteurs
+/// du réseau endormis faute de matière (un joueur reconnecté se désynchronisait ainsi, 31 décembre 2026).
+#[test]
+fn a_reloaded_network_wakes_its_producers_at_the_same_tick() {
+    let (mut w, x, y) = base();
+    let h = put(&mut w, B_T_HOLD, x, y + 4, RECIPE_NONE);
+    put(&mut w, B_T_ASSEMBLER, x + 2, y + 4, rec("gear"));
+    stock(&mut w, h, IRON_PLATE, 6);
+    for k in 0..3 {
+        put(&mut w, B_T_BASTION, x + 4 + 2 * k, y + 4, RECIPE_NONE);
+    }
+    put(&mut w, B_T_ASSEMBLER, x + 10, y + 4, rec("gear"));
+    steps(&mut w, 300);
+    let mut w2 = crate::save::restore(&crate::save::snapshot(&w)).expect("sauvegarde lue");
+    for t in 0..60 {
+        w.step(&[]);
+        w2.step(&[]);
+        // (l'usure des gisements suit la liste des gisements, retouchée par `base` et que la relecture refait)
+        let gaps: Vec<String> = crate::save::diff(&w, &w2).into_iter().filter(|l| l != "wear").collect();
+        assert_eq!(gaps, Vec::<String>::new(), "{t} ticks après la relecture");
+    }
+}
+
+/// Données des réseaux qui diffèrent entre la partie et sa relecture (le reste diffère ici d'office : `base` retouche
+/// à la main un terrain que la relecture refait).
+fn net_gaps(w: &mut World) -> Vec<String> {
+    crate::diag::restore_gaps(w).into_iter().filter(|l| l.starts_with("tnets")).collect()
+}
+
+/// Une allée bouchée par les murs d'une autre race (bâtiments hors réseau) coupe le réseau tout de suite, et le
+/// rouvre quand ils tombent ; une partie relue retrouve les mêmes réseaux.
+#[test]
+fn a_foreign_wall_in_the_alley_cuts_the_network_at_once() {
+    let (mut w, x, y) = base_with(RACE_INDUS);
+    let t = bdef(B_WALL).tech;
+    w.players[1].set_tech(t);
+    let a = put(&mut w, B_T_BASTION, x, y, RECIPE_NONE);
+    let b = put(&mut w, B_T_BASTION, x + 3, y, RECIPE_NONE);
+    w.step(&[]);
+    assert!(crate::transfert::same_net(&w, a, b), "allée d'une case libre");
+    let w1 = put_for(&mut w, 1, B_WALL, x + 2, y, RECIPE_NONE);
+    let w2 = put_for(&mut w, 1, B_WALL, x + 2, y + 1, RECIPE_NONE);
+    w.step(&[]);
+    assert!(!crate::transfert::same_net(&w, a, b), "allée bouchée");
+    assert_eq!(net_gaps(&mut w), Vec::<String>::new());
+    remove_building(&mut w, w1, false);
+    remove_building(&mut w, w2, false);
+    w.step(&[]);
+    assert!(crate::transfert::same_net(&w, a, b), "allée rouverte");
+    assert_eq!(net_gaps(&mut w), Vec::<String>::new());
 }
 
 /// Deux parties identiques donnent les mêmes empreintes ; la fiche donne la taille du réseau.

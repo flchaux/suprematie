@@ -2,6 +2,7 @@
 //! Interface : init, step, render_buffer, snapshot, restore (+ fonctions d'aide pour l'interface et les bots).
 //! Les échanges passent par un tampon d'entrée (`in_buf`) et un tampon de sortie (`out_ptr`/`out_len`).
 
+pub mod diag;
 pub mod admin;
 pub mod aide;
 pub mod ameliorations;
@@ -173,6 +174,30 @@ pub extern "C" fn map_buildings(player: i32) -> *const u8 {
 pub extern "C" fn snapshot() -> *const u8 {
     let v = with_world(|w| save::snapshot(w), Vec::new());
     set_out_bytes(v)
+}
+
+/// Parties de l'instantané (`save::sections`), une par ligne : « chemin\tdébut\tfin » (diagnostic d'une
+/// désynchronisation, voir tools/desync.mjs).
+#[no_mangle]
+pub extern "C" fn snapshot_sections() -> *const u8 {
+    let v = with_world(|w| save::sections(w), Vec::new());
+    let mut s = String::new();
+    for (l, a, b) in v {
+        s.push_str(&format!("{l}\t{a}\t{b}\n"));
+    }
+    set_out_bytes(s.into_bytes())
+}
+
+/// Empreinte de chaque donnée dérivée de l'état (`diag::derived`), une par ligne : « nom\tempreinte hexadécimale »
+/// (diagnostic d'une désynchronisation, voir tools/desync.mjs).
+#[no_mangle]
+pub extern "C" fn derived_hashes() -> *const u8 {
+    let v = with_world(|w| diag::derived(w), Vec::new());
+    let mut s = String::new();
+    for (l, h) in v {
+        s.push_str(&format!("{l}\t{h:016x}\n"));
+    }
+    set_out_bytes(s.into_bytes())
 }
 
 /// Recharge un état sérialisé (octets dans le tampon d'entrée). Renvoie le hash, ou 0 en cas d'échec.
@@ -1095,6 +1120,8 @@ mod appoint_tests;
 mod attelages_tests;
 #[cfg(test)]
 mod murs_tests;
+#[cfg(test)]
+mod priorites_chariots_tests;
 #[cfg(test)]
 mod niveaux_tests;
 #[cfg(test)]

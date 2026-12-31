@@ -153,74 +153,135 @@ pub fn snapshot(w: &World) -> Vec<u8> {
 pub fn write(w: &World, version: u32, team_stock: &[[i32; crate::data::NUM_ITEMS]]) -> Vec<u8> {
     let mut o = W::new();
     o.version = version;
-    MAGIC.ser(&mut o);
-    version.ser(&mut o);
-    w.params.ser(&mut o);
-    w.tick.ser(&mut o);
-    w.rng.state.ser(&mut o);
-    w.players.ser(&mut o);
-    w.units.ser(&mut o);
-    w.buildings.ser(&mut o);
-    w.bfree.ser(&mut o);
-    w.active.ser(&mut o);
-    w.belts.ser(&mut o);
-    w.projectiles.ser(&mut o);
-    w.wrecks.ser(&mut o);
-    w.wfree.ser(&mut o);
-    w.nets.ser(&mut o);
-    w.power_dirty.ser(&mut o);
-    w.infinite_grid.ser(&mut o);
-    w.winner.ser(&mut o);
-    w.vis.ser(&mut o);
+    write_into(w, team_stock, &mut o);
+    o.buf
+}
+
+/// Parties d'un instantané au format courant : chemin de chaque champ (« players[1].purse », « units.cold[12].orders »),
+/// octet de début et de fin (voir `ser::Marks`). Diagnostic d'une désynchronisation : deux états se comparent partie par
+/// partie (`diff`, `tools/desync.mjs`).
+pub fn sections(w: &World) -> Vec<(String, u32, u32)> {
+    let mut o = W::new();
+    o.marks = Some(Box::default());
+    write_into(w, &[], &mut o);
+    o.marks.map(|m| m.out).unwrap_or_default()
+}
+
+/// Parties sauvegardées qui diffèrent entre deux états : les plus fines seulement (une partie dont un morceau diffère
+/// n'est pas répétée), dans l'ordre de l'instantané.
+pub fn diff(a: &World, b: &World) -> Vec<String> {
+    let (sa, sb) = (snapshot(a), snapshot(b));
+    diff_bytes(&sa, &sections(a), &sb, &sections(b))
+}
+
+/// Comme `diff`, à partir des instantanés et de leurs parties.
+pub fn diff_bytes(sa: &[u8], ma: &[(String, u32, u32)], sb: &[u8], mb: &[(String, u32, u32)]) -> Vec<String> {
+    let index: std::collections::BTreeMap<&str, (u32, u32)> = mb.iter().map(|(l, s, e)| (l.as_str(), (*s, *e))).collect();
+    let differs = |l: &str, s: u32, e: u32| match index.get(l) {
+        Some(&(s2, e2)) => sa[s as usize..e as usize] != sb[s2 as usize..e2 as usize],
+        None => true,
+    };
+    // les parties sont relevées à leur fin : les morceaux d'une partie précèdent la partie
+    let mut out: Vec<String> = Vec::new();
+    for (l, s, e) in ma {
+        if !differs(l, *s, *e) {
+            continue;
+        }
+        let covered = out.iter().any(|o| o.len() > l.len() && o.starts_with(l.as_str()) && matches!(o.as_bytes()[l.len()], b'.' | b'['));
+        if !covered {
+            out.push(l.clone());
+        }
+    }
+    // parties présentes seulement dans `b` (liste plus longue)
+    let mine: std::collections::BTreeMap<&str, ()> = ma.iter().map(|(l, _, _)| (l.as_str(), ())).collect();
+    for (l, _, _) in mb {
+        if !mine.contains_key(l.as_str()) && !out.iter().any(|o| l.starts_with(o.as_str())) {
+            out.push(l.clone());
+        }
+    }
+    out
+}
+
+/// Écrit l'état au format `o.version`, en nommant chaque partie pour le relevé (`sections`).
+fn write_into(w: &World, team_stock: &[[i32; crate::data::NUM_ITEMS]], o: &mut W) {
+    let version = o.version;
+    MAGIC.ser(o);
+    version.ser(o);
+    part(o, "params", &w.params);
+    part(o, "tick", &w.tick);
+    part(o, "rng", &w.rng.state);
+    part(o, "players", &w.players);
+    part(o, "units", &w.units);
+    part(o, "buildings", &w.buildings);
+    part(o, "bfree", &w.bfree);
+    part(o, "active", &w.active);
+    part(o, "belts", &w.belts);
+    part(o, "projectiles", &w.projectiles);
+    part(o, "wrecks", &w.wrecks);
+    part(o, "wfree", &w.wfree);
+    part(o, "nets", &w.nets);
+    part(o, "power_dirty", &w.power_dirty);
+    part(o, "infinite_grid", &w.infinite_grid);
+    part(o, "winner", &w.winner);
+    part(o, "vis", &w.vis);
     if version < 4 {
         let mut ts = team_stock.to_vec();
         ts.resize(8, [0; crate::data::NUM_ITEMS]);
-        ts.ser(&mut o);
+        ts.ser(o);
     }
-    w.carriers.ser(&mut o);
-    w.ghosts.ser(&mut o);
-    w.nature.ser(&mut o);
+    part(o, "carriers", &w.carriers);
+    part(o, "ghosts", &w.ghosts);
+    part(o, "nature", &w.nature);
     if version >= 3 {
-        w.wear.ser(&mut o);
+        part(o, "wear", &w.wear);
     }
     if version >= 7 {
-        w.acid.ser(&mut o);
+        part(o, "acid", &w.acid);
     }
     if version >= 8 {
-        w.arks.ser(&mut o);
+        part(o, "arks", &w.arks);
     }
     if version >= 9 {
-        crate::soil::write(&w.soil, &mut o);
+        o.enter("soil");
+        crate::soil::write(&w.soil, o);
+        o.leave();
     }
     if version >= 14 {
-        w.drawn.ser(&mut o);
+        part(o, "drawn", &w.drawn);
     }
     if version >= 16 {
-        w.hulks.ser(&mut o);
-        w.hulk_seq.ser(&mut o);
+        part(o, "hulks", &w.hulks);
+        part(o, "hulk_seq", &w.hulk_seq);
     }
     if version >= 18 {
-        crate::soil::write(&w.terra, &mut o);
+        o.enter("terra");
+        crate::soil::write(&w.terra, o);
+        o.leave();
     }
     if version >= 23 {
-        w.wells.ser(&mut o);
+        part(o, "wells", &w.wells);
     }
     if version >= 30 {
-        w.smokes.ser(&mut o);
+        part(o, "smokes", &w.smokes);
     }
     if version >= 37 {
-        w.chimeras.ser(&mut o);
+        part(o, "chimeras", &w.chimeras);
     }
     if version >= 44 {
-        w.cites.ser(&mut o);
+        part(o, "cites", &w.cites);
     }
     if version >= 61 {
-        w.debris.ser(&mut o);
+        part(o, "debris", &w.debris);
     }
     if version >= 65 {
-        w.campaign.ser(&mut o);
+        part(o, "campaign", &w.campaign);
     }
-    o.buf
+}
+
+fn part<T: Ser>(o: &mut W, name: &'static str, v: &T) {
+    o.enter(name);
+    v.ser(o);
+    o.leave();
 }
 
 pub fn restore(bytes: &[u8]) -> Option<World> {
@@ -528,5 +589,7 @@ fn rebuild(mut w: World) -> World {
     crate::drones::rebuild_stores(&mut w);
     crate::ameliorations::rebuild_arks(&mut w);
     crate::legataires::rebuild(&mut w);
+    // réseaux de transfert : à jour à la fin de chaque tick, refaits ici tels quels (sans le réveil d'un recalcul)
+    crate::transfert::rebuild_loaded(&mut w);
     w
 }

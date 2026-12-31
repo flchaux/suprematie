@@ -353,13 +353,26 @@ fn a_carrier_survives_a_save() {
     put(&mut w, U_L_POINTE, 1, 90, 25);
     steps(&mut w, 30);
     let bytes = crate::save::snapshot(&w);
-    let mut v = crate::save::restore(&bytes).unwrap();
+    let v = crate::save::restore(&bytes).unwrap();
     let b = v.unit(id).unwrap();
     assert_eq!((v.units.cold[b].cargo.len(), v.units.cold[b].hangar), (5, w.units.cold[a].hangar));
     for i in 0..MAX_WEAPON_KINDS {
         assert_eq!(crate::combat::kind_target(&v.units.cold[b], i), crate::combat::kind_target(&w.units.cold[a], i));
     }
+    reloads(&mut w);
+    // puis les vaisseaux d'attaque en vol
+    w.units.cold[a].hangar[0] = HG_OUT as u32;
+    steps(&mut w, 200);
+    assert_eq!(aboard(&w, a), 0);
+    reloads(&mut w);
+}
+
+/// La partie, relue à cet instant, suit le même cours 200 ticks durant : mêmes champs sauvegardés, mêmes données dérivées.
+fn reloads(w: &mut World) {
+    let mut v = crate::save::restore(&crate::save::snapshot(w)).unwrap();
     for _ in 0..200 {
         assert_eq!(w.step(&[]), v.step(&[]), "la partie relue suit son cours");
     }
+    assert_eq!(crate::save::diff(w, &v), Vec::<String>::new(), "champs sauvegardés");
+    assert_eq!(crate::diag::restore_gaps(w), Vec::<String>::new(), "données dérivées");
 }

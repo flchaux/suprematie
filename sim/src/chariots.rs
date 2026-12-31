@@ -61,8 +61,14 @@ const HAUL_STUCK: u16 = 15;
 const HAUL_OUT: u16 = 0;
 const HAUL_BACK: u16 = 1;
 /// Extraction d'un chariot (ordre Harvest, `units::harvest_yield`) : ticks pour une unité de ressource brute à 100 %,
-/// deux fois le temps d'un ingénieur. Un dépannage (pas de foreuse, gisement hors de portée), pas une économie.
-pub const CART_HARVEST_TICKS: u32 = 160;
+/// quatre fois le temps d'un ingénieur (16 s ; 8 s avant le 31 décembre 2026). Un dépannage (pas de foreuse, gisement
+/// hors de portée), pas une économie : à 20 cases de son foyer, un chariot qui extrait rapporte environ 3 unités par
+/// minute, le même chariot au service d'une foreuse en rapporte environ 70 (voir docs/spec/races.md, « extraction »).
+pub const CART_HARVEST_TICKS: u32 = 320;
+/// Chariots qu'un module à la sortie pleine (`buildings::out_full` : une foreuse arrêtée à 5 minerais) peut attirer
+/// d'office : pendant que le sien fait l'aller-retour au foyer, il ne produit plus ; un deuxième, puis un troisième
+/// le relaient (`missions::mission`).
+pub const FULL_CARTS: u32 = 3;
 /// Navette prise d'office par un chariot sans ordre (`supply`), marquée dans `UnitCold::work` (tout ordre du joueur le
 /// remet à zéro) : elle s'arrête quand elle n'a plus d'objet, le chariot cherchant alors autre chose.
 const AUTO: u32 = 1;
@@ -958,6 +964,8 @@ pub fn feed_crafters(w: &mut World, b: usize) {
             }
         })
         .collect();
+    // Fonte mixte : plus de minerai de fer ni de cuivre dans la soute ni dans les recettes de ses fonderies
+    crate::transhumants::mixed_sweep(w, b, &near);
     if near.is_empty() {
         return;
     }

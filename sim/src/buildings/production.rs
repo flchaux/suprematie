@@ -117,7 +117,7 @@ const EXTRACTOR_OUT_CAP: u16 = 5;
 /// La sortie du producteur `bb` est-elle pleine : il ne lancerait plus de production (fabricant : un lot de plus
 /// dépasserait `crafter_out_cap` ; extracteur : `EXTRACTOR_OUT_CAP`) ? Faux pour tout autre bâtiment. C'est le
 /// surplus d'un producteur : ce que ses autres sorties n'ont pas pris (voir `sorties`, « Surplus »).
-pub(super) fn out_full(bb: &Building) -> bool {
+pub fn out_full(bb: &Building) -> bool {
     match bb.def().class {
         BClass::Crafter if bb.recipe != RECIPE_NONE => {
             let on = RECIPES[bb.recipe as usize].output.1 as u16;
