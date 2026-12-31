@@ -201,38 +201,44 @@ pub fn mod_weapon(kind: u16, m: u8) -> Option<(usize, u8)> {
 }
 
 /// Portée (cases) à laquelle l'unité `s` s'approche pour attaquer `target` (une unité, un bâtiment, ou NONE : le
-/// sol). Transhumants : la plus grande des armes qui peuvent viser cette cible ; autres races : de toutes.
+/// sol) : la plus longue de ses armes du moment qui peuvent viser cette cible, ou la plus longue de toutes si aucune ne
+/// le peut. Une arme en cloche passe après les autres quand la cible est dans sa zone morte : la Chimère à poche d'acide
+/// va mordre ce qui est trop près pour son crachat. Les unités de `troupeau::closes_in` gardent la portée de leur
+/// première arme tant qu'elle peut viser la cible.
 pub fn attack_range(w: &World, s: usize, target: u32) -> i32 {
     let kind = w.units.kind[s];
     if kind == U_SPITTER {
         return WEAPONS[spitter_weapon(w.units.cold[s].lvl) as usize].range;
     }
-    if udef(kind).race != RACE_TRANSH {
-        return crate::units::max_range(kind);
-    }
-    let air = w.unit(target).is_some_and(|t| crate::units::layer_of(&w.units, t) == Layer::Air);
-    let want = if air { M_AIR } else { M_SURF };
+    let layers = crate::combat::target_mask(w, target);
     let (v, n) = weapons_of(w, s);
     let first = &WEAPONS[v[0] as usize];
-    if first.mask & want != 0 && crate::troupeau::closes_in(w, s) {
+    if first.mask & layers != 0 && crate::troupeau::closes_in(w, s) {
         return first.range;
     }
-    let best = v[..n].iter().map(|&wi| &WEAPONS[wi as usize]).filter(|d| d.mask & want != 0).map(|d| d.range).max();
-    best.unwrap_or_else(|| crate::units::max_range(kind))
+    let d2 = w.ref_pos(target).map_or(i64::MAX, |(x, y)| dist2(w.units.x[s], w.units.y[s], x, y));
+    v[..n]
+        .iter()
+        .map(|&wi| &WEAPONS[wi as usize])
+        .filter(|d| d.mask & layers != 0)
+        .max_by_key(|d| (!crate::combat::too_close(d, d2), d.range))
+        .map_or_else(|| crate::units::max_range(kind), |d| d.range)
 }
 
-/// Portée minimale (cases) de l'unité `s` contre `target` (NONE : tir au sol) : la plus petite de celles des armes qui
-/// peuvent la viser, 0 si l'une d'elles n'en a pas ou si la cible vole. Plus près, elle ne peut pas tirer : en ordre
-/// d'attaque, elle recule (voir units::back_off).
+/// Portée minimale (cases) de l'unité `s` contre `target` (NONE : tir au sol, où une morsure ne compte pas) : la plus
+/// petite de celles des armes qui peuvent la viser, 0 si l'une d'elles n'en a pas ou si la cible vole. Plus près, elle
+/// ne peut pas tirer : en ordre d'attaque, elle recule (voir units::back_off).
 pub fn attack_min_range(w: &World, s: usize, target: u32) -> i32 {
-    if w.unit(target).is_some_and(|t| crate::units::layer_of(&w.units, t) == Layer::Air) {
+    let layers = crate::combat::target_mask(w, target);
+    if layers == M_AIR {
         return 0;
     }
     let (v, n) = weapons_of(w, s);
     if crate::troupeau::closes_in(w, s) {
         return WEAPONS[v[0] as usize].min_range;
     }
-    v[..n].iter().map(|&wi| &WEAPONS[wi as usize]).filter(|d| d.mask & !M_AIR != 0).map(|d| d.min_range).min().unwrap_or(0)
+    let aims = |d: &&WeaponDef| d.mask & layers != 0 && !(target == NONE && d.proj == Proj::Bite);
+    v[..n].iter().map(|&wi| &WEAPONS[wi as usize]).filter(aims).map(|d| d.min_range).min().unwrap_or(0)
 }
 
 /// Vitesse de l'unité `s` (sous-unités par tick), améliorations et surcharge comprises.

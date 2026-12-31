@@ -23,6 +23,7 @@ import { placeBeacon } from "./clientGuerilla.ts";
 import { placeRelay } from "./clientRelai.ts";
 import { reclaimArea } from "./clientBuildings.ts";
 import { noteClick } from "./clientAdmin.ts";
+import { MIN_DISTANCE, maxDistance, wheelFactor } from "./zoom.ts";
 
 // ---------- entrées ----------
 export function attach(c: GameClient, el: HTMLElement, selBox: HTMLDivElement): void {
@@ -295,16 +296,7 @@ function onWheel(gc: GameClient, e: WheelEvent): void {
     }
     return;
   }
+  // zoom fluide vers le curseur : la distance visée change, la caméra la rejoint image par image (stepZoom)
   const [x, y] = localXY(gc, e);
-  const before = gc.groundAt(x, y);
-  const f = Math.exp(Math.sign(e.deltaY) * Math.min(0.5, Math.abs(e.deltaY) / 400));
-  sc.distance *= f;
-  sc.clampCamera();
-  sc.updateCamera();
-  // zoom vers le curseur
-  const after = gc.groundAt(x, y);
-  if (before && after) {
-    sc.target.x += before.x - after.x;
-    sc.target.z += before.z - after.z;
-  }
+  if (gc.map) gc.zoom.push(sc.distance, wheelFactor(e.deltaY, e.deltaMode), MIN_DISTANCE, maxDistance(gc.map.w), { x, y });
 }

@@ -24,6 +24,7 @@ import { rotatableSelection } from "./clientBuildings.ts";
 import { STANCES } from "./stances.ts";
 import { syncJournal } from "./clientEvents.ts";
 import { setPlanSel } from "./clientPlans.ts";
+import { KEY_FACTOR, MIN_DISTANCE, maxDistance } from "./zoom.ts";
 
 export function onKey(c: GameClient, e: KeyboardEvent, down: boolean): void {
   syncModifiers(c.keys, e);
@@ -222,16 +223,9 @@ export function runAction(c: GameClient, id: string, shift = false): void {
       c.togglePauseSelected();
       break;
     case "zoomIn":
-      if (c.scene) {
-        c.scene.distance /= 1.3;
-        c.scene.clampCamera();
-      }
-      break;
     case "zoomOut":
-      if (c.scene) {
-        c.scene.distance *= 1.3;
-        c.scene.clampCamera();
-      }
+      // zoom fluide vers le centre de l'écran (game/zoom.ts)
+      if (c.scene && c.map) c.zoom.push(c.scene.distance, id === "zoomIn" ? 1 / KEY_FACTOR : KEY_FACTOR, MIN_DISTANCE, maxDistance(c.map.w), null);
       break;
     case "commander":
       c.centerOnCommander();

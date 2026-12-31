@@ -92,6 +92,7 @@ export function loop(gc: GameClient, now: number): void {
   const dt = Math.min(0.1, (now - (gc.fpsTime || now)) / 1000);
   gc.fpsTime = now;
   gc.fpsCount++;
+  stepZoom(gc, dt);
   panCamera(gc, dt);
   // en pause, l'image reste sur le dernier tick (et les effets se figent)
   const paused = gc.paused();
@@ -287,6 +288,26 @@ function selectionRanges(c: GameClient, now: number): Record<RangeKind, Circle[]
   }
   for (const b of c.rangeBuildings.list) put(buildingRanges(data.buildings[b.kind], data.weapons, modsOf(b.ref)), b.x, b.z);
   return out;
+}
+
+/**
+ * Zoom fluide (game/zoom.ts) : la caméra avance vers la distance visée, et le point du sol sous le curseur de la molette
+ * reste sous le curseur (zoom vers le clavier : vers le centre, qui est le point visé).
+ */
+function stepZoom(gc: GameClient, dt: number): void {
+  const sc = gc.scene!;
+  const d = gc.zoom.step(sc.distance, dt);
+  if (d === null) return;
+  const a = gc.zoom.anchor;
+  sc.updateCamera();
+  const before = a ? groundAt(gc, a.x, a.y) : null;
+  sc.distance = d;
+  sc.updateCamera();
+  const after = a && before ? groundAt(gc, a.x, a.y) : null;
+  if (before && after) {
+    sc.target.x += before.x - after.x;
+    sc.target.z += before.z - after.z;
+  }
 }
 
 function panCamera(gc: GameClient, dt: number): void {

@@ -242,20 +242,6 @@ pub fn helps(w: &World, s: usize) -> bool {
         && !crate::tourelle_mobile::planted(w, s)
 }
 
-/// Portée (en cases) à laquelle l'unité `s` va se mettre pour tirer sur `prey` : `attack_range`, ou la plus longue de
-/// ses armes du moment qui peut la viser si elle est plus grande (la Chimère tire de loin avec un trait acquis que la
-/// fiche ne porte pas). Les Transhumants gardent `attack_range`, qui les fait serrer avec leur première arme.
-fn help_reach(w: &World, s: usize, prey: u32) -> i32 {
-    let base = crate::ameliorations::attack_range(w, s, prey);
-    if udef(w.units.kind[s]).race == RACE_TRANSH {
-        return base;
-    }
-    let air = w.unit(prey).is_some_and(|t| crate::units::layer_of(&w.units, t) == Layer::Air);
-    let want = if air { M_AIR } else { M_SURF };
-    let (v, n) = crate::ameliorations::weapons_of(w, s);
-    v[..n].iter().map(|&wi| &WEAPONS[wi as usize]).filter(|d| d.mask & want != 0).map(|d| d.range).fold(base, i32::max)
-}
-
 /// Entraide, en Feu à volonté, pour une unité sans ordre (`units::idle`) : la cible qu'elle va chercher ce tick, ou
 /// NONE. Un allié (unité ou bâtiment de son équipe, elle comprise) à moins de `RIPOSTE_R` cases a été touché depuis
 /// moins de `RIPOSTE_TICKS` par un ennemi que l'équipe voit, à moins de `HELP_STEP` cases au-delà de la portée d'une
@@ -294,7 +280,7 @@ pub fn help(w: &mut World, s: usize) -> u32 {
     }
     if prey != 0 {
         let Some((tx, ty)) = w.ref_pos(prey) else { return NONE };
-        let reach = help_reach(w, s, prey) * TILE;
+        let reach = crate::ameliorations::attack_range(w, s, prey) * TILE;
         if dist(x, y, tx, ty) > reach * 9 / 10 {
             crate::units::retarget(w, s, tx, ty);
             crate::units::steer(w, s, tx, ty, tx, ty, reach * 8 / 10);

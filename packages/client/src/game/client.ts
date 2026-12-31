@@ -30,6 +30,7 @@ import { newLayerCache, toggleLayer, type LayerCache } from "./clientLayers.ts";
 import { newDepletedCache, type DepletedCache } from "./clientDeposits.ts";
 import type { LayerId } from "./layers.ts";
 import { newFerryState, type FerryState } from "./ferryRoutes.ts";
+import { SmoothZoom, iconDistanceSetting } from "./zoom.ts";
 import * as Net from "./clientNet.ts";
 import * as Nav from "./clientNav.ts";
 import type { Route } from "./route.ts";
@@ -100,6 +101,8 @@ export class GameClient {
   autoSelect = false;
   /** Marque-pages de caméra (F2..F4 ; Maj pour enregistrer). */
   bookmarks: ({ x: number; z: number; distance: number } | null)[] = [null, null, null];
+  /** zoom fluide en cours (molette, clavier) : la caméra rejoint la distance visée à chaque image (game/zoom.ts) */
+  zoom = new SmoothZoom();
   /** constructeur inactif (Tab / I) : la série au plus près de la vue (quickSelect.ts, `nearPick`) */
   idleSeries: NearSeries | null = null;
   /** dernière sélection faite par la barre de sélection rapide (clic suivant : le suivant) */
@@ -446,7 +449,7 @@ export class GameClient {
 
   // ---------- réglages mémorisés dans le navigateur ----------
   iconDistance(): number {
-    return Number(localStorage.getItem("supreme.icons") ?? "260");
+    return iconDistanceSetting(localStorage.getItem("supreme.icons"));
   }
   setIconDistance(d: number): void {
     localStorage.setItem("supreme.icons", String(d));

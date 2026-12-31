@@ -32,6 +32,21 @@ pub(crate) fn layer_mask(w: &World, s: usize) -> u8 {
     }
 }
 
+/// Couche (masque `M_…`) d'un bâtiment : à terre ou sur l'eau.
+#[inline]
+fn building_mask(bb: &Building) -> u8 {
+    if bb.def().water { M_NAVAL } else { M_LAND }
+}
+
+/// Couches (masque `M_…`) où se trouve la cible `t` d'un ordre d'attaque : celle de l'unité ou du bâtiment ; le sol et
+/// l'eau pour un tir au sol (NONE).
+pub(crate) fn target_mask(w: &World, t: u32) -> u8 {
+    if let Some(u) = w.unit(t) {
+        return layer_mask(w, u);
+    }
+    w.building(t).map_or(M_SURF, |b| building_mask(&w.buildings[b]))
+}
+
 /// Tir qui passe au-dessus des boucliers : arme antiaérienne seule, ou cible en vol (un bouclier
 /// protège ce qui est au sol et sur l'eau, pas le ciel). Sauf une cible en vol sous une bulle de son équipe portée
 /// en l'air (Cité en vol, bouclier mobile en vol : la bulle les suit, `airborne_shield`) : cette bulle l'arrête.
@@ -294,8 +309,7 @@ fn building_target_ok(w: &World, team: u8, wi: usize, b: usize, x: i32, y: i32, 
         return false;
     }
     let wd = &WEAPONS[wi];
-    let m = if bb.def().water { M_NAVAL } else { M_LAND };
-    if wd.mask & m == 0 {
+    if wd.mask & building_mask(bb) == 0 {
         return false;
     }
     let (cx, cy) = bb.center();

@@ -7,7 +7,7 @@ use crate::chimere::{self as ch, *};
 use crate::combat::damage_unit;
 use crate::data::*;
 use crate::fixed::TILE;
-use crate::orders::{O_FUSE, O_MOVE};
+use crate::orders::{O_ATTACK, O_ATTACK_GROUND, O_FUSE, O_MOVE};
 use crate::world::*;
 
 /// Partie Souche (joueur 0) contre Industriels (joueur 1), sans faune, brouillard désactivé.
@@ -327,6 +327,53 @@ fn acid_pouch_spits_in_an_area_and_leaves_a_puddle() {
     assert!(w.units.hp[a] < hp.0 && w.units.hp[b] < hp.1, "les deux chars touchés");
     assert!(w.acid.iter().any(|f| f.owner == 0), "flaque");
     assert_eq!(w.units.x[s], x0, "elle reste à distance");
+}
+
+/// Ordre d'attaque direct : avec une poche d'acide, la Chimère s'arrête à portée de crachat au lieu de courir au
+/// contact. La cible est entre les deux portées (trop près pour cracher, trop loin pour mordre) : elle va la mordre.
+#[test]
+fn a_direct_attack_spits_from_afar_and_bites_up_close() {
+    let mut w = game();
+    let acid = &WEAPONS[W_CHIM_ACID as usize];
+    let bite = &WEAPONS[W_CHIM_BITE as usize];
+    let near = 5;
+    assert!(near > bite.range + 1 && near < acid.min_range, "entre les deux portées");
+    for (y, d) in [(70, 45), (130, near)] {
+        let (s, id) = chimera(&mut w, &[U_SPITTER, U_GREAT_SPITTER, U_SHELL], 80, y);
+        let (t, tid) = unit(&mut w, 1, U_LIGHT_TANK, 80 + d, y, 0);
+        w.units.cold[t].stun = u16::MAX;
+        w.units.hp[t] = 1_000_000;
+        order(&mut w, 0, O_ATTACK, &[0, tid as i32, 1, id as i32]);
+        steps(&mut w, 400);
+        let gap = crate::fixed::dist(w.units.x[s], w.units.y[s], w.units.x[t], w.units.y[t]);
+        let (lo, hi) = if d == near { (0, bite.range * TILE) } else { (acid.range * TILE * 78 / 100, acid.range * TILE * 9 / 10) };
+        assert!(gap >= lo && gap <= hi, "partie à {d} cases, arrêtée à {} cases", gap / TILE);
+        assert!(w.units.hp[t] < 1_000_000, "partie à {d} cases, elle touche");
+    }
+}
+
+/// Tir au sol tout près : la morsure n'y sert à rien, la Chimère à poche d'acide recule pour cracher.
+#[test]
+fn a_close_attack_on_the_ground_backs_off_to_spit() {
+    let mut w = game();
+    let (s, id) = chimera(&mut w, &[U_SPITTER, U_GREAT_SPITTER, U_SHELL], 100, 100);
+    let (x, y) = (w.units.x[s] + 4 * TILE, w.units.y[s]);
+    order(&mut w, 0, O_ATTACK_GROUND, &[0, x, y, 1, id as i32]);
+    steps(&mut w, 200);
+    assert!(crate::fixed::dist(w.units.x[s], w.units.y[s], x, y) >= WEAPONS[W_CHIM_ACID as usize].min_range * TILE, "elle a reculé");
+    assert!(w.acid.iter().any(|f| f.owner == 0), "elle crache sur le point");
+}
+
+/// Ses piquants décident de sa portée contre un avion, sa morsure contre un char.
+#[test]
+fn spines_set_the_reach_against_aircraft_only() {
+    let mut w = game();
+    let (s, _) = chimera(&mut w, &[U_DART, U_SHELL, U_SHELL], 100, 100);
+    let (_, plane) = unit(&mut w, 1, U_INTERCEPTOR, 140, 100, 0);
+    let (_, tank) = unit(&mut w, 1, U_LIGHT_TANK, 140, 110, 0);
+    let reach = |w: &World, t: u32| crate::ameliorations::attack_range(w, s, t);
+    assert_eq!(reach(&w, plane), WEAPONS[W_CHIM_SPINES as usize].range);
+    assert_eq!(reach(&w, tank), WEAPONS[W_CHIM_BITE as usize].range);
 }
 
 /// Cuirasse : dégâts subis réduits, d'autant plus que le trait est fort.
