@@ -46,6 +46,13 @@ fn base() -> (World, i32, i32) {
         }
     }
     w.wear.resize(w.map.spots.len(), 0);
+    // (chariots de départ retirés : sans ordre, ils extrairaient d'office au gisement le plus proche, chariots/missions.rs :
+    // le cuivre que posent ces tests sous les foreuses)
+    for s in 0..w.units.alive.len() {
+        if w.units.alive[s] && w.units.kind[s] == U_T_CART {
+            w.units.alive[s] = false;
+        }
+    }
     w.infinite_grid = true;
     w.power_dirty = true;
     (w, sx, sy)

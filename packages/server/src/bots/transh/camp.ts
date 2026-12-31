@@ -512,9 +512,12 @@ function steelWanted(ai: TranshAI): boolean {
   });
 }
 
-/** Recettes voulues pour les assembleurs, dans l'ordre (les recettes pas encore permises sont sautées). */
+/** Recettes voulues pour les assembleurs, dans l'ordre (les recettes pas encore permises sont sautées). Un deuxième
+ *  assembleur d'engrenages dès le quatrième : depuis le 30 décembre 2026, l'assembleur nomade en fait 20 par minute (60
+ *  avant), et tout module, l'atelier et la plupart des unités en demandent (seul, le second venait en huitième place : armée
+ *  et attaques en retard, 8 jalons manqués au lieu de 2 sur les graines 8001 à 9112). */
 export function assemblerRoles(ai: TranshAI): string[] {
-  const roles = ["gear", "cable", "circuit"];
+  const roles = ["gear", "cable", "circuit", "gear"];
   if (ai.tp.troops.harrow || ai.tp.troops.towed_gun || ai.tp.bastions) roles.push("ammo");
   if (recipeOk(ai, "engine")) roles.push("engine");
   roles.push("circuit", "cable", "gear");
@@ -704,6 +707,15 @@ function balancePlates(ai: TranshAI, camp: Camp): void {
   ai.log("fonderie", swap.ref, "->", swap.recipe);
 }
 
+/**
+ * Module redéployé, rattaché à un emplacement : il revient avec ses réglages, pause comprise (sim reglages.rs) ; sa
+ * nouvelle référence rejoint les fabricants que le bot a mis en pause, que `regulate` relancera.
+ */
+function keepPause(ai: TranshAI, ref: number): void {
+  const j = ai.ctx.sim.infoBuilding(ref) as { enabled?: boolean } | null;
+  if (j && j.enabled === false) ai.paused.add(ref);
+}
+
 /** Fabricants en pause quand leur produit abonde ou que les plaques de fer manquent. */
 function regulate(ai: TranshAI, camp: Camp, out: Cmd[]): void {
   const pause: number[] = [];
@@ -821,6 +833,7 @@ function sync(ai: TranshAI, camp: Camp, out: Cmd[]): void {
       s.unit = 0;
       if (b) {
         s.ref = b.ref;
+        keepPause(ai, b.ref);
         used.add(b.ref);
         if (b.x !== s.bx || b.y !== s.by) {
           s.bx = b.x;
@@ -862,6 +875,7 @@ function sync(ai: TranshAI, camp: Camp, out: Cmd[]): void {
       const same = camp.slots.find((s) => !s.ref && !s.unit && s.kind === o.kind && s.bx === o.x && s.by === o.y);
       if (same) {
         same.ref = o.ref;
+        keepPause(ai, o.ref);
         used.add(o.ref);
         found = true;
         continue;
@@ -872,6 +886,7 @@ function sync(ai: TranshAI, camp: Camp, out: Cmd[]): void {
       if (!near && !onBase && spot < 0) continue;
       const s = blankSlot(o.kind, o.x, o.y, def.w, def.h, roleFor(ai, camp, o.kind), spot, near ? near.group : onBase ? CORE : camp.nextGroup++);
       s.ref = o.ref;
+      keepPause(ai, o.ref);
       camp.slots.push(s);
       used.add(o.ref);
       found = true;

@@ -283,6 +283,7 @@ fn settle(w: &mut World, i: usize, s: usize) {
     w.arks[i].anchor = ST_ANCHORED;
     upkeep(w, i, s);
     unfold(w, i, s);
+    crate::arche_bord::release(w, s);
 }
 
 /// Tests : le camp de l'Arche `s` repart sans délai (l'Arche est en route tout de suite).
@@ -375,11 +376,16 @@ fn network(w: &World, i: usize, owner: u8, sites: bool) -> Vec<usize> {
     };
     let mut seen = vec![false; w.buildings.len()];
     let mut stack: Vec<usize> = Vec::new();
-    let mut probe = |x: i32, y: i32, seen: &mut Vec<bool>, stack: &mut Vec<usize>| {
+    // case collée à une face, ou, de l'autre côté d'une allée d'une case libre, la suivante (dx, dy) : comme le réseau de
+    // transfert (la passerelle enjambe l'allée) et la règle du camp (`touch`)
+    let mut probe = |x: i32, y: i32, dx: i32, dy: i32, seen: &mut Vec<bool>, stack: &mut Vec<usize>| {
         if !w.map.inside(x, y) {
             return;
         }
-        let o = w.map.occ[w.map.idx(x, y)];
+        let mut o = w.map.occ[w.map.idx(x, y)];
+        if o == 0 && w.map.inside(x + dx, y + dy) {
+            o = w.map.occ[w.map.idx(x + dx, y + dy)];
+        }
         if o == 0 {
             return;
         }
@@ -389,14 +395,14 @@ fn network(w: &World, i: usize, owner: u8, sites: bool) -> Vec<usize> {
             stack.push(c);
         }
     };
-    let around = |r: (i32, i32, i32, i32), seen: &mut Vec<bool>, stack: &mut Vec<usize>, probe: &mut dyn FnMut(i32, i32, &mut Vec<bool>, &mut Vec<usize>)| {
+    let around = |r: (i32, i32, i32, i32), seen: &mut Vec<bool>, stack: &mut Vec<usize>, probe: &mut dyn FnMut(i32, i32, i32, i32, &mut Vec<bool>, &mut Vec<usize>)| {
         for x in r.0..r.0 + r.2 {
-            probe(x, r.1 - 1, seen, stack);
-            probe(x, r.1 + r.3, seen, stack);
+            probe(x, r.1 - 1, 0, -1, seen, stack);
+            probe(x, r.1 + r.3, 0, 1, seen, stack);
         }
         for y in r.1..r.1 + r.3 {
-            probe(r.0 - 1, y, seen, stack);
-            probe(r.0 + r.2, y, seen, stack);
+            probe(r.0 - 1, y, -1, 0, seen, stack);
+            probe(r.0 + r.2, y, 1, 0, seen, stack);
         }
     };
     for r in base {
@@ -500,6 +506,8 @@ fn begin_lift(w: &mut World, i: usize, s: usize) {
     w.arks[i].dock = NONE;
     w.arks[i].anchor = ST_LIFTING;
     w.arks[i].anchor_end = w.tick + LIFT_TICKS;
+    // ses chariots rentrent à bord (arche_bord.rs)
+    crate::arche_bord::recall(w, s);
 }
 
 /// Fin du déploiement : les chenillards repliés au dernier repli de cette Arche se redéploient à leur place par rapport
@@ -518,26 +526,66 @@ fn unfold(w: &mut World, i: usize, s: usize) {
         }
         let [_, at, from, k] = c.camp;
         let kind = udef(w.units.kind[u]).deploys;
+        let mods = w.units.cold[u].mods;
         let ((x, y), (fx, fy)) = (unpack(at), unpack(from));
-        let (tx, ty) = (x - fx + bx, y - fy + by);
+        let (mut tx, mut ty) = (x - fx + bx, y - fy + by);
         let (bw, bh) = buildings::dims(kind, 0);
-        let rect = (tx, ty, bw, bh);
         let ore = ((k >> 8) & 0xff) as u8;
-        if placed.iter().any(|&p| overlap(p, rect)) || !buildings::can_deploy(w, owner, kind, tx, ty, 0, w.units.cold[u].mods) {
-            continue;
-        }
+        let free = |w: &World, placed: &[(i32, i32, i32, i32)], tx: i32, ty: i32| !placed.iter().any(|&p| overlap(p, (tx, ty, bw, bh))) && buildings::can_deploy(w, owner, kind, tx, ty, 0, mods);
         if ore != 0 {
             let sp = crate::transhumants::spot_under(w, tx, ty, bw, bh);
-            if sp == NONE || taken.contains(&sp) || !crate::transhumants::ore_fits(w, owner, w.map.spots[sp as usize].kind, ore) {
-                continue;
+            let fits = |sp: u32| sp != NONE && !taken.contains(&sp) && crate::transhumants::ore_fits(w, owner, w.map.spots[sp as usize].kind, ore);
+            if !(fits(sp) && free(w, &placed, tx, ty)) {
+                // foreuse : pas de gisement de son minerai à sa place d'avant, ou place prise : le gisement libre de ce
+                // minerai le plus proche de cette place, à DRILL_REACH cases au plus de l'Arche (sinon elle reste attelée)
+                let Some((sx, sy)) = drill_spot(w, owner, kind, mods, ore, (tx, ty), (bx, by), &placed, &taken) else { continue };
+                (tx, ty) = (sx, sy);
             }
-            taken.push(sp);
+            taken.push(crate::transhumants::spot_under(w, tx, ty, bw, bh));
+        } else if !free(w, &placed, tx, ty) {
+            continue;
         }
+        let rect = (tx, ty, bw, bh);
         placed.push(rect);
         let dir = (k & 0xff).min(4) as u8;
         let (cx, cy) = (tx * TILE + bw * TILE / 2, ty * TILE + bh * TILE / 2);
         give(w, u, false, Order::DeployAt { x: cx, y: cy, dir: dir | crate::transhumants::DEPLOY_STRICT | crate::transhumants::DEPLOY_CAMP });
     }
+}
+
+/// Redéploiement d'une foreuse : gisements à DRILL_REACH cases au plus du centre de l'emprise de l'Arche (la portée
+/// d'un module posé depuis elle, `camp::CAMP_RANGE`).
+pub const DRILL_REACH: i32 = crate::camp::CAMP_RANGE;
+
+/// Place d'une foreuse (module `kind`, améliorations `mods`) qui donnait `ore`, à son redéploiement près de l'emprise
+/// (bx, by) : sur le gisement libre (pas promis à une autre, `taken`) qui convient à ce minerai, le plus proche de sa
+/// place voulue `want` (puis le plus petit indice), à DRILL_REACH cases au plus de l'Arche ; la foreuse couvre le
+/// gisement (toutes les positions qui le couvrent, rangée puis colonne croissantes), sur une place libre que rien
+/// d'autre du camp ne prend (`placed`). None : aucun.
+fn drill_spot(w: &World, owner: u8, kind: u16, mods: u64, ore: u8, want: (i32, i32), base: (i32, i32), placed: &[(i32, i32, i32, i32)], taken: &[u32]) -> Option<(i32, i32)> {
+    let (bw, bh) = buildings::dims(kind, 0);
+    let (cx, cy) = (base.0 * TILE + BASE * TILE / 2, base.1 * TILE + BASE * TILE / 2);
+    let reach = (DRILL_REACH * TILE) as i64;
+    let mut spots: Vec<(i64, usize)> = w
+        .map
+        .spots
+        .iter()
+        .enumerate()
+        .filter(|&(k, sp)| sp.kind != GEYSER && !taken.contains(&(k as u32)) && crate::transhumants::ore_fits(w, owner, sp.kind, ore) && dist2(cx, cy, sp.x * TILE + TILE, sp.y * TILE + TILE) <= reach * reach)
+        .map(|(k, sp)| (dist2(want.0, want.1, sp.x, sp.y), k))
+        .collect();
+    spots.sort_unstable();
+    for (_, k) in spots {
+        let (sx, sy) = (w.map.spots[k].x, w.map.spots[k].y);
+        for ty in sy + 2 - bh..=sy {
+            for tx in sx + 2 - bw..=sx {
+                if !placed.iter().any(|&p| overlap(p, (tx, ty, bw, bh))) && buildings::can_deploy(w, owner, kind, tx, ty, 0, mods) && crate::transhumants::spot_under(w, tx, ty, bw, bh) == k as u32 {
+                    return Some((tx, ty));
+                }
+            }
+        }
+    }
+    None
 }
 
 /// Champs de la fiche de l'Arche (état `i`) : état (0 en route, 1 se déploie, 2 déployée, 3 se replie), ticks
@@ -595,7 +643,7 @@ fn craft_info(w: &World, i: usize) -> (u8, u32) {
         return (RECIPE_NONE, 0);
     }
     let r = (c - 1) as usize;
-    let pct = w.building(w.arks[i].dock).map_or(0, |d| w.buildings[d].progress * 1000 / (RECIPES[r].time as u32).max(1));
+    let pct = w.building(w.arks[i].dock).map_or(0, |d| w.buildings[d].progress * 1000 / craft_time(craft_kind(r), r).max(1));
     (r as u8, pct.min(1000))
 }
 
@@ -617,7 +665,7 @@ pub fn craft(w: &mut World, i: usize) {
     let st = crate::drones::Store::B(d);
     let owner = w.buildings[d].owner as usize;
     // une fois par seconde, et à la fin d'un cycle : les ingrédients sont-ils là, le produit a-t-il sa place ?
-    let done = w.buildings[d].progress >= rec.time as u32;
+    let done = w.buildings[d].progress >= craft_time(kind, r);
     if done || !w.buildings[d].working {
         if !done && !(w.tick + d as u32).is_multiple_of(20) {
             return;

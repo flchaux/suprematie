@@ -23,6 +23,13 @@ fn base() -> (World, i32, i32) {
         }
     }
     w.wear.resize(w.map.spots.len(), 0);
+    // (chariots de départ retirés : sans ordre, ils extrairaient d'office au gisement le plus proche, chariots/missions.rs,
+    // sur un terrain aplani à la main que la sauvegarde ne garde pas ; ces tests portent sur les réseaux)
+    for s in 0..w.units.alive.len() {
+        if w.units.alive[s] && w.units.kind[s] == U_T_CART {
+            w.units.alive[s] = false;
+        }
+    }
     w.infinite_grid = true;
     w.power_dirty = true;
     (w, sx - 20, sy + 20)
@@ -333,6 +340,8 @@ fn fast_transfers_are_a_quarter_faster() {
     };
     assert_eq!((fuel(false), fuel(true)), (8, 10), "hydrocarbures donnés au générateur en 160 ticks");
     // soute -> assembleur poussé à 250 % (c'est la soute qui le limite, pas sa vitesse), relié par un bastion
+    // (circuits : 2,5 plaques de fer et 7,5 câbles par seconde à 250 % ; plus les engrenages, 3 s chacun dans l'assembleur
+    // nomade depuis le 30 décembre 2026, que sa vitesse limitait à 67 plaques en 40 s ; 60 s au lieu de 40)
     let plates = |fast: bool| {
         let (mut w, x, y) = base();
         if fast {
@@ -340,10 +349,11 @@ fn fast_transfers_are_a_quarter_faster() {
         }
         let h = put(&mut w, B_T_HOLD, x, y, RECIPE_NONE);
         put(&mut w, B_T_BASTION, x + 2, y, RECIPE_NONE);
-        let a = put(&mut w, B_T_ASSEMBLER, x + 4, y, rec("gear"));
+        let a = put(&mut w, B_T_ASSEMBLER, x + 4, y, rec("circuit"));
         w.buildings[a].clock = 250;
         stock(&mut w, h, IRON_PLATE, 1000);
-        steps(&mut w, 800);
+        stock(&mut w, h, CABLE, 1000);
+        steps(&mut w, 1200);
         1000 - has(&w, h, IRON_PLATE) as u32
     };
     let (slow, quick) = (plates(false), plates(true));

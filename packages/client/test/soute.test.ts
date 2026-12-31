@@ -32,3 +32,27 @@ describe("bouton de la rampe du Porte-faix", () => {
     expect(rampButton(3, 3, 3)).toMatchObject({ lower: false, label: "Se relever", state: "3 sur 3 posés" });
   });
 });
+
+describe("chariots à bord de l'Arche", () => {
+  it("la fiche de l'Arche compte ses chariots, six places ; un transport garde les siennes", async () => {
+    const { aboardCap, ARK_CARTS } = await import("../src/game/soute.ts");
+    expect(aboardCap("ark", 0)).toBe(ARK_CARTS);
+    expect(ARK_CARTS).toBe(6);
+    expect(aboardCap("hauler", 12)).toBe(12);
+    expect(aboardCap("tank", 0)).toBe(0);
+  });
+});
+
+describe("mission d'un chariot de convoi", () => {
+  it("dit la mission qu'il a prise de lui-même, rien pour un ordre du joueur", async () => {
+    const { cartJobText } = await import("../src/game/soute.ts");
+    const name = (j: number, of: number) => (j === 3 ? (of === 1 ? "Minerai de fer" : "") : of === 50 ? "Foreuse nomade" : "");
+    expect(cartJobText([0, 0], name)).toBe("Sans mission : il en cherche une");
+    expect(cartJobText([1, 50], name)).toBe("Mission : livrer le chantier (foreuse nomade)");
+    expect(cartJobText([2, 50], name)).toBe("Mission : vider ou servir le module (foreuse nomade)");
+    expect(cartJobText([2, 9], name)).toBe("Mission : vider ou servir un module");
+    expect(cartJobText([3, 1], name)).toBe("Mission : extraire (minerai de fer) faute de mieux");
+    expect(cartJobText([-1, 0], name)).toBeNull();
+    expect(cartJobText(null, name)).toBeNull();
+  });
+});

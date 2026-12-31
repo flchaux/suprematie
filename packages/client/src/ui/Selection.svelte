@@ -39,7 +39,7 @@
   import { PRIO_BUTTONS, priorityNote, prioritySummary } from "../game/priority.ts";
   import { SURPLUS_BUTTONS, SURPLUS_KEEPS, surplusKeepShown, surplusRule, surplusSame, surplusSummary } from "../game/surplus.ts";
   import { STANCES, STANCE_HOLD, stanceBuilding, stanceTitle, stanceUnit } from "../game/stances.ts";
-  import { cargoGroups, rampButton } from "../game/soute.ts";
+  import { aboardCap, cargoGroups, cartJobText, rampButton } from "../game/soute.ts";
   import { modeState } from "../render/unitMode.ts";
   import { droneCarriers, rackHeld, rackState } from "../game/citeDrones.ts";
   import OutpostPanel from "./OutpostPanel.svelte";
@@ -1365,6 +1365,9 @@
     {#if ui.unitInfo && total === 1}
       {#if ui.unitInfo.cloaked}<span class="good small">Camouflé : invisible pour l'ennemi</span>{:else if d.units[ui.selUnits[0].kind].key === "commando"}<span class="bad small">Repérable : il vient de tirer</span>{/if}
       {#if ui.unitInfo.radarStealth && !ui.unitInfo.cloaked}<span class="good small">Absent des radars ennemis</span>{/if}
+      <!-- chariot de convoi : mission qu'il a prise de lui-même (soute.ts ; sim chariots/missions.rs) -->
+      {@const cartJob = cartJobText(ui.unitInfo.cartJob, (j, of) => (j === 3 ? d.items[of]?.name : d.buildings[of]?.name) ?? "")}
+      {#if cartJob}<span class="dim small" title="Sans ordre du joueur, le chariot choisit lui-même : un chantier hors du camp à livrer, puis un module que rien ne sert à vider, puis un gisement à extraire, à 40 cases au plus de son foyer. Un ordre le reprend aussitôt">{cartJob}</span>{/if}
       {#if ui.unitInfo.thirst}
         {@const t = ui.unitInfo.thirst}
         {#if t.drying}
@@ -1537,10 +1540,10 @@
         <div class="status build"><span class="led"></span>Livre {dv.item ? (d.items[dv.item]?.name.toLowerCase() ?? "un objet") : "sa soute"}{dv.x >= 0 ? ` au dépôt (${dv.x}, ${dv.y})` : ""}</div>
       {/if}
       {@const ud = d.units[ui.selUnits[0].kind]}
-      {#if carryOf(ud) > 0 && ui.unitInfo.cargoKinds}
-        <!-- transport : unités à bord, par type (soute.ts) -->
+      {#if aboardCap(ud.key, carryOf(ud)) > 0 && ui.unitInfo.cargoKinds && (ud.key !== "ark" || ui.unitInfo.cargoKinds.length > 0)}
+        <!-- transport : unités à bord, par type (soute.ts) ; Arche : ses chariots, embarqués au repli du camp -->
         {@const aboard = cargoGroups(ui.unitInfo.cargoKinds)}
-        <div class="row"><span class="kicker">À bord</span><span class="num small">{ui.unitInfo.cargoKinds.length} / {carryOf(ud)}</span>{#if !aboard.length}<span class="dim small">· soute vide</span>{/if}</div>
+        <div class="row"><span class="kicker">{ud.key === "ark" ? "Chariots à bord" : "À bord"}</span><span class="num small">{ui.unitInfo.cargoKinds.length} / {aboardCap(ud.key, carryOf(ud))}</span>{#if !aboard.length}<span class="dim small">· soute vide</span>{/if}</div>
         {#if aboard.length}
           <div class="groups">
             {#each aboard as a}

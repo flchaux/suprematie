@@ -137,7 +137,9 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 ///   brûleurs du format 63 y devient le côté brûlage, une sauvegarde plus ancienne a le curseur au milieu
 ///   (`energie::upgrade_conv`).
 /// - 65 : mission de campagne (`World::campaign`, à la fin ; voir campagne.rs) ; aucune dans une sauvegarde plus ancienne.
-pub const VERSION: u32 = 65;
+/// - 66 : Transhumants : réglages du module replié (`UnitCold::pack_set`, à la fin ; voir transhumants::pack_settings) ;
+///   aucun dans une sauvegarde plus ancienne : le module se redéploie avec ses réglages par défaut, comme avant.
+pub const VERSION: u32 = 66;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])

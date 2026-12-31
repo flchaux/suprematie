@@ -160,7 +160,7 @@ fn machine_rates(w: &World, b: usize, prod: &mut [u64; N], cons: &mut [u64; N]) 
             if gain == 0 {
                 return;
             }
-            let ticks = (r.time as u64 * RECIPE_SCALE as u64).div_ceil(gain);
+            let ticks = (craft_time(bb.kind, bb.recipe as usize) as u64 * RECIPE_SCALE as u64).div_ceil(gain);
             for &x in r.inputs {
                 cons[x.0 as usize] += per_cycle(input_need(bb.kind, x) as u64, ticks);
             }

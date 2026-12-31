@@ -313,7 +313,7 @@ fn tick_crafter_work(w: &mut World, b: usize) {
     let s = use_power_fueled(w, b, use_);
     let bb = &mut w.buildings[b];
     bb.progress += speed * s as u32;
-    if bb.progress >= rec.time as u32 * RECIPE_SCALE {
+    if bb.progress >= craft_time(bb.kind, r as usize) * RECIPE_SCALE {
         bb.working = false;
         // four à récupération, craquage (Transhumants) : un produit de plus tous les 4 cycles
         let n = rec.output.1 as u16 * if crate::ameliorations::bonus_output(bb) { 2 } else { 1 };

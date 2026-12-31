@@ -34,6 +34,8 @@ export interface BuildingDef {
   race: number;
   /** fabricant : multiplicateur des ressources brutes de ses recettes (fonderie et raffinerie nomades : 2 ; voir `recipeIn`) */
   rawMult?: number;
+  /** fabricant : multiplicateur de la durée de la recette d'engrenages (assembleur nomade : 3 ; voir `recipeIn`) */
+  gearTime?: number;
 }
 /** Dégâts par coup de l'arme de base `dmg` tirée par une unité de puissance `power` (%), arrondis comme la simulation
  * (à l'entier le plus proche, une demie vers le haut). */
@@ -286,6 +288,8 @@ export const PACK1 = 21;
 /** objets brûlés par les générateurs (identifiants de sim/src/data.rs) */
 export const HYDROCARBON = 4;
 export const FUEL_ITEM = 16;
+/** engrenage (sim : data::GEAR) */
+export const GEAR_ITEM = 10;
 export const ENERGY_CELL = 19;
 export const BUILD_FULL = 65536;
 /** dernière ressource brute (minerai de fer 1 … cristal 5) ; le minerai métallique (METAL_ORE) en est une aussi */
@@ -305,12 +309,15 @@ export function smeltRecipe(data: GameData, raw: number): number {
 }
 /**
  * Recette telle que la fait un bâtiment de type `kind` : chaque ressource brute multipliée par son `rawMult` (fonderie et
- * raffinerie nomades des Transhumants : une plaque de fer coûte deux minerais). Même règle que `input_need` (sim/src/data.rs).
+ * raffinerie nomades des Transhumants : une plaque de fer coûte deux minerais), la durée des engrenages par son `gearTime`
+ * (assembleur nomade : 3 s au lieu de 1). Mêmes règles que `input_need` et `craft_time` (sim/src/data.rs).
  */
-export function recipeIn<R extends { inputs: [number, number][] }>(data: GameData, kind: number, r: R): R {
+export function recipeIn<R extends { inputs: [number, number][]; output: [number, number]; time: number }>(data: GameData, kind: number, r: R): R {
   const m = data.buildings[kind]?.rawMult ?? 1;
-  if (m === 1) return r;
-  return { ...r, inputs: r.inputs.map(([it, n]): [number, number] => [it, isRaw(it) ? n * m : n]) };
+  const g = r.output[0] === GEAR_ITEM ? (data.buildings[kind]?.gearTime ?? 1) : 1;
+  if (m === 1 && g === 1) return r;
+  const inputs = m === 1 ? r.inputs : r.inputs.map(([it, n]): [number, number] => [it, isRaw(it) ? n * m : n]);
+  return { ...r, inputs, time: r.time * g };
 }
 /** Durée d'un cycle de récolte du commandant (ticks) : 2 fois la recette de fonderie (sim : units::HARVEST_SLOWDOWN). */
 export const HARVEST_SLOWDOWN = 2;

@@ -7,7 +7,8 @@
 //! - Chantiers hors du camp (modules posés qui ne touchent pas le camp d'une Arche déployée) : un chariot y porte de
 //!   son foyer ce qui leur manque (navette de livraison) ; un chariot sans ordre s'en charge de lui-même (`supply`).
 //! - Chariot sans ordre et sans chantier à servir : il prend la navette de ramassage d'un module que rien ne sert
-//!   (foreuse sans chariot, fabricant, générateur ou atelier à l'écart du camp et des soutes ; `supply`).
+//!   (foreuse sans chariot, fabricant, générateur ou atelier à l'écart du camp et des soutes ; `supply`), sinon il
+//!   extrait au gisement libre le plus proche de son foyer. Ces missions prises d'office : chariots/missions.rs.
 
 use crate::buildings;
 use crate::data::*;
@@ -15,6 +16,10 @@ use crate::drones::Store;
 use crate::fixed::{dist, dist2, TILE};
 use crate::transhumants::vanish;
 use crate::world::*;
+
+mod missions;
+pub use missions::{auto_mission, detour, detoured, job_info, rethink, site_ok, supply, CART_AUTO};
+use missions::{alone, load_site, mission, take_haul};
 
 /// Chariots de convoi qu'une soute (ou une Arche) peut avoir attelés en même temps.
 pub const CARTS_PER_HOLD: usize = 6;
@@ -332,12 +337,11 @@ pub fn haul_step(w: &mut World, s: usize, site: u32, feed: bool) {
     // seconde) ; ce qu'il a à bord et qui ne sert pas au chantier, il le rend au foyer en passant (`load_site`)
     if !feed && w.units.cold[s].work == AUTO && !roaming && (w.tick + s as u32).is_multiple_of(20) {
         if let Some((site, feed)) = mission(w, s, h, true) {
-            crate::orders::give(w, s, false, Order::Haul { site, feed });
-            w.units.cold[s].work = AUTO;
+            take_haul(w, s, site, feed);
             return;
         }
-        // le module n'est plus seul (une centrale s'est bâtie autour de la foreuse, un module du camp s'y est collé) : ses voisins le
-        // servent, la navette s'arrête ; ce qu'il a à bord, il le rapporte d'abord au foyer
+        // le module n'est plus laissé à lui-même (une centrale s'est bâtie autour de la foreuse, une passerelle la relie au
+        // camp) : son réseau le sert, la navette s'arrête ; ce qu'il a à bord, il le rapporte d'abord au foyer
         if !alone(w, b) {
             if crate::drones::total(&w.units.cold[s].hold) == 0 {
                 crate::units::pop_order(w, s);
@@ -367,6 +371,11 @@ pub fn haul_step(w: &mut World, s: usize, site: u32, feed: bool) {
                     }
                 }
                 collect(w, s, b, limit);
+                // navette prise d'office : une foreuse qui n'a rien donné depuis HAUL_WAIT ticks (à l'arrêt, sans énergie), cale
+                // vide : il la laisse pour un module qui a de quoi (`supply`)
+                if w.units.cold[s].work == AUTO && w.buildings[b].def().class == BClass::Extractor && w.buildings[b].out == 0 && crate::drones::total(&w.units.cold[s].hold) == 0 && waited(w, s) {
+                    crate::units::pop_order(w, s);
+                }
             }
         }
         (false, false) => {
@@ -699,177 +708,7 @@ fn load_inputs(w: &mut World, s: usize, h: Store, b: usize) {
     }
 }
 
-// ---------- chantiers hors du camp ----------
-
-/// Le chantier `b` attend-il des chariots : module posé, pas terminé, qui ne touche pas le camp d'une Arche déployée de
-/// son joueur (relié, il se paie dans la soute du camp) ?
-pub fn site_ok(w: &World, b: usize) -> bool {
-    let bb = &w.buildings[b];
-    bb.alive && !bb.complete() && crate::transhumants::buildable(bb.kind) && crate::ancrage::rule_on(w, bb.owner) && !crate::ancrage::linked(w, b)
-}
-
-/// Au foyer `h`, pour le chantier `b` : le chariot y rend ce qui ne lui sert pas et prend ce qui lui manque (sans ce que
-/// les autres chariots lui portent déjà, ni ce que le foyer garde pour les ateliers), dans la place de sa cale.
-fn load_site(w: &mut World, s: usize, h: Store, b: usize) {
-    let need = crate::transhumants::site_need(w, b);
-    unload_but(w, s, h, &|it| need.iter().any(|x| x.0 == it));
-    let r = w.building_ref(b);
-    let owner = w.units.owner[s];
-    let mut coming = [0u32; NUM_ITEMS];
-    for o in 0..w.units.alive.len() {
-        if o != s && w.units.alive[o] && w.units.kind[o] == U_T_CART && w.units.owner[o] == owner && matches!(w.units.cold[o].orders.first(), Some(&Order::Haul { site, feed: true }) if site == r) {
-            for (it, &n) in w.units.cold[o].hold.iter().enumerate() {
-                coming[it] += n as u32;
-            }
-        }
-    }
-    let keep = reserved_at(w, h);
-    let mut left = crate::ameliorations::cart_cap(w, s).saturating_sub(crate::drones::total(&w.units.cold[s].hold));
-    for (it, n) in need {
-        let aboard = crate::drones::has(&w.units.cold[s].hold, it) as u32;
-        let want = (n as u32).saturating_sub(aboard + coming[it as usize]).min(left);
-        let k = (want.min(u16::MAX as u32) as u16).min(h.has(w, it).saturating_sub(keep[it as usize]));
-        if k > 0 {
-            h.take(w, it, k);
-            crate::drones::put(&mut w.units.cold[s].hold, it, k);
-            left -= k as u32;
-        }
-    }
-}
-
-/// Chariot `s` sans ordre, foyer à l'arrêt (soute, Arche déployée), une fois par seconde : il cherche la mission la plus
-/// utile à GATHER_RANGE au plus de son foyer, qu'aucun autre chariot ne sert déjà.
-/// 1. Livrer le chantier hors du camp auquel il manque quelque chose que son foyer a (sans ce qu'il garde pour les
-///    ateliers) : le plus proche.
-/// 2. Sinon, la navette de ramassage d'un module terminé que rien ne sert (`orphan`) : une foreuse d'abord, puis un
-///    générateur qui a besoin de combustible, un fabricant, un atelier ; le plus proche à rang égal.
-///
-/// À égalité, le plus petit indice. Arrivé au foyer sans rien à porter à un chantier, il le laisse (`haul_step`) ; une
-/// navette de ramassage prise d'office cède la place à un chantier qui attend, où qu'il en soit.
-pub fn supply(w: &mut World, s: usize) {
-    let Some(h) = cart_home(w, s) else { return };
-    if matches!(h, Store::U(_)) {
-        return; // Arche en route : rien à livrer
-    }
-    if let Some((site, feed)) = mission(w, s, h, false) {
-        crate::orders::give(w, s, false, Order::Haul { site, feed });
-        w.units.cold[s].work = AUTO;
-    }
-}
-
-/// Le chariot `s` est-il détourné de son extraction pour livrer un chantier (`detour`) : une navette de livraison en
-/// tête de ses ordres, l'extraction juste derrière ?
-pub fn detoured(w: &World, s: usize) -> bool {
-    let o = &w.units.cold[s].orders;
-    matches!(o.first(), Some(&Order::Haul { feed: true, .. })) && matches!(o.get(1), Some(&Order::Harvest { .. }))
-}
-
-/// Chariot `s` en extraction (ordre Harvest, du joueur ou non), une fois par seconde : un chantier hors du camp à
-/// GATHER_RANGE au plus de son foyer à l'arrêt (soute, Arche déployée) manque de quelque chose que ce foyer a (sans ce
-/// qu'il garde pour les ateliers) ou que le chariot porte, et aucun chariot ne le sert : il s'interrompt. La navette de
-/// livraison passe devant l'extraction (même gisement, même foyer), qui reprend quand le chantier est fini ou que le
-/// foyer n'a plus rien à lui porter. Pas tant qu'un chariot sans ordre du même foyer peut s'en charger (`supply`), et un
-/// seul chariot détourné à la fois par foyer : les autres continuent d'extraire. Vrai s'il s'interrompt.
-pub fn detour(w: &mut World, s: usize) -> bool {
-    let Some(h) = cart_home(w, s) else { return false };
-    if matches!(h, Store::U(_)) {
-        return false; // Arche en route : rien à livrer
-    }
-    let (owner, home) = (w.units.owner[s], w.units.cold[s].parent);
-    let busy = (0..w.units.alive.len()).any(|o| {
-        o != s && w.units.alive[o] && w.units.kind[o] == U_T_CART && w.units.owner[o] == owner && w.units.cold[o].parent == home && w.units.cold[o].carried_by == NONE && (w.units.cold[o].orders.is_empty() || detoured(w, o))
-    });
-    if busy {
-        return false;
-    }
-    let Some((site, true)) = mission(w, s, h, true) else { return false };
-    crate::units::clear_goal(w, s);
-    w.units.cold[s].orders.insert(0, Order::Haul { site, feed: true });
-    set_phase(w, s, HAUL_OUT);
-    w.units.cold[s].work = 0;
-    true
-}
-
-/// Mission du chariot `s` (foyer `h` à l'arrêt) pour `supply` : (référence du module, livraison) ; seulement un
-/// chantier avec `sites`.
-fn mission(w: &World, s: usize, h: Store, sites: bool) -> Option<(u32, bool)> {
-    let owner = w.units.owner[s];
-    let (hx, hy) = h.pos(w);
-    let keep = reserved_at(w, h);
-    // modules que d'autres chariots servent déjà (navette, ou collecte en cours)
-    let mut served: Vec<u32> = (0..w.units.alive.len())
-        .filter(|&o| o != s && w.units.alive[o] && w.units.kind[o] == U_T_CART && w.units.owner[o] == owner)
-        .filter_map(|o| match w.units.cold[o].orders.first() {
-            Some(&Order::Haul { site, .. }) => Some(site),
-            Some(Order::Gather) => Some(w.units.cold[o].work).filter(|&r| r != NONE),
-            _ => None,
-        })
-        .collect();
-    served.sort_unstable();
-    let mut cand: Vec<usize> = Vec::new();
-    w.grid.query_buildings(hx, hy, GATHER_RANGE * TILE, |b| cand.push(b));
-    cand.sort_unstable();
-    cand.dedup();
-    let r = GATHER_RANGE as i64 * TILE as i64;
-    let near = |w: &World, b: usize| {
-        let bb = &w.buildings[b];
-        let (cx, cy) = bb.center();
-        bb.owner == owner && dist2(hx, hy, cx, cy) <= r * r && served.binary_search(&w.building_ref(b)).is_err()
-    };
-    let d2 = |w: &World, b: usize| {
-        let (cx, cy) = w.buildings[b].center();
-        dist2(hx, hy, cx, cy)
-    };
-    let site = cand
-        .iter()
-        .copied()
-        .filter(|&b| {
-            near(w, b)
-                && !w.buildings[b].complete()
-                && site_ok(w, b)
-                && crate::transhumants::site_need(w, b).iter().any(|&(it, _)| h.has(w, it) > keep[it as usize] || crate::drones::has(&w.units.cold[s].hold, it) > 0)
-        })
-        .min_by_key(|&b| (d2(w, b), b));
-    if let Some(b) = site {
-        return Some((w.building_ref(b), true));
-    }
-    if sites {
-        return None;
-    }
-    let camp = crate::ancrage::camp(w, owner);
-    let pick = cand.into_iter().filter(|&b| near(w, b) && Store::B(b) != h && camp.binary_search(&b).is_err()).filter_map(|b| orphan(w, s, h, b).map(|rank| (rank, d2(w, b), b))).min();
-    pick.map(|(_, _, b)| (w.building_ref(b), false))
-}
-
-/// Le module `b` est-il seul : collé à aucun autre bâtiment (réseau de transfert : foreuse d'une centrale, fonderie d'un
-/// avant-poste, module du camp, qui échangent entre eux : un chariot leur prendrait ce qu'ils se passent) ? Réseaux pas
-/// encore calculés : non.
-fn alone(w: &World, b: usize) -> bool {
-    !w.tnets.dirty && crate::transfert::size(w, b) <= 1
-}
-
-/// Rang du module `b` pour une navette de ramassage du chariot `s` (foyer `h`) qu'il prendrait de lui-même, ou None si
-/// le module n'en a pas besoin : terminé, à son joueur (`haul_ok`), seul (collé à aucun autre bâtiment : son réseau de
-/// transfert, soute comprise, le sert déjà), et avec quelque chose à faire. 0 : foreuse qui a un produit en sortie, que le foyer a la place de recevoir ; 1 : générateur à court de combustible
-/// que le foyer a ; 2 : fabricant qui a un produit en sortie ou à qui le foyer peut porter ses ingrédients ; 3 : atelier
-/// à qui le foyer peut porter ce qui manque à sa file.
-fn orphan(w: &World, s: usize, h: Store, b: usize) -> Option<u8> {
-    let bb = &w.buildings[b];
-    if !bb.complete() || !haul_ok(w, w.units.owner[s], b, false) {
-        return None;
-    }
-    if !alone(w, b) {
-        return None;
-    }
-    let wants = || !demand(w, s, h, b).is_empty();
-    match bb.def().class {
-        BClass::Extractor => (bb.out > 0 && h.room(w, buildings::output_of(bb)) >= crate::ameliorations::cart_cap(w, s) as u16).then_some(0),
-        BClass::Power => wants().then_some(1),
-        BClass::Crafter => (bb.out > 0 || wants()).then_some(2),
-        BClass::Factory => wants().then_some(3),
-        _ => None,
-    }
-}
+// ---------- chantiers hors du camp, missions prises d'office : chariots/missions.rs ----------
 
 /// Au foyer `h`, pour l'autre soute `b` : le chariot prend ce que le sien a de plus, objet par objet à tour de rôle,
 /// jusqu'à ce que les deux (son chargement compris) en aient autant.

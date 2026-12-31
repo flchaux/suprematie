@@ -45,7 +45,7 @@ pub fn flow_max(w: &World, b: usize) -> u32 {
         // un cycle : time * RECIPE_SCALE de progrès, speed * 1024 par tick
         BClass::Crafter if bb.recipe != RECIPE_NONE => {
             let r = &RECIPES[bb.recipe as usize];
-            tenths(12_000 * r.output.1 as u64 * crafter_speed(bb) as u64, r.time as u64 * 100)
+            tenths(12_000 * r.output.1 as u64 * crafter_speed(bb) as u64, craft_time(bb.kind, bb.recipe as usize) as u64 * 100)
         }
         // un objet : 30 * RECIPE_SCALE de progrès, 1024 * res_mult * vitesse du niveau / 100 par tick
         // pureté du gisement et cadence comprises (comme tick_extractor)

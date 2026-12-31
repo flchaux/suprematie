@@ -10,7 +10,7 @@ import { sprite, type SpriteCat } from "../ui/sprites.ts";
 import { FAUNA, FAUNA_GROUP } from "../visualiseur/entries.ts";
 import {
   CRAFTER_NAMES, chain, chainOf, crafterMachines, extractPower, extractRate, extractable, extractorMachines, fmt, fuelPerMin, inputsOn,
-  isDrill, prodRules, recipeRate, recipesFor, totals, unitNeeds, unitsPerMin, type Choice, type Link, type Machine,
+  isDrill, prodRules, recipeRate, recipesFor, timeOn, totals, unitNeeds, unitsPerMin, type Choice, type Link, type Machine,
 } from "./calc.ts";
 
 /** État du wiki : race suivie par les tableaux de production, choix du calculateur, débit voulu (vide : une machine). */
@@ -207,7 +207,7 @@ function recipeBlock(d: GameData, ri: number, race: number): string {
       return `<tr><td>${buildingLink(d, m.b)}${m.name !== d.buildings[m.b].name ? ` <span class="dim">${esc(m.name.slice(d.buildings[m.b].name.length + 2))}</span>` : ""}</td><td class="r">${perMin(rate)}</td><td>${ins(m).map(([i, n]) => `<div>${perMin((rate / r.output[1]) * n)} ${itemLink(d, i)}</div>`).join("")}</td><td class="r">${kw(m.power)}</td></tr>`;
     })
     .join("");
-  const lot = `${ins(ms[0]).map(([i, n]) => `${n} ${itemLink(d, i)}`).join(" + ")} → ${r.output[1]} ${itemLink(d, r.output[0])} en ${secs(r.time)}`;
+  const lot = `${ins(ms[0]).map(([i, n]) => `${n} ${itemLink(d, i)}`).join(" + ")} → ${r.output[1]} ${itemLink(d, r.output[0])} en ${secs(timeOn(r, ms[0]))}`;
   return `<div class="recipe"><p>${esc(CRAFTER_NAMES[r.crafter])} : ${lot}${r.tech ? ` · recherche ${techName(d, r.tech)}` : ""}</p>
 <div class="scroll"><table class="grid"><thead><tr><th>Machine</th><th class="r">Sortie</th><th>Entrées</th><th class="r">Énergie</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
@@ -327,7 +327,7 @@ export function buildingPage(d: GameData, key: string): string {
     const recs = d.recipes.map((r, i) => ({ r, i })).filter(({ r }) => r.crafter === bd.crafter);
     const ms = crafterMachines(d, bd.crafter, bd.race ?? 0).filter((m) => m.b === b);
     const head = ms.map((m) => `<th class="r">${esc(m.name)}</th>`).join("");
-    const rows = recs.map(({ r }) => `<tr><td>${itemLink(d, r.output[0])}</td><td>${inputsOn(r, ms[0]).map(([i, n]) => `${n} ${itemLink(d, i)}`).join(" + ")} → ${r.output[1]} en ${secs(r.time)}</td>${ms.map((m) => `<td class="r">${perMin(recipeRate(r, m))}</td>`).join("")}</tr>`).join("");
+    const rows = recs.map(({ r }) => `<tr><td>${itemLink(d, r.output[0])}</td><td>${inputsOn(r, ms[0]).map(([i, n]) => `${n} ${itemLink(d, i)}`).join(" + ")} → ${r.output[1]} en ${secs(timeOn(r, ms[0]))}</td>${ms.map((m) => `<td class="r">${perMin(recipeRate(r, m))}</td>`).join("")}</tr>`).join("");
     out.push(`<section><h2>Recettes</h2><div class="scroll"><table class="grid"><thead><tr><th>Produit</th><th>Lot</th>${head}</tr></thead><tbody>${rows}</tbody></table></div></section>`);
   }
   if (bd.cls === BClass.Extractor) {

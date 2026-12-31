@@ -1588,8 +1588,9 @@ fn run_order(w: &mut World, s: usize) -> u32 {
                 return NONE;
             };
             // chariot de convoi : un chantier hors du camp manque de ce que son foyer a, il le livre puis revient ici
-            // (une fois par seconde) ; cale pleine, il rentre la vider à son foyer, puis revient
-            if kind == U_T_CART && (w.tick + s as u32).is_multiple_of(20) && crate::chariots::detour(w, s) {
+            // (une fois par seconde ; extraction prise d'office, chariots/missions.rs : un module à vider passe avant,
+            // et il ne revient pas) ; cale pleine, il rentre la vider à son foyer, puis revient
+            if kind == U_T_CART && (w.tick + s as u32).is_multiple_of(20) && (crate::chariots::rethink(w, s) || crate::chariots::detour(w, s)) {
                 return NONE;
             }
             if kind == U_T_CART && crate::chariots::mine_full(w, s) {
@@ -1797,7 +1798,8 @@ fn target_seen(w: &World, s: usize, target: u32) -> bool {
 /// Unité sans ordre. Renvoie la cible imposée aux armes (entraide, postures.rs), ou NONE.
 fn idle(w: &mut World, s: usize) -> u32 {
     let kind = w.units.kind[s];
-    // chariot de convoi sans ordre : il livre de lui-même les chantiers hors du camp (une fois par seconde)
+    // chariot de convoi sans ordre : il prend de lui-même une mission (chantier hors du camp, module à vider, gisement ;
+    // une fois par seconde)
     if kind == U_T_CART && (w.tick + s as u32).is_multiple_of(20) {
         crate::chariots::supply(w, s);
     }
@@ -1869,6 +1871,10 @@ pub fn carry_of(kind: u16) -> usize {
 
 /// Le transport `carrier` peut-il embarquer l'unité `t` (place à bord, même joueur, taille, couche) ?
 pub fn can_load(w: &World, carrier: usize, t: usize) -> bool {
+    // Arche des Transhumants : ses chariots de convoi seulement, au repli du camp (arche_bord.rs)
+    if w.units.kind[carrier] == U_ARK {
+        return crate::arche_bord::boards(w, carrier, t);
+    }
     let cap = carry_of(w.units.kind[carrier]);
     let tk = w.units.kind[t];
     let td = udef(tk);
@@ -1892,7 +1898,10 @@ pub fn load_unit(w: &mut World, carrier: usize, t: usize) {
     if !can_load(w, carrier, t) {
         return;
     }
-    clear_orders(w, t);
+    // (un chariot qui monte dans l'Arche garde ses ordres suivants : il les reprend en sortant, arche_bord.rs)
+    if w.units.kind[carrier] != U_ARK {
+        clear_orders(w, t);
+    }
     let cid = w.unit_id(carrier);
     let tid = w.unit_id(t);
     w.units.cold[t].carried_by = cid;
