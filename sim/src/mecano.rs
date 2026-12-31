@@ -18,6 +18,9 @@
 //!   moitié du temps de sa fabrication, avant la file. L'unité ressort avec son expérience, sa vétérance et ses
 //!   améliorations ; une fois sur deux (tirage du générateur de la partie), elle en perd une, tirée au sort parmi les
 //!   siennes. « Supprimer » jette l'épave sans rien rendre.
+//! - Réparation des alliés (`fix`) : sur ordre d'assistance, ou de lui-même sans ordre ni épave à ramener (`pick_fix`,
+//!   AUTO_FIX_REACH cases), le mécano rend FIX_PER_MIL ‰ de leurs PV par seconde aux unités et bâtiments achevés de son
+//!   équipe, sans coût, jamais REPAIR_LOCK après un coup reçu. Les épaves passent avant.
 
 use crate::data::*;
 use crate::fixed::{dist2, TILE};
@@ -39,6 +42,13 @@ const HOOK_REACH: i32 = 2 * TILE;
 const DROP_REACH: i32 = 4 * TILE;
 /// Il cherche une épave une fois par seconde.
 const SEARCH_PERIOD: u32 = 20;
+/// Réparation des alliés : ‰ de leurs points de vie maximum rendus par seconde (2,5 % : la moitié du drone ingénieur,
+/// le double d'une station de réparation ; une remise à neuf en 40 s), sans coût.
+pub const FIX_PER_MIL: i64 = 25;
+/// Il répare à cette distance du bord de sa cible (sous-unités), par son rayon.
+const FIX_REACH: i32 = 4 * TILE;
+/// Sans ordre ni épave à ramener, il répare de lui-même les alliés abîmés à cette distance de lui (cases).
+pub const AUTO_FIX_REACH: i32 = 15;
 /// Un mécano sans travail reste à cette distance de son atelier (sous-unités).
 const HOME_REST: i32 = 5 * TILE;
 
@@ -337,7 +347,11 @@ fn drag(w: &mut World, s: usize) {
 pub fn tick(w: &mut World, s: usize) {
     drag(w, s);
     if !w.units.cold[s].orders.is_empty() {
-        // un ordre du joueur : il lâche l'épave qu'il allait chercher (son train le suit)
+        // un ordre du joueur : il lâche l'épave qu'il allait chercher (son train le suit), ou l'allié qu'il réparait
+        // de lui-même
+        if w.units.cold[s].work != 0 && w.wreck(w.units.cold[s].work).is_none() {
+            w.units.cold[s].work = 0;
+        }
         if w.units.cold[s].work != 0 {
             let r = std::mem::take(&mut w.units.cold[s].work);
             let me = w.unit_id(s) + 1;
@@ -350,6 +364,17 @@ pub fn tick(w: &mut World, s: usize) {
     let Some(b) = w.building(w.units.cold[s].parent).filter(|&b| w.buildings[b].complete()) else { return };
     let me = w.unit_id(s) + 1;
     let (x, y) = (w.units.x[s], w.units.y[s]);
+    let periodic = (w.tick + s as u32).is_multiple_of(SEARCH_PERIOD);
+    // réparation entreprise de lui-même : une épave à ramener passe avant (vue une fois par seconde)
+    let job = w.units.cold[s].work;
+    if job != 0 && w.wreck(job).is_none() {
+        let wreck_first = periodic && has_room(w, s, b) && pick(w, s, b).is_some();
+        if !wreck_first && auto_target(w, s, b, job) && fix(w, s, job) {
+            return;
+        }
+        w.units.cold[s].work = 0;
+        crate::units::clear_goal(w, s);
+    }
     // en route vers une épave
     let target = w.units.cold[s].work;
     if target != 0 {
@@ -374,14 +399,21 @@ pub fn tick(w: &mut World, s: usize) {
         }
     }
     let n = w.units.cold[s].aboard.len();
-    let stored = hulks_at(w, w.building_ref(b)).count();
-    let room = n < crate::ameliorations::tow_max(&w.buildings[b]) && stored + n < HULKS_MAX;
     // un rayon libre : l'épave la plus proche (aussitôt après en avoir accroché une, sinon une fois par seconde)
-    if room && (target != 0 || (w.tick + s as u32).is_multiple_of(SEARCH_PERIOD)) {
+    if has_room(w, s, b) && (target != 0 || periodic) {
         if let Some(k) = pick(w, s, b) {
             w.wrecks[k].tow = me;
             w.units.cold[s].work = w.wreck_ref(k);
             crate::units::clear_goal(w, s);
+            return;
+        }
+    }
+    // ni épave à ramener, ni train : l'allié abîmé le plus proche, à AUTO_FIX_REACH cases (une fois par seconde)
+    if n == 0 && periodic {
+        if let Some(r) = pick_fix(w, s, b) {
+            w.units.cold[s].work = r;
+            crate::units::clear_goal(w, s);
+            fix(w, s, r);
             return;
         }
     }
@@ -396,6 +428,128 @@ pub fn tick(w: &mut World, s: usize) {
     } else if d2 > (HOME_REST as i64).pow(2) && crate::units::steer(w, s, cx, cy, cx, cy, HOME_REST * 3 / 4) {
         crate::units::clear_goal(w, s);
     }
+}
+
+/// Le mécano `s` de l'atelier `b` peut-il accrocher une épave de plus (rayon libre, place à l'atelier) ?
+fn has_room(w: &World, s: usize, b: usize) -> bool {
+    let n = w.units.cold[s].aboard.len();
+    n < crate::ameliorations::tow_max(&w.buildings[b]) && hulks_at(w, w.building_ref(b)).count() + n < HULKS_MAX
+}
+
+/// Dernier coup reçu par l'unité `t` il y a moins de REPAIR_LOCK ticks ? (`UnitCold::hurt_at`, noté par
+/// `combat::damage_unit`)
+fn unit_under_fire(w: &World, t: usize) -> bool {
+    let h = w.units.cold[t].hurt_at;
+    h != 0 && w.tick < h + crate::buildings::REPAIR_LOCK
+}
+
+/// Points de vie rendus au tick `tick` à une cible de `max` PV : FIX_PER_MIL ‰ par seconde, répartis sur les 20 ticks de
+/// la seconde (sans reste à garder), 1 au moins.
+#[inline]
+pub fn fix_rate(max: i32, tick: u32) -> i32 {
+    let (per_s, t) = (max as i64 * FIX_PER_MIL, (tick % 20) as i64);
+    ((per_s * (t + 1)) / 20_000 - (per_s * t) / 20_000).max(1) as i32
+}
+
+/// Cible que le mécano `s` peut réparer (référence d'une unité ou d'un bâtiment) : alliée, abîmée, pas lui-même ;
+/// unité hors transport, bâtiment achevé. Renvoie sa position, la distance de travail (sous-unités, du centre) et ses
+/// points de vie (actuels, maximum).
+fn fix_info(w: &World, s: usize, r: u32) -> Option<(i32, i32, i32, i32, i32)> {
+    let team = w.team_of(w.units.owner[s]);
+    if let Some(t) = w.unit(r) {
+        if t == s || w.team_of(w.units.owner[t]) != team || w.units.cold[t].carried_by != NONE {
+            return None;
+        }
+        let max = w.max_hp(t);
+        return Some((w.units.x[t], w.units.y[t], FIX_REACH + udef(w.units.kind[t]).radius, w.units.hp[t], max));
+    }
+    let b = w.building(r)?;
+    let bb = &w.buildings[b];
+    if !bb.complete() || w.team_of(bb.owner) != team {
+        return None;
+    }
+    let (bw, bh) = bb.size();
+    let (cx, cy) = bb.center();
+    Some((cx, cy, FIX_REACH + bw.max(bh) * TILE / 2, bb.hp, bb.def().hp))
+}
+
+/// Le mécano `s` répare la cible `r` (ordre du joueur ou de lui-même) : il s'en approche, attend REPAIR_LOCK après le
+/// dernier coup qu'elle a reçu, puis lui rend `fix_rate` PV par tick, sans rien payer. Faux quand c'est fini (cible
+/// réparée, disparue, ennemie ou hors de portée de son rayon).
+pub fn fix(w: &mut World, s: usize, r: u32) -> bool {
+    let Some((tx, ty, reach, hp, max)) = fix_info(w, s, r) else { return false };
+    if hp >= max {
+        return false;
+    }
+    if crate::fixed::dist(w.units.x[s], w.units.y[s], tx, ty) > reach {
+        crate::units::retarget(w, s, tx, ty);
+        crate::units::steer(w, s, tx, ty, tx, ty, reach - TILE);
+        return true;
+    }
+    crate::units::clear_goal(w, s);
+    // pas sous le feu : la même règle que les constructeurs des autres races (docs/spec/races.md)
+    let gain = fix_rate(max, w.tick);
+    if let Some(t) = w.unit(r) {
+        if unit_under_fire(w, t) {
+            return true;
+        }
+        w.units.hp[t] = (hp + gain).min(max);
+    } else if let Some(b) = w.building(r) {
+        if crate::buildings::repair_wait(w, b) > 0 {
+            return true;
+        }
+        w.buildings[b].hp = (hp + gain).min(max);
+    }
+    w.units.cold[s].flags |= UF_WORKING;
+    true
+}
+
+/// La cible `r` que le mécano `s` répare de lui-même l'est-elle encore ? À AUTO_FIX_REACH cases de lui quand il l'a
+/// choisie, à MECANO_RANGE cases au plus de son atelier `b`, et pas sous le feu au point de l'y attendre : il la lâche
+/// si elle s'éloigne au-delà de deux fois sa portée.
+fn auto_target(w: &World, s: usize, b: usize, r: u32) -> bool {
+    let Some((tx, ty, _, hp, max)) = fix_info(w, s, r) else { return false };
+    let (cx, cy) = w.buildings[b].center();
+    let leash = (MECANO_RANGE * TILE) as i64;
+    let far = (2 * AUTO_FIX_REACH * TILE) as i64;
+    hp < max && dist2(tx, ty, cx, cy) <= leash * leash && dist2(tx, ty, w.units.x[s], w.units.y[s]) <= far * far
+}
+
+/// Allié abîmé que le mécano `s` sans ordre va réparer : le plus proche de lui à AUTO_FIX_REACH cases (à égalité, la
+/// plus petite case, puis l'unité avant le bâtiment), à MECANO_RANGE cases au plus de son atelier `b`, pas sous le feu.
+fn pick_fix(w: &World, s: usize, b: usize) -> Option<u32> {
+    let team = w.team_of(w.units.owner[s]);
+    let (x, y) = (w.units.x[s], w.units.y[s]);
+    let (cx, cy) = w.buildings[b].center();
+    let reach = (AUTO_FIX_REACH * TILE) as i64;
+    let leash = (MECANO_RANGE * TILE) as i64;
+    let mut best: Option<(i64, u32)> = None;
+    for t in 0..w.units.alive.len() {
+        if !w.units.alive[t] || t == s || w.units.cold[t].carried_by != NONE || w.team_of(w.units.owner[t]) != team {
+            continue;
+        }
+        let (tx, ty) = (w.units.x[t], w.units.y[t]);
+        let d = dist2(tx, ty, x, y);
+        if d > reach * reach || best.is_some_and(|(bd, _)| d >= bd) || w.units.hp[t] <= 0 || w.units.hp[t] >= w.max_hp(t) || unit_under_fire(w, t) || dist2(tx, ty, cx, cy) > leash * leash {
+            continue;
+        }
+        best = Some((d, w.unit_id(t)));
+    }
+    let (tx0, ty0) = (x / TILE, y / TILE);
+    let span = AUTO_FIX_REACH + 8;
+    for bi in 0..w.buildings.len() {
+        let bb = &w.buildings[bi];
+        if !bb.alive || (bb.x - tx0).abs() > span || (bb.y - ty0).abs() > span || !bb.complete() || bb.hp >= bb.def().hp || w.team_of(bb.owner) != team {
+            continue;
+        }
+        let (bx, by) = bb.center();
+        let d = dist2(bx, by, x, y);
+        if d > reach * reach || best.is_some_and(|(bd, _)| d >= bd) || crate::buildings::repair_wait(w, bi) > 0 || dist2(bx, by, cx, cy) > leash * leash {
+            continue;
+        }
+        best = Some((d, w.building_ref(bi)));
+    }
+    best.map(|b| b.1)
 }
 
 /// Le mécano `s` dépose son train à l'atelier `b`.

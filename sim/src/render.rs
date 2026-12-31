@@ -195,6 +195,11 @@ fn unit_words(w: &World, s: usize, out: &mut Vec<i32>) {
             };
             ((tx / TILE) & 0xfff) | (((ty / TILE) & 0xfff) << 12) | ((o.code() as i32) << 24)
         }
+        // mécano qui répare de lui-même : son rayon va à l'allié qu'il répare, comme pour un ordre d'assistance
+        None if w.units.kind[s] == U_MECANO && c.work != 0 && w.wreck(c.work).is_none() => match w.ref_pos(c.work) {
+            Some((tx, ty)) => ((tx / TILE) & 0xfff) | (((ty / TILE) & 0xfff) << 12) | ((Order::Assist { target: 0 }.code() as i32) << 24),
+            None => 0,
+        },
         None => 0,
     };
     out.extend_from_slice(&[

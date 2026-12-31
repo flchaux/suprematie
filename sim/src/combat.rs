@@ -1141,10 +1141,11 @@ pub fn damage_unit(w: &mut World, s: usize, dmg: i32, attacker: u8) {
         return;
     }
     let mut dmg = armor(w, s, dmg);
-    // robot de commandement, Arche : un coup, même pris par le bouclier du robot, suspend leur régénération
-    // (races::commander_regen ; la bulle de l'Arche : shield_absorb)
-    if dmg > 0 && matches!(w.units.kind[s], U_COMMANDER | U_ARK) {
-        let tick = w.tick;
+    // un coup, même pris par le bouclier du robot de commandement, suspend la régénération du robot et de l'Arche
+    // (races::commander_regen ; la bulle de l'Arche : shield_absorb) et la réparation par un mécano
+    // (mecano::fix, REPAIR_LOCK)
+    if dmg > 0 {
+        let tick = w.tick.max(1);
         w.units.cold[s].hurt_at = tick;
     }
     // (bouclier personnel, sans bulle : unités des Anciens, rechargé dans le lien, legataires/lien.rs)
