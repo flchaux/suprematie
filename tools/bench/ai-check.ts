@@ -403,7 +403,7 @@ async function play(seed: number, races: number[], teams: boolean, duel?: Duel):
   tracks.forEach((t, i) => {
     if (t.race !== 2) return;
     const tb = bots[i]!.bot as TranshAI;
-    t.extra = `campements ${tb.camps}, avant-postes déplacés ${tb.hops}, réparations ${tb.repaired}, attaques ${tb.army.attacks}`;
+    t.extra = `campements ${tb.camps}, avant-postes déplacés ${tb.hops}, réparations ${tb.repaired}, mécanos envoyés ${tb.mecanoFixes}, attaques ${tb.army.attacks}`;
   });
   const ended = Math.min(sim.tick(), minutes * MIN);
   for (const t of tracks) {

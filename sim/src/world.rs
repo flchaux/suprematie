@@ -602,7 +602,8 @@ pub struct UnitCold {
     /// arme à lancée (sulfateuse du colosse) : ticks de lancée, de 0 (arrêtée) à `WeaponDef::spin` (pleine cadence) ;
     /// une seule par unité (voir combat::spin_cooldown)
     pub spin: u16,
-    /// robot de commandement, Arche : tick du dernier coup reçu (régénération hors combat, voir races::commander_regen)
+    /// tick du dernier coup reçu (1 au moins ; 0 : jamais) : régénération hors combat du robot de commandement et de
+    /// l'Arche (races::commander_regen), réparation par un mécano (mecano::fix)
     pub hurt_at: u32,
     /// Anciens : drones à bord d'une Lame ou d'un Prisme (legataires/munitions.rs)
     pub rack: u8,

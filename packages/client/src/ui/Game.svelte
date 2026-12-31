@@ -94,6 +94,7 @@
     patrol: ["patrol", "Patrouille : cliquez une destination"],
     reclaim: ["reclaim", "Recyclage : cliquez une épave ou un de vos bâtiments, ou glissez un cadre pour tout recycler dans la zone"],
     assist: ["assist", "Escorte / assistance : cliquez une unité ou un bâtiment"],
+    mecanoRepair: ["mod_repair", "Réparer (mécano, sans coût) : cliquez une unité ou un bâtiment allié abîmé"],
     unload: ["unload", "Déchargement : cliquez la destination"],
     tame: ["tame", "Apprivoiser : cliquez un nid de mordeurs sauvage ; la Reine s'en approche et le charme en 30 s"],
     ferryFrom: ["ferry", "Navette : cliquez le point d'embarquement (les unités de combat qui y attendent sont prises)"],

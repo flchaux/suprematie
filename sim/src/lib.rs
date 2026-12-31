@@ -1080,6 +1080,8 @@ mod vapeur_tests;
 #[cfg(test)]
 mod mecano_tests;
 #[cfg(test)]
+mod mecano_reparation_tests;
+#[cfg(test)]
 mod fonte_mixte_tests;
 #[cfg(test)]
 mod portee_min_tests;
