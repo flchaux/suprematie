@@ -34,6 +34,9 @@ const BOOM_EVERY = 0.3;
 /** Après l'impact d'un appareil, l'épave de la simulation reprend la place au bout de HANDOVER secondes : les effets de
  * l'impact ont alors été joués. */
 const HANDOVER = 0.25;
+/** Un impact pas encore joué garde sa mort en vie LATE secondes de plus : à deux ou trois images par seconde, ou en
+ * replay accéléré, une seule image couvre toute la fin de la chute. */
+const LATE = 2;
 /** morts animées en même temps (au plus) */
 const DEATH_MAX = 64;
 /** instances par pièce calcinée (comme les épaves) */
@@ -408,7 +411,8 @@ function expire(e: Entities, simT: number): void {
   for (const d of D.list) {
     if (!d.live) continue;
     const t = simT - d.t0;
-    if (t <= d.end && t > -2) continue;
+    const crash = (d.mode === M_SPIRAL || d.mode === M_FALL) && !(d.done & 1);
+    if (t <= d.end + (crash ? LATE : 0) && t > -2) continue;
     d.live = false;
     D.n--;
     if (d.simWreck) D.hiding--;
