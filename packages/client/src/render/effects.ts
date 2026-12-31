@@ -742,20 +742,29 @@ export class Effects {
    * Bâtiment ou grosse unité endommagé (par image). Des foyers à des places fixes, tirées de l'identifiant `seed`,
    * s'allument l'un après l'autre à mesure que les dégâts `damage` (0 à 1) montent : d'abord un filet de fumée
    * grise, puis le premier foyer (FLAME_AT), puis les autres, chacun de plus en plus fort ; lueur au sol autour.
-   * (x, y, z) : pied de l'entité ; `h` : sa hauteur ; `r` : sa demi-largeur (cases).
+   * (x, y, z) : pied de l'entité ; `h` : sa hauteur ; `r` : sa demi-largeur (cases). `spots` : les places elles-mêmes (monde,
+   * x y z), pour une très grande unité ; `seed` ne fait plus alors que choisir la première.
    */
-  burning(seed: number, x: number, y: number, z: number, h: number, r: number, damage: number, dt: number): void {
-    if (dt <= 0 || !this.inView(x, z, 2)) return;
-    const n = hearthCount(r);
+  burning(seed: number, x: number, y: number, z: number, h: number, r: number, damage: number, dt: number, spots?: Float32Array): void {
+    if (dt <= 0 || !this.inView(x, z, spots ? r : 2)) return;
+    const n = spots ? spots.length / 3 : hearthCount(r);
     const sz = Math.min(1.9, 0.55 + r * 0.42);
     let lit = 0;
     for (let k = 0; k < n; k++) {
       const from = hearthAt(k, n);
       if (k > 0 && damage < from) break;
-      hearthSpot(seed, k, SPOT);
-      const px = x + SPOT[0] * r;
-      const py = y + SPOT[2] * h;
-      const pz = z + SPOT[1] * r;
+      let px: number, py: number, pz: number;
+      if (spots) {
+        const i = ((seed + k) % n) * 3;
+        px = spots[i];
+        py = spots[i + 1];
+        pz = spots[i + 2];
+      } else {
+        hearthSpot(seed, k, SPOT);
+        px = x + SPOT[0] * r;
+        py = y + SPOT[2] * h;
+        pz = z + SPOT[1] * r;
+      }
       if (damage < from) {
         this.wisp(px, py, pz, sz, 0.25 + (0.75 * damage) / from, dt);
         break;

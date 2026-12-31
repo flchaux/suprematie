@@ -14,7 +14,8 @@
 import * as THREE from "three/webgpu";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { ColorName, Model } from "../../../../assets/models/types.ts";
-import { bakeAO, colorize, PALETTE, setExternalBuilder, SKIN_LAYER, type BuiltModel, type Flat } from "./generator.ts";
+import { bakeAO } from "./bakedAo.ts";
+import { colorize, PALETTE, setExternalBuilder, SKIN_LAYER, type BuiltModel, type Flat } from "./generator.ts";
 
 /** Une primitive du GLB, dans le repère du modèle (y en haut, une unité par case), triangles à plat. */
 export interface GlbPiece {

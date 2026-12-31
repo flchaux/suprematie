@@ -1,7 +1,8 @@
-// Bouclier personnel du croiseur : charge lue dans l'image et éclat de sa coque (render/entities/hullShield.ts).
+// Bouclier personnel du croiseur et du vaisseau amiral : charge lue dans l'image et éclat de leur coque
+// (render/entities/hullShield.ts).
 import { describe, expect, it } from "vitest";
 import { UF } from "@supreme/shared";
-import { hasHullShield, hullCharge, hullGlow, type HullState } from "../src/render/entities/hullShield.ts";
+import { hasHullShield, hullCharge, hullFlash, hullGlow, type HullState } from "../src/render/entities/hullShield.ts";
 
 describe("bouclier personnel", () => {
   it("le croiseur seul a une coque d'énergie", () => {
@@ -21,5 +22,16 @@ describe("bouclier personnel", () => {
     expect(rest).toBeLessThan(1);
     // la recharge n'est pas un coup
     expect(hullGlow(st, 0.95, 11.1)).toBeCloseTo(0.45 + 0.55 * 0.95);
+  });
+  it("vaisseau amiral : sa coque ne se voit que quand elle encaisse, puis s'éteint", () => {
+    const st: HullState = {};
+    expect(hullFlash(st, 1, 10)).toBe(0);
+    const hit = hullFlash(st, 0.99, 10.1);
+    expect(hit).toBeGreaterThan(1);
+    expect(hullFlash(st, 0.99, 10.4)).toBeLessThan(hit);
+    expect(hullFlash(st, 0.99, 11)).toBe(0);
+    // recharge : rien ; percée : rien, même au moment du coup
+    expect(hullFlash(st, 1, 12)).toBe(0);
+    expect(hullFlash(st, 0, 12.1)).toBe(0);
   });
 });

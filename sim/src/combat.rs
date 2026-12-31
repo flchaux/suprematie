@@ -687,9 +687,41 @@ fn set_gun_cd(c: &mut UnitCold, i: usize, v: u16) {
     }
 }
 
+/// Cible de la sorte d'arme `i` de l'unité (rang parmi ses armes différentes ; NONE : aucune) : les deux premières dans
+/// `wtarget`, les suivantes dans `aims`.
+#[inline]
+pub fn kind_target(c: &UnitCold, i: usize) -> u32 {
+    if i < 2 { c.wtarget[i] } else { c.aims.get(i - 2).copied().unwrap_or(NONE) }
+}
+
+#[inline]
+fn set_kind_target(c: &mut UnitCold, i: usize, t: u32) {
+    if i < 2 {
+        c.wtarget[i] = t;
+    } else if let Some(a) = c.aims.get_mut(i - 2) {
+        *a = t;
+    } else if t != NONE {
+        c.aims.resize(i - 1, NONE);
+        c.aims[i - 2] = t;
+    }
+}
+
+/// Cibles de toutes les sortes d'armes de l'unité (NONE pour celles qui n'en ont pas).
+#[inline]
+pub fn targets(c: &UnitCold) -> impl Iterator<Item = u32> + '_ {
+    c.wtarget.iter().chain(c.aims.iter()).copied()
+}
+
+/// Toutes les armes de l'unité oublient leur cible.
+#[inline]
+pub fn drop_targets(c: &mut UnitCold) {
+    c.wtarget = [NONE; 2];
+    c.aims.clear();
+}
+
 /// Armes de l'unité `s`. Elle porte un canon par entrée de `UnitDef::weapons` (`MAX_GUNS` au plus), et les canons
 /// d'une même arme se suivent : ils forment une sorte d'arme. Chaque sorte choisit sa cible d'elle-même, à sa portée,
-/// contre ce qu'elle peut toucher (`wtarget`, une recherche par sorte et non par canon) : l'antiaérien vise un avion
+/// contre ce qu'elle peut toucher (`kind_target`, une recherche par sorte et non par canon) : l'antiaérien vise un avion
 /// pendant que les canons visent un char. Chaque canon a sa recharge et tire dès qu'il est prêt et que sa sorte a une
 /// cible ; les canons d'une même arme tirent en cascade (un canon ne part pas moins de `cooldown / n` ticks après un
 /// autre des `n` canons de son arme), ce qui garde leur cadence mais étale leurs tirs. Aucune arme n'oblige l'unité à
@@ -704,7 +736,7 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
     }
     // Reine qui apprivoise un nid : elle retient son tir
     if matches!(w.units.cold[s].orders.first(), Some(Order::Tame { .. })) {
-        w.units.cold[s].wtarget = [NONE; 2];
+        drop_targets(&mut w.units.cold[s]);
         return;
     }
     let owner = w.units.owner[s];
@@ -752,7 +784,7 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
             }
             set_gun_cd(c, k, cd);
         }
-        let cur = c.wtarget[i];
+        let cur = kind_target(c, i);
         let mut t = NONE;
         if forced != NONE && target_ok(w, team, wi, forced, x, y) {
             t = forced;
@@ -771,7 +803,7 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
         if t == NONE && !w.domes.is_empty() && matches!(stance, crate::postures::STANCE_FIRE | crate::postures::STANCE_HOLD) {
             t = crate::legataires::dome::target(w, s, wi);
         }
-        w.units.cold[s].wtarget[i] = t;
+        set_kind_target(&mut w.units.cold[s], i, t);
         // arme à lancée : elle accélère tant qu'elle a une cible, ralentit sans
         let spin_max = WEAPONS[wi].spin;
         if spin_max > 0 {
@@ -782,7 +814,7 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
             continue;
         }
         // la tourelle (rendu) suit la première arme qui a une cible
-        if i == 0 || w.units.cold[s].wtarget[0] == NONE {
+        if (0..i).all(|j| kind_target(&w.units.cold[s], j) == NONE) {
             if let Some((tx, ty)) = target_point(w, t) {
                 let a = w.trig.atan2((ty - y) as i64, (tx - x) as i64);
                 w.units.cold[s].turret = a;
@@ -795,7 +827,7 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
         // se laisser détourner)
         if kind == U_WORM && w.units.cold[s].deployed {
             if matches!(w.units.cold[s].orders.first(), Some(Order::Move { attack: false, .. })) {
-                w.units.cold[s].wtarget[i] = NONE;
+                set_kind_target(&mut w.units.cold[s], i, NONE);
             } else if w.units.cold[s].pack == 0 {
                 crate::essaim::worm_dive(w, s, true);
             }
@@ -909,7 +941,7 @@ pub fn spinning_up(w: &World, s: usize) -> bool {
             continue;
         }
         if WEAPONS[wi as usize].spin > 0 {
-            return c.wtarget[sort.min(MAX_WEAPON_KINDS - 1)] != NONE;
+            return kind_target(c, sort.min(MAX_WEAPON_KINDS - 1)) != NONE;
         }
         sort += 1;
     }
@@ -926,7 +958,7 @@ pub fn spin_down(w: &mut World, s: usize) {
 /// froides. Il ne vise rien et ne tire pas ; ses armes finissent de recharger.
 pub fn hold_fire(w: &mut World, s: usize) {
     let c = &mut w.units.cold[s];
-    c.wtarget = [NONE; 2];
+    drop_targets(c);
     c.spin = c.spin.saturating_sub(SPIN_DECAY);
     for cd in c.cooldown.iter_mut().chain(c.reload.iter_mut()) {
         *cd = cd.saturating_sub(1);
@@ -936,7 +968,7 @@ pub fn hold_fire(w: &mut World, s: usize) {
 /// L'unité `s` a-t-elle une cible pour une de ses armes ?
 #[inline]
 pub fn has_target(w: &World, s: usize) -> bool {
-    w.units.cold[s].wtarget.iter().any(|&t| t != NONE)
+    targets(&w.units.cold[s]).any(|t| t != NONE)
 }
 
 /// Un ennemi est-il à portée d'une arme de l'unité `s` (cible en cours, ou cible qu'elle trouverait) ?

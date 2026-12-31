@@ -47,7 +47,9 @@ pub fn spawn(w: &mut World, kind: i32, owner: i32, x: i32, y: i32, n: i32) -> u3
         if !w.map.passable(px / TILE, py / TILE, mask) {
             continue;
         }
-        w.spawn_unit(kind, owner, px, py);
+        let id = w.spawn_unit(kind, owner, px, py);
+        // (vaisseau amiral des Anciens : comme à sa sortie des hangars, avec ses vaisseaux d'attaque)
+        crate::legataires::porteur::crew(w, slot_of(id));
         made += 1;
     }
     made

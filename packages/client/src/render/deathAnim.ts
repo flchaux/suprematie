@@ -1,6 +1,7 @@
 // Morts animées, logique pure (sans scène) : pose de l'épave, effondrement d'un marcheur, vrille d'un appareil abattu,
-// naufrage d'un navire ou plongée d'un sous-marin, tourelle arrachée, organisme qui se dégonfle. Le dessin est dans
-// render/entities/deaths.ts. Temps : secondes de simulation depuis la mort (l'animation se fige en pause).
+// chute d'un vaisseau géant, naufrage d'un navire ou plongée d'un sous-marin, tourelle arrachée, organisme qui se
+// dégonfle. Le dessin est dans render/entities/deaths.ts. Temps : secondes de simulation depuis la mort (l'animation se
+// fige en pause).
 import * as THREE from "three/webgpu";
 
 const ANG = (Math.PI * 2) / 65536;
@@ -153,17 +154,39 @@ export const DIVE_TIME = 3;
  */
 export function sinkPose(out: THREE.Matrix4, t: number, sub: boolean, side: number, x0: number, y0: number, z0: number, yaw: number, sc: number, wreck: THREE.Matrix4): THREE.Matrix4 {
   const u = clamp01(t / (sub ? DIVE_TIME : SINK_TIME));
+  const lean = Math.min(1, u / 0.35);
+  // la fin rejoint l'épave (orientation et carcasse tassée), sous l'eau
+  return settle(out, u, smooth(u), 0.7, sub ? 0 : side * 0.5 * lean, sub ? 0.45 * lean : 0, x0, y0, z0, yaw, sc, wreck);
+}
+
+/**
+ * Pose, à l'avancement `u` (0 à 1), d'un vaisseau qui descend de (x0, y0, z0), cap `yaw`, vers son épave `wreck` : `e`, part
+ * du trajet faite ; `roll` et `pitch`, gîte et piqué ; passé l'avancement `from`, il prend peu à peu l'orientation et la
+ * carcasse tassée de l'épave, atteinte à l'identique à 1.
+ */
+function settle(out: THREE.Matrix4, u: number, e: number, from: number, roll: number, pitch: number, x0: number, y0: number, z0: number, yaw: number, sc: number, wreck: THREE.Matrix4): THREE.Matrix4 {
   if (u >= 1) return out.copy(wreck);
   wreck.decompose(WP, WQ, WS);
-  const y1 = Math.min(y0, WP.y);
-  const e = smooth(u);
-  const lean = Math.min(1, u / 0.35);
-  Q.setFromAxisAngle(UP, yaw).multiply(sub ? Q2.setFromAxisAngle(XA, 0.45 * lean) : Q2.setFromAxisAngle(ZA, side * 0.5 * lean));
-  // la fin rejoint l'épave (orientation et carcasse tassée), sous l'eau
-  const b = smooth(clamp01((u - 0.7) / 0.3));
-  Q.slerp(WQ, b);
+  const b = smooth(clamp01((u - from) / (1 - from)));
+  Q.setFromAxisAngle(UP, yaw).multiply(Q2.setFromAxisAngle(ZA, roll)).multiply(Q2.setFromAxisAngle(XA, pitch)).slerp(WQ, b);
   S.set(sc, sc, sc).lerp(WS, b);
+  const y1 = Math.min(y0, WP.y);
   return out.compose(V.set(x0 + (WP.x - x0) * e, y0 + (y1 - y0) * e, z0 + (WP.z - z0) * e), Q, S);
+}
+
+// ---------- vaisseau géant abattu ----------
+/** Rayon (cases) à partir duquel un vaisseau abattu s'abat sans vriller (vaisseau amiral des Anciens). */
+export const GIANT_R = 8;
+/** Durée (s) de sa chute, de `h` cases de haut. */
+export const giantFall = (h: number): number => Math.max(3, Math.min(7, 2.4 + 0.2 * h));
+/**
+ * Vaisseau géant, `t` secondes après sa mort, pour une chute de `dur` secondes : ses moteurs lâchent, il gîte (sur le côté
+ * `side`) et pique du nez, tombe de plus en plus vite, puis se couche sur son épave `wreck`. Départ : voir sinkPose.
+ */
+export function giantPose(out: THREE.Matrix4, t: number, dur: number, side: number, x0: number, y0: number, z0: number, yaw: number, sc: number, wreck: THREE.Matrix4): THREE.Matrix4 {
+  const u = clamp01(t / dur);
+  const lean = smooth(Math.min(1, u / 0.6));
+  return settle(out, u, u ** 2.4, 0.84, side * 0.3 * lean, 0.2 * lean, x0, y0, z0, yaw, sc, wreck);
 }
 
 // ---------- tourelle arrachée ----------

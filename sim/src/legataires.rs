@@ -46,6 +46,7 @@ pub mod lien;
 pub mod modes;
 pub mod munitions;
 pub mod orbite;
+pub mod porteur;
 pub mod pouvoirs;
 pub mod recherche;
 pub mod relai;
@@ -961,7 +962,7 @@ fn guns_json(w: &World, s: usize) -> String {
         while e < wn && wl[e] == wl[i] {
             e += 1;
         }
-        let busy = c.wtarget[sort.min(MAX_WEAPON_KINDS - 1)] != NONE;
+        let busy = crate::combat::kind_target(c, sort.min(MAX_WEAPON_KINDS - 1)) != NONE;
         out.push(format!("[-1,{},{},{}]", wl[i], e - i, busy as i32));
         sort += 1;
         i = e;

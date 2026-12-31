@@ -522,7 +522,7 @@ pub struct UnitCold {
     /// recharge (ticks) des deux premiers canons (`UnitDef::weapons`) ; les suivants : `reload`
     pub cooldown: [u16; 2],
     /// cible de chaque arme (une par sorte d'arme : tous les canons d'une même arme visent la même cible ; voir
-    /// combat::unit_weapons)
+    /// combat::unit_weapons) : les deux premières sortes ; les suivantes : `aims`
     pub wtarget: [u32; 2],
     pub stun: u16,
     pub shield: i32,
@@ -619,8 +619,14 @@ pub struct UnitCold {
     /// chenillard des Transhumants : réglages du joueur sur son module replié (cadence et fragments d'énergie, priorité,
     /// pause, ralliement), rendus au redéploiement ; [0] = 0 : aucun (voir transhumants::pack_settings)
     pub pack_set: [i32; 3],
+    /// cible des sortes d'armes au-delà de la deuxième (vaisseau amiral des Anciens), dans l'ordre de
+    /// `UnitDef::weapons` ; vide tant qu'aucune n'a visé (voir combat::kind_target)
+    pub aims: Vec<u32>,
+    /// Anciens : hangars du vaisseau amiral (legataires/porteur.rs) : [réglage (HG_…), secondes d'alerte restantes, cible de
+    /// ses vaisseaux d'attaque + 1 (0 : aucune)]
+    pub hangar: [u32; 3],
 }
-crate::ser_struct!(UnitCold { orders, turret, cooldown, wtarget, stun, shield, shield_down, goal, stuck, best_dist, carried_by, cargo, deployed, timer, parent, children, work, flags, salvo_left, ready_tick, noprog, xp, lvl, last_hit, reveal; since 2: warp; since 3: pack, pack_recipe, pack_fuel; since 4: hold, supply_at; since 5: calm; since 8: mods, mod_job, mod_left; since 11: want; since 12: aboard; since 19: camp; since 24: requests; since 29: stance, post, hit_by, hit_tick; since 30: mines, smoke_at; since 33: reload; since 35: parasite, parasite_by; since 39: spin; since 40: hurt_at; since 47: rack; since 51: flip; since 52: auto; since 59: sent; since 60: rack_hold; since 66: pack_set });
+crate::ser_struct!(UnitCold { orders, turret, cooldown, wtarget, stun, shield, shield_down, goal, stuck, best_dist, carried_by, cargo, deployed, timer, parent, children, work, flags, salvo_left, ready_tick, noprog, xp, lvl, last_hit, reveal; since 2: warp; since 3: pack, pack_recipe, pack_fuel; since 4: hold, supply_at; since 5: calm; since 8: mods, mod_job, mod_left; since 11: want; since 12: aboard; since 19: camp; since 24: requests; since 29: stance, post, hit_by, hit_tick; since 30: mines, smoke_at; since 33: reload; since 35: parasite, parasite_by; since 39: spin; since 40: hurt_at; since 47: rack; since 51: flip; since 52: auto; since 59: sent; since 60: rack_hold; since 66: pack_set; since 67: aims, hangar });
 
 /// Niveau de vétérance maximal ; chaque niveau : +10 % de points de vie, +5 % de dégâts.
 pub const MAX_LVL: u8 = 5;
@@ -1691,6 +1697,11 @@ impl World {
                     let [k, x, y] = u.cold[s].pack_set;
                     h.add(k as u32 as u64 | 1 << 60);
                     h.add(x as u32 as u64 | (y as u32 as u64) << 32);
+                }
+                // vaisseau amiral des Anciens : ses hangars (hash inchangé sans eux)
+                if u.cold[s].hangar != [0; 3] || (u.kind[s] == U_L_AMIRAL && !u.cold[s].cargo.is_empty()) {
+                    let [k, left, prey] = u.cold[s].hangar;
+                    h.add(k as u64 | (left as u64) << 8 | (u.cold[s].cargo.len() as u64) << 24 | (prey as u64) << 32);
                 }
             }
         }

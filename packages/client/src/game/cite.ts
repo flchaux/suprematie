@@ -232,7 +232,7 @@ export const SLOT_KINDS: readonly SlotKind[] = [
   { kind: 6, name: "Batterie antiaérienne", icon: "target", sprite: "l_dalle_antiair", cost: [[MASSE, 180], [ENERGIE, 300]], secs: 25, desc: "Deux antiaériens qui visent et tirent seuls depuis leur dalle." },
   { kind: 7, name: "Forge à drones", icon: "factory", sprite: "l_forge", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 25, desc: "Les drones se fabriquent plus vite, et le stock gagne 6 drones. Trois forges au plus.", tech: "l_aiguilles", max: 3 },
   { kind: 8, name: "Anneaux", icon: "teleport", sprite: "l_anneaux", cost: [[MASSE, 120], [ENERGIE, 300]], secs: 25, desc: "Les plateformes d'anneaux se relient à la Cité à toute distance, et se rechargent deux fois plus vite. Une seule.", tech: "l_anneaux", max: 1 },
-  { kind: 9, name: "Dock amiral", icon: "flag", sprite: "l_dalle_dock", cost: [[MASSE, 400], [ENERGIE, 800]], secs: 60, desc: "Les hangars peuvent fabriquer le vaisseau amiral. Un seul.", tech: "l_amiral", max: 1 },
+  { kind: 9, name: "Dock amiral", icon: "flag", sprite: "l_dalle_dock", cost: [[MASSE, 400], [ENERGIE, 800]], secs: 60, desc: "Les hangars peuvent fabriquer le vaisseau amiral, un géant qui porte douze vaisseaux d'attaque. Un seul.", tech: "l_amiral", max: 1 },
   { kind: 10, name: "Canon à longue portée", icon: "target", sprite: "l_dalle_canon", cost: [[MASSE, 250], [ENERGIE, 500]], secs: 40, desc: "Un canon lourd sur la dalle : il tire au sol de 12 à 55 cases, posé comme en vol, payé par le poste « Armes ». Deux au plus.", tech: "l_canon_long", max: 2 },
   { kind: 11, name: "Brûleur de masse", icon: "mod_flame", sprite: "l_dalle_bruleur", cost: [[MASSE, 120], [ENERGIE, 240]], secs: 20, desc: "Brûle jusqu'à 3 masse par seconde du compte, qui donnent chacune 4 énergie. Réglage dans l'onglet « Énergie » de la Cité." },
   { kind: 12, name: "Synthétiseur de masse", icon: "ore", sprite: "l_dalle_synthe", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 25, desc: "Fait jusqu'à 1 masse par seconde avec 20 énergie chacune. Réglage dans l'onglet « Énergie » de la Cité.", tech: "l_synthese" },
@@ -435,8 +435,9 @@ export function recycles(u: { buildPower: number; key: string }): boolean {
   return u.buildPower > 0 || u.key === "l_collector";
 }
 
-/** Énergie du rappel : 1 par RECALL_HP_PER_E points de vie du vaisseau (sim/src/legataires/flotte.rs). */
+/** Énergie du rappel : 1 par RECALL_HP_PER_E points de vie du vaisseau, RECALL_MAX au plus (sim/src/legataires/flotte.rs). */
 export const RECALL_HP_PER_E = 10;
+export const RECALL_MAX = 2400;
 
 /**
  * Vaisseaux d'une sélection que le Rappel ramène auprès de la Cité (volants des Anciens, pas la Cité) : leurs
@@ -452,7 +453,7 @@ export function recallList(units: readonly { key: string; race: number; layer: n
     if (s.id !== undefined) ids.push(s.id);
     const k = s.count ?? 1;
     n += k;
-    cost += Math.max(1, Math.floor(u.hp / RECALL_HP_PER_E)) * k;
+    cost += Math.max(1, Math.min(RECALL_MAX, Math.floor(u.hp / RECALL_HP_PER_E))) * k;
   }
   return { ids, n, cost };
 }

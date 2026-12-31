@@ -77,6 +77,27 @@ describe("foyers d'une entité endommagée", () => {
     expect(high.smoke.n).toBeLessThan(80);
   });
 
+  it("très grande unité : les foyers brûlent aux places données, un à un selon les dégâts", () => {
+    // quatre places à dix cases les unes des autres, loin du centre
+    const spots = Float32Array.from([22, 20, 22, 42, 21, 22, 22, 22, 42, 42, 23, 42]);
+    const lit = (damage: number): number[] => {
+      const fx = new Effects(flatMap());
+      const seen = new Set<number>();
+      const spawn = fx.flames.spawn.bind(fx.flames);
+      fx.flames.spawn = (o) => {
+        const k = [0, 1, 2, 3].find((i) => Math.hypot(o.x - spots[i * 3], o.z - spots[i * 3 + 2]) < 2 && Math.abs(o.y - spots[i * 3 + 1]) < 2);
+        expect(k).toBeDefined();
+        seen.add(k!);
+        spawn(o);
+      };
+      for (let t = 0; t < 2; t += 1 / 30) fx.burning(6, 32, 18, 32, 9, 11, damage, 1 / 30, spots);
+      return [...seen].sort();
+    };
+    // (l'identifiant 6 commence par la troisième place)
+    expect(lit(FLAME_AT + 0.02)).toEqual([2]);
+    expect(lit(1)).toEqual([0, 1, 2, 3]);
+  });
+
   it("en pause (pas de temps nul) ou hors de la zone vue, rien n'est créé", () => {
     const fx = new Effects(flatMap());
     for (let i = 0; i < 200; i++) fx.burning(5, 32, 3.2, 32, 2, 1.5, 1, 0);

@@ -26,6 +26,8 @@ describe("budget de triangles", () => {
     expect(unitBudget(5)).toEqual([20000, 4000]);
     expect(unitBudget(1.5)).toEqual([6000, 1300]);
     expect(unitBudget(1.62, true)).toEqual([10000, 2600]);
+    // vaisseau amiral des Anciens : un par joueur, plafond propre
+    expect(unitBudget(23.4, false, "l_amiral")).toEqual([240000, 52000]);
     expect(buildingBudget(2, 8)).toEqual([8000 + 8 * 96, 2000 + 8 * 24]);
     expect(buildingBudget(3)).toEqual([14000, 3800]);
     // artefacts des Anciens : rares et immobiles, plafond propre
@@ -40,7 +42,7 @@ describe("budget de triangles", () => {
       if (!m) continue;
       const size = unitSize(u);
       const [hi, lo] = baseTriangles(buildModel(m, size));
-      const [bh, bl] = unitBudget(size, u.commander);
+      const [bh, bl] = unitBudget(size, u.commander, u.key);
       if (hi > bh || lo > bl) over.push(`${u.key} : ${hi} / ${lo} pour ${bh} / ${bl}`);
     }
     expect(over).toEqual([]);

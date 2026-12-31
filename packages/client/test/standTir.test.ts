@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { Sim, PROJ_WORDS, DRONE_BOUNCE, projShooter, type GameData } from "@supreme/shared";
 import * as THREE from "three/webgpu";
 import { fireWeapon, inReach, airOnly, writeShots, SPECIAL_BEAM, TILE, FACE_FORWARD } from "../src/visualiseur/shots.ts";
-import { Stand, bounceShot, type StandGun } from "../src/visualiseur/stand.ts";
+import { Stand, bounceShot, gunsOf, type StandGun } from "../src/visualiseur/stand.ts";
 
 const sim = await Sim.load(readFileSync(new URL("../public/sim.wasm", import.meta.url)));
 const data = JSON.parse(sim.dataJson()) as GameData;
@@ -69,6 +69,21 @@ describe("stand de tir : rendu", () => {
     // ordre des maillages : lueurs, gouttes, ogives, cœur et halo des rayons
     return { fired, hits, glow: peak[0], drops: peak[1], slugs: peak[2], beams: peak[3] };
   }
+
+  it("une seule arme choisie : ses canons gardent leur rang, donc leur affût (vaisseau amiral)", () => {
+    const { weapons } = unit("l_amiral");
+    const aa = weapons[weapons.length - 1];
+    const stand = new Stand(data);
+    stand.setWeapons(gunsOf(data, weapons, aa), data.units.indexOf(unit("l_amiral")));
+    stand.setDist(20);
+    stand.setOn(true);
+    const seen = new Set<number>();
+    for (let t = 0; t < 4; t += 1 / 30) {
+      stand.update(1 / 30, camera);
+      for (const s of stand["shots"]) seen.add(s.gun!);
+    }
+    expect([...seen].sort((a, b) => a - b)).toEqual(weapons.flatMap((w, i) => (w === aa ? [i] : [])));
+  });
 
   it("drones des Anciens : la soute du croiseur et de l'amiral (data_json), tirée à la cadence de la simulation", () => {
     expect(unit("l_prisme").droneBay).toEqual([6, 1, 30, 10, 1200]);

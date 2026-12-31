@@ -429,10 +429,10 @@ pub const M_SURF: u8 = M_LAND | M_NAVAL;
 
 /// Canons au plus d'une unité : `UnitDef::weapons` donne une entrée par canon, et les canons d'une même arme se
 /// suivent (huit fois l'arme des batteries du cuirassé stellaire). Chacun a sa recharge et tire dès qu'il est prêt ;
-/// ceux d'une même arme visent la même cible (voir combat::unit_weapons).
-pub const MAX_GUNS: usize = 16;
-/// Sortes d'armes au plus d'une unité (canons d'armes différentes : `UnitCold::wtarget`, une cible par sorte).
-pub const MAX_WEAPON_KINDS: usize = 2;
+/// ceux d'une même arme visent la même cible (voir combat::unit_weapons). 31 pour le vaisseau amiral des Anciens.
+pub const MAX_GUNS: usize = 32;
+/// Sortes d'armes au plus d'une unité (canons d'armes différentes : une cible par sorte, combat::kind_target).
+pub const MAX_WEAPON_KINDS: usize = 4;
 
 pub struct WeaponDef {
     pub dmg: i32,
@@ -476,7 +476,7 @@ macro_rules! w {
 /// Faune (bêtes, réplicateur, tripode) : points de vie et dégâts par seconde baissés de 6 % environ le 23 décembre 2026
 /// (avant : petit mordeur 120 PV, 12 dégâts toutes les 15 ticks ; mordeur 450, 40 ; grand mordeur 1 600, 140 ;
 /// réplicateur 300, 26 ; tripode 7 000, rayon toutes les 70 ticks).
-pub const WEAPONS: [WeaponDef; 191] = [
+pub const WEAPONS: [WeaponDef; 194] = [
     w!(100, 22, 20, Bullet, 40, 0, M_SURF),                             // 0 canon du commandant
     w!(220, 26, 20, Plasma, 40, 256, M_SURF),                           // 1 canon renforcé
     w!(14, 14, 20, Blaster, 35, 0, M_SURF),                             // 2 robot de ligne
@@ -682,7 +682,7 @@ pub const WEAPONS: [WeaponDef; 191] = [
     w!(55, 22, 20, Blaster, 60, 0, M_SURF, salvo: 2),                   // 175 vaisseau d'attaque : canons jumelés (110 dégâts/s)
     w!(15, 30, 40, Laser, 0, 96, M_SURF, sustain: 40, prefer_buildings: true), // 176 croiseur : rayon continu (300 dégâts/s)
     w!(400, 45, 0, Missile, 16, 0, M_SURF | M_AIR),                    // 177 Anciens : drone guidé (Cité, vaisseau d'attaque, croiseur, amiral) : coup direct, points de vie (munitions::strike)
-    w!(30, 34, 50, Laser, 0, 96, M_SURF | M_AIR, sustain: 40),         // 178 Vaisseau amiral : rayon lourd (600 dégâts/s, sol et air)
+    w!(40, 44, 50, Laser, 0, 128, M_SURF | M_AIR, sustain: 40),        // 178 Vaisseau amiral : rayon de proue (800 dégâts/s pendant 2 s, toutes les 2,5 s, sol et air ; 600 et 34 cases avant le 31 décembre 2026)
     w!(120, 30, 60, Plasma, 40, 128, M_SURF),                           // 179 Cité des Anciens : canon central (40 dégâts/s ; 75 avant les tourelles qui tirent seules)
     w!(120, 38, 60, Plasma, 40, 128, M_SURF),                           // 180 Cité : canon central (179) avec Canons à longue portée
     w!(45, 42, 12, Bullet, 60, 256, M_AIR),                             // 181 Cité : antiaérien (34) de la batterie avec Canons à longue portée
@@ -697,6 +697,10 @@ pub const WEAPONS: [WeaponDef; 191] = [
     w!(110, 30, 20, Plasma, 40, 128, M_SURF | M_AIR),                   // 188 Cité : tourelle de défense d'une dalle (110 dégâts/s, sol et air)
     w!(110, 38, 20, Plasma, 40, 128, M_SURF | M_AIR),                   // 189 Cité : tourelle de défense (188) avec Canons à longue portée
     w!(70, 42, 12, Bullet, 70, 320, M_AIR),                             // 190 tourelle antiaérienne niveau 2 (34 : 45 dégâts, portée 34)
+    // Anciens : vaisseau amiral (le rayon de proue est l'arme 178) ; portées comptées de son centre, sa coque en couvre 12
+    w!(160, 44, 48, Plasma, 40, 192, M_SURF, salvo: 2),                 // 191 vaisseau amiral : une des huit batteries jumelées à plasma (133 dégâts/s)
+    w!(45, 36, 12, Blaster, 70, 0, M_SURF),                             // 192 vaisseau amiral : un des dix canons de flanc (75 dégâts/s)
+    w!(45, 42, 16, Blaster, 70, 96, M_AIR),                             // 193 vaisseau amiral : une des douze tourelles antiaériennes (56 dégâts/s)
 ];
 /// Armes du colosse : laser de la lance, sulfateuse à lancée.
 pub const W_COLOSSUS_LASER: u8 = 171;
@@ -1032,10 +1036,10 @@ pub const TECHS: [TechDef; 191] = [
     t!("l_orbite", "Frappe orbitale", 6, 25000, 0, [T_L_DECHARGE, T_L_SATELLITE], "Sur un point vu par l'équipe, un tir depuis l'orbite tombe 5 s après avoir été annoncé à tous : 6 000 dégâts sur 6 cases, alliés compris ; 1 500 énergie, recharge de 3 min", race: RACE_LEGAT),
     t!("l_plans4", "Plans de la Cité IV", 6, 25000, 0, [T_L_PLANS3, T_L_SYNTHESE], "La Cité peut croître des stades 19 à 36 : trois rangs de dalles sur six branches intermédiaires, entre les branches existantes", race: RACE_LEGAT),
     t!("l_essaims", "Production de drones doublée", 5, 12000, 0, [T_L_AIGUILLES], "La Cité fabrique ses drones deux fois plus vite, et les vaisseaux d'attaque, les croiseurs et le vaisseau amiral en emportent deux fois plus", race: RACE_LEGAT),
-    t!("l_amiral", "Vaisseau amiral", 6, 25000, 0, [T_L_PRISMES, T_L_ESSAIMS], "Les hangars fabriquent le vaisseau amiral, un seul à la fois. À 24 cases autour de lui, les vaisseaux sont dans le lien comme près de la Cité", race: RACE_LEGAT),
+    t!("l_amiral", "Vaisseau amiral", 6, 25000, 0, [T_L_PRISMES, T_L_ESSAIMS], "Les hangars fabriquent le vaisseau amiral, un seul à la fois : un géant armé de 31 canons, dont les hangars portent douze vaisseaux d'attaque. À 24 cases autour de lui, les vaisseaux sont dans le lien comme près de la Cité", race: RACE_LEGAT),
     t!("l_absorption", "Bulle absorbante", 4, 5000, 0, [T_L_BULLE], "La bulle de la Cité rend en énergie le quart des dégâts des armes d'énergie qu'elle arrête", race: RACE_LEGAT),
     t!("l_stase", "Champ de ralentissement", 5, 12000, 0, [T_L_BULLE], "Les unités ennemies au sol sous la bulle de la Cité ou à moins de 4 cases de son bord avancent deux fois moins vite, tant que le poste Bouclier est servi", race: RACE_LEGAT),
-    t!("l_rappel", "Rappel des vaisseaux", 3, 2000, 0, [T_L_LAMES], "Les vaisseaux choisis reviennent d'un coup auprès de la Cité, d'où qu'ils soient. Chacun coûte en énergie le dixième de ses points de vie", race: RACE_LEGAT),
+    t!("l_rappel", "Rappel des vaisseaux", 3, 2000, 0, [T_L_LAMES], "Les vaisseaux choisis reviennent d'un coup auprès de la Cité, d'où qu'ils soient. Chacun coûte en énergie le dixième de ses points de vie, 2 400 au plus", race: RACE_LEGAT),
     t!("l_exploration", "Exploration automatique", 2, 800, 0, [T_L_COLLECTE], "La navette de recherche peut partir seule étudier les artefacts de la carte, et se replier vers la Cité quand on l'attaque", race: RACE_LEGAT),
     // plans des améliorations de la Cité : chacun débloque une évolution, construite ensuite sur la Cité depuis sa fiche
     // (22 décembre 2026 ; ameliorations/table.rs, M_CITE_*). Elles n'ont aucun effet par elles-mêmes.
@@ -1118,6 +1122,8 @@ pub const W_L_CANON_LONG: u8 = 183;
 pub const W_L_CHAR: u8 = 184;
 /// Drone des Anciens (legataires/munitions.rs).
 pub const W_DRONE: usize = 177;
+/// Canons du vaisseau d'attaque des Anciens (les vaisseaux du vaisseau amiral : legataires/porteur.rs).
+pub const W_L_LAME: usize = 175;
 /// Transhumants : Champs de mines (chariot mineur) et Balises sismiques (le pisteur les plante ; voir guerilla.rs).
 pub const T_T_MINEFIELDS: u8 = 140;
 pub const T_T_BEACONS: u8 = 141;
@@ -2314,7 +2320,11 @@ pub static UNITS: [UnitDef; 148] = tiered([
     UnitDef { key: "l_egide", name: "Bouclier mobile", layer: Layer::Land, hp: 1800, speed: 50, radius: 220, weapons: &[174], vision: 24, cost: &[(MASSE, 165), (ENERGIE, 180)], build: 50, factory: FactoryKind::Air, shield_r: 4, shield_hp: 1500, tier: 2, tech: T_L_EGIDES, race: RACE_LEGAT, ..UD },
     UnitDef { key: "l_lame", name: "Vaisseau d'attaque", layer: Layer::Air, hp: 2400, speed: 100, radius: 230, weapons: &[175], vision: 26, cost: &[(MASSE, 330), (ENERGIE, 450)], build: 70, factory: FactoryKind::Air, shield_hp: 1200, tier: 3, tech: T_L_LAMES, altitude: 2816, race: RACE_LEGAT, ..UD },
     UnitDef { key: "l_prisme", name: "Croiseur", layer: Layer::Air, hp: 9000, speed: 55, radius: 420, weapons: &[176], vision: 32, radar: 40, cost: &[(MASSE, 1980), (ENERGIE, 3240)], build: 225, factory: FactoryKind::Air, shield_hp: 5000, tier: 5, tech: T_L_PRISMES, altitude: 3328, race: RACE_LEGAT, ..UD },
-    UnitDef { key: "l_amiral", name: "Vaisseau amiral", layer: Layer::Air, hp: 24000, speed: 35, radius: 1350, weapons: &[178], vision: 36, radar: 60, cost: &[(MASSE, 6000), (ENERGIE, 12000)], build: 450, factory: FactoryKind::Air, shield_hp: 12000, tier: 6, tech: T_L_AMIRAL, altitude: 3840, race: RACE_LEGAT, ..UD },
+    // Vaisseau amiral, un seul par joueur (legataires/flotte.rs) : 23 cases de long, au-dessus de tout ce qui vole, 31 canons
+    // de quatre sortes (rayon de proue, batteries, canons de flanc, antiaérien) et douze vaisseaux d'attaque dans ses hangars
+    // (legataires/porteur.rs). Depuis le 31 décembre 2026 (demandé : « un énorme vaisseau […] il doit être très cher ») ; avant :
+    // 24 000 PV, bouclier 12 000, rayon 1 350, 6 000 M 12 000 E, 450 s, le rayon seul.
+    UnitDef { key: "l_amiral", name: "Vaisseau amiral", layer: Layer::Air, hp: 180000, speed: 35, radius: 2600, weapons: &[178, 191, 191, 191, 191, 191, 191, 191, 191, 192, 192, 192, 192, 192, 192, 192, 192, 192, 192, 193, 193, 193, 193, 193, 193, 193, 193, 193, 193, 193, 193], vision: 48, radar: 80, cost: &[(MASSE, 18000), (ENERGIE, 36000)], build: 1200, factory: FactoryKind::Air, shield_hp: 30000, tier: 6, tech: T_L_AMIRAL, altitude: 4608, race: RACE_LEGAT, ..UD },
     // Anciens : bâtiment de dalle (legataires/batiments.rs), posé par la Cité sur la dalle bâtie ; jamais fabriqué
     UnitDef { key: "l_dalle", name: "Bâtiment de dalle", layer: Layer::Hover, hp: 3000, speed: 0, radius: 320, factory: FactoryKind::None, build: 1, tier: 1, race: RACE_LEGAT, ..UD },
     // Anciens : char flottant (lourd, au sol seulement : legataires/modes.rs) et vaisseau de colonisation, qui fonde un

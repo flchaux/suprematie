@@ -42,6 +42,8 @@
   import { aboardCap, cargoGroups, cartJobText, cartsFullText, hitchTitle, rampButton } from "../game/soute.ts";
   import { modeState } from "../render/unitMode.ts";
   import { droneCarriers, rackHeld, rackState } from "../game/citeDrones.ts";
+  import { FLAGSHIP } from "../game/hangar.ts";
+  import HangarRow from "./HangarRow.svelte";
   import OutpostPanel from "./OutpostPanel.svelte";
 
   const d = $derived(ui.data);
@@ -69,7 +71,8 @@
   const kinds = $derived(ui.selUnits.map((g) => g.kind));
   const has = (key: string) => !!d && kinds.some((k) => d.units[k].key === key);
   const anyFerry = $derived(!!d && kinds.some((k) => d.units[k].carry > 0 && d.units[k].layer === 4));
-  const anyCarrier = $derived(!!d && kinds.some((k) => carryOf(d.units[k]) > 0));
+  // (vaisseau amiral des Anciens : le réglage de ses hangars, HangarRow, remplace « Décharger »)
+  const anyCarrier = $derived(!!d && kinds.some((k) => carryOf(d.units[k]) > 0 && d.units[k].key !== FLAGSHIP));
   const anyEng = $derived(!!d && kinds.some((k) => d.units[k].buildPower > 0));
   // mécanos des Transhumants : ils réparent les alliés abîmés, sans coût (sim/src/mecano.rs)
   const anyMecano = $derived(!!d && kinds.some((k) => d.units[k].key === "mecano"));
@@ -1358,7 +1361,7 @@
       <b class="title num">{total}</b>
       <span class="dim">unité{total > 1 ? "s" : ""}{#if ui.selUnits.length === 1} · {d.units[ui.selUnits[0].kind].name}{/if}</span>
     </div>
-    {#if ui.selUnits.length === 1 && UNIT_DESCS[d.units[ui.selUnits[0].kind].key]}<p class="udesc small">{UNIT_DESCS[d.units[ui.selUnits[0].kind].key]}</p>{/if}
+    {#if ui.selUnits.length === 1 && UNIT_DESCS[d.units[ui.selUnits[0].kind].key]}<p class="udesc small" title={UNIT_DESCS[d.units[ui.selUnits[0].kind].key]}>{UNIT_DESCS[d.units[ui.selUnits[0].kind].key]}</p>{/if}
     {#if ui.selUnits.length === 1}
       <!-- un seul type (une unité ou plusieurs) : ses statistiques ; sélection mélangée : aucune -->
       {@const g = ui.selUnits[0]}
@@ -1695,6 +1698,7 @@
         <button class="icon-btn" title="Ces vaisseaux tirent leurs drones sur l'ennemi à portée" onclick={() => client.rackHoldSelected(false)}>Tirer</button>
       </div>
     {/if}
+    {#if has(FLAGSHIP)}<HangarRow h={total === 1 ? (ui.unitInfo?.hangar ?? null) : null} aboard={ui.unitInfo?.cargoKinds?.length ?? 0} />{/if}
     {#if ui.ferryInfo && ui.me >= 0}<span class="dim small" title="Route au sol : cercle cyan d'embarquement (8 cases), carré ambre de débarquement, flèches dans le sens du trajet">{ferryText(ui.ferryInfo)}</span>{/if}
   </div>
 {:else if ui.selPlan && d}
@@ -1901,6 +1905,9 @@
   .pct.good { color: var(--good); }
   .udesc { display: block; margin: 4px 0; line-height: 1.4; color: color-mix(in srgb, var(--text, #dfe8ee) 82%, transparent); max-width: 340px; }
   p.udesc { margin: 2px 0 6px; }
+  /* fenêtre basse : la description d'une unité tient sur deux lignes (texte entier au survol), sinon la fiche du vaisseau
+     amiral des Anciens, la plus haute, sortirait de l'écran */
+  @media (max-height: 720px) { .sel > p.udesc { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } }
   .matchup { display: block; margin: 2px 0 6px; line-height: 1.4; max-width: 340px; }
   .matchup .mg { color: var(--good); }
   .matchup .mb { color: var(--bad); }

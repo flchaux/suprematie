@@ -41,6 +41,7 @@ import * as Mouse from "./clientMouse.ts";
 import * as Keyboard from "./clientKeyboard.ts";
 import * as Selection from "./clientSelection.ts";
 import * as Orders from "./clientOrders.ts";
+import * as Legat from "./clientLegat.ts";
 import * as Placement from "./clientPlacement.ts";
 import * as Buildings from "./clientBuildings.ts";
 import * as Minimap from "./clientMinimap.ts";
@@ -363,12 +364,13 @@ export class GameClient {
   arkTurrets(action: 0 | 1 | 2 | 3): void { Orders.arkTurrets(this, action); }
   arkTurretType(k: number, kind: number): void { Orders.arkTurretType(this, k, kind); }
   arkBoost(): void { Orders.arkBoost(this); }
-  recallSelected(): void { Orders.recallSelected(this); }
-  rackHoldSelected(on: boolean): void { Orders.rackHoldSelected(this, on); }
-  unitModeSelected(fly: boolean): void { Orders.unitModeSelected(this, fly); }
-  autoExploreSelected(on: boolean): void { Orders.autoExploreSelected(this, on); }
+  recallSelected(): void { Legat.recallSelected(this); }
+  rackHoldSelected(on: boolean): void { Legat.rackHoldSelected(this, on); }
+  hangarSelected(mode: number): void { Legat.hangarSelected(this, mode); }
+  unitModeSelected(fly: boolean): void { Legat.unitModeSelected(this, fly); }
+  autoExploreSelected(on: boolean): void { Legat.autoExploreSelected(this, on); }
   arkAnchor(anchor: boolean): void { Orders.arkAnchor(this, anchor); }
-  citeOrder(action: number, args: number[] = []): void { Orders.citeOrder(this, action, args); }
+  citeOrder(action: number, args: number[] = []): void { Legat.citeOrder(this, action, args); }
   arkQueue(kind: number, delta: number): void { Orders.arkQueue(this, kind, delta); }
   arkCraft(dockRef: number, recipe: number): void { Orders.arkCraft(this, dockRef, recipe); }
   updateCursor(force = false): void { Orders.updateCursor(this, force); }

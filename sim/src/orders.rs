@@ -156,6 +156,9 @@ pub const O_L_RACK: i32 = 105;
 /// ressource livrée par un drone d'héliport : [réf. de l'héliport, place (0 à 5), objet (0 : automatique)]
 /// (voir fret.rs)
 pub const O_DRONE_ITEM: i32 = 106;
+/// Anciens : hangars du vaisseau amiral (legataires/porteur.rs, `set`) : [réglage (0 automatique, 1 en vol, 2 à bord), n,
+/// unités…]
+pub const O_L_HANGAR: i32 = 107;
 /// Transhumants : lancer les fumigènes : [n, unités…] (celles qui en portent et dont la recharge est finie ; voir
 /// guerilla::smoke).
 pub const O_SMOKE: i32 = 88;
@@ -470,7 +473,7 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
                 if let Some(s) = own_unit(w, p, id) {
                     w.units.cold[s].auto = crate::legataires::artefacts::AUTO_OFF;
                     clear_orders(w, s);
-                    w.units.cold[s].wtarget = [NONE; 2];
+                    crate::combat::drop_targets(&mut w.units.cold[s]);
                 }
             }
         }
@@ -762,6 +765,15 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
             let air = crate::units::layer_of(&w.units, cs) == Layer::Air && !crate::legataires::is_cite(w.units.kind[cs]);
             let cid = w.unit_id(cs);
             let list = units_list(&mut c);
+            // vaisseau amiral des Anciens : ses vaisseaux d'attaque viennent à lui (legataires/porteur.rs)
+            if w.units.kind[cs] == U_L_AMIRAL {
+                for id in list {
+                    if let Some(s) = own_unit(w, p, id) {
+                        crate::legataires::porteur::call(w, s, cs);
+                    }
+                }
+                return;
+            }
             if air {
                 clear_orders(w, cs);
             }
@@ -810,6 +822,9 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
                     if w.units.kind[s] == U_CITE {
                         // Cité posée : immobile, ses ordres attendent ; ses passagers sortent aussitôt, sur place
                         crate::units::unload_all(w, s);
+                    } else if w.units.kind[s] == U_L_AMIRAL {
+                        // vaisseau amiral des Anciens : ses vaisseaux d'attaque décollent un à un et l'escortent
+                        crate::legataires::porteur::set(w, s, crate::legataires::porteur::HG_OUT);
                     } else if crate::units::carry_of(w.units.kind[s]) > 0 {
                         give(w, s, q, Order::Unload { x, y });
                     }
@@ -1196,6 +1211,14 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
             for id in units_list(&mut c) {
                 if let Some(s) = own_unit(w, p, id) {
                     crate::legataires::munitions::hold(w, s, on);
+                }
+            }
+        }
+        O_L_HANGAR => {
+            let mode = c.next();
+            for id in units_list(&mut c) {
+                if let Some(s) = own_unit(w, p, id) {
+                    crate::legataires::porteur::set(w, s, mode);
                 }
             }
         }

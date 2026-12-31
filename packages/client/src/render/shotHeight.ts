@@ -24,9 +24,12 @@ export function shotH1(word: number): number {
   return (word >>> 16) / TILE;
 }
 
+/** Rayon d'une explosion en vol, au plus : un vaisseau géant ne disparaît pas dans la sienne, il tombe (entities/deaths.ts). */
+const AIR_BLAST = 11;
 /** Rayon (bits 0-15, cases) et hauteur au-dessus de la surface (bits 16 et suivants, cases) d'une explosion. */
 export function explosionRadius(size: number): number {
-  return (size & 0xffff) / TILE;
+  const r = (size & 0xffff) / TILE;
+  return size >>> 16 ? Math.min(AIR_BLAST, r) : r;
 }
 export function explosionHeight(size: number): number {
   return (size >>> 16) / TILE;

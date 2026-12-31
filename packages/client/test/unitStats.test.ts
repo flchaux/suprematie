@@ -120,4 +120,15 @@ describe("statistiques lues dans les tables de la simulation", () => {
     }
     expect(some).toBeGreaterThan(0);
   });
+
+  it("le vaisseau amiral des Anciens nomme ses quatre sortes d'armes ; les autres unités se présentent par famille", () => {
+    const st = unitStats(d, unit("l_amiral"));
+    expect(st.weapons.map((w) => [w.name, w.count, w.salvo, w.targets])).toEqual([
+      ["Rayon de proue", 1, 1, "sol et air"],
+      ["Batteries à plasma", 8, 2, "sol"],
+      ["Canons de flanc", 10, 1, "sol"],
+      ["Tourelles antiaériennes", 12, 1, "air"],
+    ]);
+    for (const w of unitStats(d, unit("l_prisme")).weapons) expect(w.name).toBeUndefined();
+  });
 });

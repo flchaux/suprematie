@@ -1,6 +1,7 @@
 // Fiche d'un transport d'unités : ce qu'il a à bord, et le bouton de la rampe du Porte-faix (se baisser, se relever) ;
 // mission d'un chariot de convoi. Module pur (test : packages/client/test/soute.test.ts) ; règles : sim/src/rampe.rs,
 // sim/src/chariots/missions.rs.
+import { FLAGSHIP } from "./hangar.ts";
 
 /** Transport à rampe : il se pose, rampe ouverte, pour charger comme pour débarquer (sim `rampe::ramp`). */
 export function hasRamp(key: string): boolean {
@@ -13,9 +14,11 @@ export const ARK_CARTS = 6;
 /**
  * Places à bord montrées dans la fiche : celles d'un transport (`carry`), ou, pour l'Arche (pas un transport : ses
  * chariots seulement, au repli du camp), son plafond de chariots `cartsMax` (sim `chariots::carts_max` : 6, 9 ou 12
- * selon Attelages et Grands attelages ; ARK_CARTS s'il n'est pas connu). 0 : rien à montrer.
+ * selon Attelages et Grands attelages ; ARK_CARTS s'il n'est pas connu). 0 : rien à montrer (le vaisseau amiral des
+ * Anciens a sa propre ligne, ui/HangarRow.svelte).
  */
 export function aboardCap(key: string, carry: number, cartsMax?: number): number {
+  if (key === FLAGSHIP) return 0;
   return key === "ark" ? cartsMax || ARK_CARTS : carry;
 }
 

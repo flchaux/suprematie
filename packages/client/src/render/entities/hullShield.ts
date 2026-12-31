@@ -6,9 +6,9 @@ import * as THREE from "three/webgpu";
 import { texture as tslTexture, float, normalGeometry, normalView, positionGeometry, time, vec2, vec3 } from "three/tsl";
 import { UF } from "@supreme/shared";
 import type { Entities } from "../entities.ts";
-import { hullShell } from "../hullShell.ts";
+import { shellOf, topSpots, WIDE_GAP } from "../hullShell.ts";
 import { hexTexture } from "./energyFx.ts";
-import { sendInstances, tmpC } from "./common.ts";
+import { sendInstances, tmpC, tmpV } from "./common.ts";
 import type { KindMesh } from "./kindMesh.ts";
 
 /** Unités dessinées avec une coque d'énergie. */
@@ -20,6 +20,11 @@ const MAX = 128;
 /** Durée de l'éclat d'un coup (secondes) et baisse de charge (‰) qui en est un. */
 const HIT_TIME = 0.35;
 const HIT_DROP = 1;
+/** Coque du vaisseau amiral : durée et force de l'éclat d'un coup. */
+const FLASH_TIME = 0.7;
+const FLASH = 1.5;
+/** Places du dessus d'une très grande unité où elle brûle et explose. */
+const SPOTS = 12;
 const ENERGY_TINT = new THREE.Color(0x88ddff);
 
 /** Charge du bouclier (0 à 1), lue dans le mot 6 de l'unité ; 0 : pas levé. */
@@ -33,14 +38,24 @@ export interface HullState {
   shHit?: number;
 }
 
-/** Éclat (1 : plein bouclier au repos) de la coque de charge `k` à l'instant `t`, après avoir relevé un coup éventuel. */
-export function hullGlow(st: HullState, k: number, t: number): number {
+/** Éclat (0 à 1) du dernier coup, éteint en `last` secondes, à l'instant `t` ; `k` : la charge, dont une baisse est un coup. */
+function hitGlow(st: HullState, k: number, t: number, last: number): number {
   const pm = Math.round(k * 1000);
   if (st.shCharge !== undefined && pm <= st.shCharge - HIT_DROP) st.shHit = t;
   st.shCharge = pm;
   const age = t - (st.shHit ?? -9);
-  const hit = age >= 0 && age < HIT_TIME ? 1 - age / HIT_TIME : 0;
-  return 0.45 + 0.55 * k + 1.6 * hit;
+  return age >= 0 && age < last ? 1 - age / last : 0;
+}
+
+/** Éclat (1 : plein bouclier au repos) de la coque de charge `k` à l'instant `t`, après avoir relevé un coup éventuel. */
+export function hullGlow(st: HullState, k: number, t: number): number {
+  return 0.45 + 0.55 * k + 1.6 * hitGlow(st, k, t, HIT_TIME);
+}
+
+/** Éclat d'une coque qui ne se voit que quand elle encaisse (vaisseau amiral) : 0 au repos, et percée. */
+export function hullFlash(st: HullState, k: number, t: number): number {
+  const hit = hitGlow(st, k, t, FLASH_TIME);
+  return k > 0 ? FLASH * hit : 0;
 }
 
 /**
@@ -97,8 +112,24 @@ export class HullShields {
     return this.detail ? (this.fancy ??= hullShieldMaterial()) : this.plain;
   }
 
+  /** Coque de la sorte `kind`, dans le repère de son modèle (construite au premier appel). */
+  shell(kind: number, km: KindMesh): THREE.BufferGeometry {
+    return (this.meshes.get(kind) ?? this.make(kind, km)).geometry;
+  }
+
+  private tops = new Map<number, Float32Array>();
+  private readonly spots = new Float32Array(SPOTS * 3);
+  /** Places (monde, x y z) du dessus d'une très grande unité de la sorte `kind`, corps en `at` : ses foyers, ses explosions.
+   * Le tableau rendu resert à l'appel suivant. */
+  spotsOf(kind: number, km: KindMesh, at: THREE.Matrix4): Float32Array {
+    let top = this.tops.get(kind);
+    if (!top) this.tops.set(kind, (top = topSpots(this.shell(kind, km), WIDE_GAP, SPOTS)));
+    for (let i = 0; i < top.length; i += 3) tmpV.fromArray(top, i).applyMatrix4(at).toArray(this.spots, i);
+    return this.spots;
+  }
+
   private make(kind: number, km: KindMesh): THREE.InstancedMesh {
-    const m = new THREE.InstancedMesh(hullShell(km.built.bodyLo ?? km.built.body), this.material(), MAX);
+    const m = new THREE.InstancedMesh(shellOf(km.built.bodyLo ?? km.built.body), this.material(), MAX);
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.setColorAt(0, new THREE.Color());
     m.count = 0;

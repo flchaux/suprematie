@@ -129,4 +129,25 @@ describe("passe des projectiles : le tir part de la bouche", () => {
     expect([aa.rank, aa.first, aa.guns]).toEqual([1, 8, 8]);
     expect(mountsOf(km.built, "1")!.length).toBe(8);
   });
+
+  it("rayon de proue du vaisseau amiral des Anciens : bleu clair et gros, celui du Colosse reste rouge", () => {
+    const beam = (key: string) => {
+      const kind = kindOf(key);
+      unitMeshes[kind] ??= model(key);
+      const buf = new Int32Array(PROJ_WORDS);
+      writeShots([{ x0: 32 * TILE, y0: 32 * TILE, tx: 32 * TILE, ty: 60 * TILE, t: 20, total: 40, weapon: data.units[kind].weapons[0], special: 3, h0: 0, h1: 0, shooter: kind, gun: 0 }], buf, PROJ_WORDS);
+      drawProjectiles(host, { f: { projOff: 0, nProj: 1, tick: 20 }, buf, alpha: 0, dt: 0.05, spectator: true, seen: () => true, simT: 0, fx, tickDelta: 1 });
+      expect(meshes.beamCore.count, key).toBe(1);
+      const c = new THREE.Color();
+      meshes.beamCore.getColorAt(0, c);
+      const m = new THREE.Matrix4();
+      meshes.beamGlow.getMatrixAt(0, m);
+      return { c, width: new THREE.Vector3().setFromMatrixScale(m).x };
+    };
+    const blue = beam("l_amiral");
+    const red = beam("colossus");
+    expect(blue.c.b).toBeGreaterThan(blue.c.r * 2);
+    expect(red.c.r).toBeGreaterThan(red.c.b * 2);
+    expect(blue.width).toBeCloseTo(red.width * 2, 5);
+  });
 });

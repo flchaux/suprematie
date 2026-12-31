@@ -13,6 +13,11 @@ export const TRI_BUDGET = {
   bigUnitPerCase: [4000, 800],
   /** commandant (un par joueur : robot de commandement, Reine, Arche) */
   commander: [10000, 2600],
+  /**
+   * vaisseau amiral des Anciens (`l_amiral`, 23 cases de long) : un seul par joueur, et l'utilisateur l'a voulu très
+   * détaillé (« peu importe le nombre de triangles », 31 décembre 2026)
+   */
+  flagship: [240000, 52000],
   /** bâtiment de moins de BIG_BUILDING cases */
   building: [8000, 2000],
   /** bâtiment de BIG_BUILDING cases ou plus, construit à sa taille */
@@ -26,8 +31,9 @@ export const TRI_BUDGET = {
   hatch: [96, 24],
 } as const;
 
-/** Plafonds [de près, de loin] d'une unité de taille `size` (cases, voir unitSize). */
-export function unitBudget(size: number, commander = false): [number, number] {
+/** Plafonds [de près, de loin] d'une unité de taille `size` (cases, voir unitSize ; `key` : sa clé). */
+export function unitBudget(size: number, commander = false, key = ""): [number, number] {
+  if (key === "l_amiral") return [...TRI_BUDGET.flagship];
   const [n, f] = commander ? TRI_BUDGET.commander : TRI_BUDGET.unit;
   if (size < BIG_UNIT) return [n, f];
   const [pn, pf] = TRI_BUDGET.bigUnitPerCase;

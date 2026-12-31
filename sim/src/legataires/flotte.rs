@@ -1,12 +1,15 @@
 //! Anciens : le vaisseau amiral et le rappel (docs/spec/races.md, « Flotte »).
 //! - Vaisseau amiral (U_L_AMIRAL, recherche Vaisseau amiral) : un seul par joueur, en jeu ou dans la file des hangars
-//!   (`planned`). Autour de lui, à RELAY cases, les unités de son joueur sont dans le lien comme près de la Cité
-//!   (lien::inside) : bouclier rechargé, réparation (pas les drones : ils ne se reprennent que près de la Cité, munitions::DOCK). Lui-même ne compte que dans le
-//!   lien de la Cité. Il emporte des drones (munitions::rack) et en tire trois à la fois. La Cité retient son indice
-//!   (`Cite::amiral`), relu une fois par seconde (`second`).
+//!   (`planned`). C'est le plus gros vaisseau du jeu : 31 canons de quatre sortes (data.rs), un bouclier à son propre
+//!   générateur (lien::AMIRAL_SHIELD_TICKS), des drones (munitions::rack) et douze vaisseaux d'attaque dans ses hangars
+//!   (porteur.rs). Autour de lui, à RELAY cases, les unités de son joueur sont dans le lien comme près de la Cité
+//!   (lien::inside) : bouclier rechargé, réparation (pas les drones : ils ne se reprennent que près de la Cité,
+//!   munitions::DOCK). Lui-même ne se répare que dans le lien de la Cité. La Cité retient son indice (`Cite::amiral`),
+//!   relu une fois par seconde (`second`).
 //! - Rappel (recherche Rappel, ordre O_L_RECALL) : un vaisseau des Anciens (volant, pas la Cité) revient d'un coup
 //!   auprès de la Cité, d'où qu'il soit ; il coûte un point d'énergie par RECALL_HP_PER_E points de vie de sa sorte
-//!   (un dixième), pris sur le compte, et ses ordres sont effacés. Sans de quoi payer, il reste où il est.
+//!   (un dixième), RECALL_MAX au plus (le vaisseau amiral), pris sur le compte, et ses ordres sont effacés. Sans de quoi
+//!   payer, il reste où il est. Les vaisseaux à bord du vaisseau amiral le suivent ; ceux de son escorte le rejoignent.
 
 use super::*;
 
@@ -14,6 +17,8 @@ use super::*;
 pub const RELAY: i32 = 24;
 /// Énergie du rappel : 1 par RECALL_HP_PER_E points de vie de la sorte du vaisseau.
 pub const RECALL_HP_PER_E: i32 = 10;
+/// Énergie du rappel, au plus : celle du vaisseau amiral, qui dépasserait sinon ce que le compte peut garder.
+pub const RECALL_MAX: i32 = 2400;
 /// Distance à la Cité où arrive un vaisseau rappelé (cases).
 pub const RECALL_RING: i32 = 7;
 
@@ -67,7 +72,7 @@ pub fn recallable(w: &World, s: usize) -> bool {
 
 /// Énergie du rappel du vaisseau `s` (d'après les points de vie de sa sorte, vétérance non comptée).
 pub fn recall_cost(w: &World, s: usize) -> i32 {
-    (udef(w.units.kind[s]).hp / RECALL_HP_PER_E).max(1)
+    (udef(w.units.kind[s]).hp / RECALL_HP_PER_E).clamp(1, RECALL_MAX)
 }
 
 /// Ordre de rappel du vaisseau `s` de son joueur : il revient auprès de la Cité, payé sur le compte.

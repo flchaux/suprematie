@@ -1,9 +1,9 @@
-// Morts animées (render/deathAnim.ts) : épave identique à l'ancienne, effondrement, vrille, naufrage, tourelle arrachée,
-// organisme qui se dégonfle.
+// Morts animées (render/deathAnim.ts) : épave identique à l'ancienne, effondrement, vrille, chute d'un vaisseau géant,
+// naufrage, tourelle arrachée, organisme qui se dégonfle.
 import { describe, expect, it } from "vitest";
 import * as THREE from "three/webgpu";
 import {
-  blendPose, collapseK, COLLAPSE_TIME, deflatePose, DIVE_TIME, newSpiral, newToss, planSpiral, planToss, rotOf, SINK_TIME, sinkPose, spiralPose, tossPose, wreckPose,
+  blendPose, collapseK, COLLAPSE_TIME, deflatePose, DIVE_TIME, giantFall, giantPose, newSpiral, newToss, planSpiral, planToss, rotOf, SINK_TIME, sinkPose, spiralPose, tossPose, wreckPose,
   type Deflate, type FlightPose, type TossPose,
 } from "../src/render/deathAnim.ts";
 
@@ -99,6 +99,38 @@ describe("appareil abattu", () => {
     expect(P.x).toBeCloseTo(50, 9);
     expect(P.z).toBeCloseTo(60, 9);
     expect(P.y).toBeCloseTo(ground(50, 60), 9);
+  });
+});
+
+describe("vaisseau géant abattu", () => {
+  it("part de sa place, gîte et pique du nez, tombe de plus en plus vite et se couche sur son épave", () => {
+    const wreck = wreckPose(new THREE.Matrix4(), 70.5, 12.5, 1.2, 1234, 1.95, 4.8);
+    const dur = giantFall(18);
+    const m = new THREE.Matrix4();
+    const start = new THREE.Matrix4().compose(new THREE.Vector3(68, 19, 14), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.8), new THREE.Vector3(1.95, 1.95, 1.95));
+    same(giantPose(m, 0, dur, 1, 68, 19, 14, 0.8, 1.95, wreck), start);
+    const [p, q, s] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3()];
+    let prev = 19;
+    let speed = 0;
+    let lean = 0;
+    for (let t = 0.1; t < dur; t += 0.1) {
+      giantPose(m, t, dur, 1, 68, 19, 14, 0.8, 1.95, wreck).decompose(p, q, s);
+      // il ne remonte jamais, et sa chute s'accélère
+      expect(p.y).toBeLessThan(prev);
+      expect(prev - p.y).toBeGreaterThan(speed - 1e-6);
+      speed = prev - p.y;
+      prev = p.y;
+      lean = Math.max(lean, new THREE.Vector3(0, 1, 0).applyQuaternion(q).angleTo(new THREE.Vector3(0, 1, 0)));
+    }
+    expect(lean).toBeGreaterThan(0.25);
+    expect(lean).toBeLessThan(0.6);
+    same(giantPose(m, dur, dur, 1, 68, 19, 14, 0.8, 1.95, wreck), wreck);
+  });
+
+  it("plus il est haut, plus sa chute est longue : 3 à 7 secondes", () => {
+    expect(giantFall(0)).toBe(3);
+    expect(giantFall(18)).toBeCloseTo(6);
+    expect(giantFall(100)).toBe(7);
   });
 });
 

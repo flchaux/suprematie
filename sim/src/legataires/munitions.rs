@@ -234,19 +234,28 @@ pub fn arm(w: &mut World, s: usize) {
     w.units.cold[s].rack += n;
 }
 
-/// Lame, Prisme ou vaisseau amiral `s` (à chaque tick, appelé par la boucle des unités) : près de la Cité, il prend un
-/// drone par seconde à son stock ; il tire ses drones sur les ennemis proches.
-pub fn ship(w: &mut World, s: usize) {
+/// Le vaisseau `s` prend un drone au stock de la Cité, s'il lui en manque et qu'il en est assez près (`docked`).
+pub fn resupply(w: &mut World, s: usize) {
     let p = w.units.owner[s];
-    let max = rack(w, p, w.units.kind[s]);
-    if max == 0 {
+    if w.units.cold[s].rack >= rack(w, p, w.units.kind[s]) {
         return;
     }
     let Some(c) = lien::cite(w, p) else { return };
     let Some(k) = cite_of(w, c) else { return };
-    if (w.tick + s as u32).is_multiple_of(RESUPPLY) && w.units.cold[s].rack < max && w.cites[k].drones > 0 && w.cites[k].drone_use != USE_CITE && docked(w, s, c) {
+    if w.cites[k].drones > 0 && w.cites[k].drone_use != USE_CITE && docked(w, s, c) {
         w.cites[k].drones -= 1;
         w.units.cold[s].rack += 1;
+    }
+}
+
+/// Lame, Prisme ou vaisseau amiral `s` (à chaque tick, appelé par la boucle des unités) : près de la Cité, il prend un
+/// drone par seconde à son stock ; il tire ses drones sur les ennemis proches.
+pub fn ship(w: &mut World, s: usize) {
+    if bay(w.units.kind[s]).is_none() || lien::cite(w, w.units.owner[s]).is_none() {
+        return;
+    }
+    if (w.tick + s as u32).is_multiple_of(RESUPPLY) {
+        resupply(w, s);
     }
     if (w.tick + s as u32).is_multiple_of(DRONE_PERIOD) && !w.units.cold[s].rack_hold && w.units.cold[s].rack > 0 {
         let salvo = bay(w.units.kind[s]).map_or(1, |b| b.1 as usize);

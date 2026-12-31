@@ -15,6 +15,9 @@ const TOW_AT = 0.45;
 
 /** épaves dessinées par modèle (au plus) */
 const WRECK_CAP = 1024;
+/** triangles au-delà desquels l'épave se fait depuis la version lointaine du modèle, déchirée par morceaux de TORN unités */
+const HEAVY = 60000;
+export const TORN = 0.7;
 
 /** Épaves de l'image. */
 export function drawWrecks(e: Entities, ctx: FrameCtx): void {
@@ -96,7 +99,10 @@ export function wreckMesh(e: Entities, model: number): { mesh: THREE.InstancedMe
   if (!km) return null;
   // matière calcinée simple (le relief vient de la géométrie arrachée)
   e.wreckMat ??= new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.2, side: THREE.DoubleSide });
-  const mesh = new THREE.InstancedMesh(wreckGeometry(km.built.body), e.wreckMat, WRECK_CAP);
+  // (un très gros modèle : sa version lointaine, une carcasse noire n'a pas besoin de ses pièces fines)
+  const { body, bodyLo, triangles } = km.built;
+  const geo = bodyLo && triangles > HEAVY ? wreckGeometry(bodyLo, TORN) : wreckGeometry(body);
+  const mesh = new THREE.InstancedMesh(geo, e.wreckMat, WRECK_CAP);
   mesh.count = 0;
   mesh.frustumCulled = false;
   mesh.receiveShadow = true;
@@ -109,8 +115,10 @@ export function wreckMesh(e: Entities, model: number): { mesh: THREE.InstancedMe
 /**
  * Coque d'épave : les triangles du modèle (positions et normales seulement), dont on retire des pans
  * entiers, choisis par un hachage de la cellule de leur centre (déterministe), de plus en plus vers le haut.
+ * `torn` (unités du modèle) : très gros modèle, déchiré par morceaux de cette taille ; ses longs panneaux sont
+ * coupés, sinon ils disparaîtraient d'un bloc et laisseraient flotter ce qu'ils portent.
  */
-export function wreckGeometry(src: THREE.BufferGeometry): THREE.BufferGeometry {
+export function wreckGeometry(src: THREE.BufferGeometry, torn = 0): THREE.BufferGeometry {
   const g0 = src.index ? src.toNonIndexed() : src;
   const pos = g0.getAttribute("position");
   const nor = g0.getAttribute("normal");
@@ -122,25 +130,37 @@ export function wreckGeometry(src: THREE.BufferGeometry): THREE.BufferGeometry {
     y1 = Math.max(y1, pos.getY(i));
   }
   const span = Math.max(1e-3, y1 - y0);
-  const cellSize = Math.max(0.12, span / 4);
+  const cellSize = torn || Math.max(0.12, span / 4);
+  const gone = torn ? 0.3 : 0.5;
   const P: number[] = [];
   const N: number[] = [];
   const C: number[] = [];
+  // un triangle : 3 sommets de x, y, z, normale, luminance
+  const W = 7;
+  const read = (i: number): number[] => {
+    // teinte calcinée : la luminance d'origine, très assombrie (les volumes restent lisibles)
+    const l = col ? 0.3 * col.getX(i) + 0.59 * col.getY(i) + 0.11 * col.getZ(i) : 0.5;
+    return [pos.getX(i), pos.getY(i), pos.getZ(i), nor ? nor.getX(i) : 0, nor ? nor.getY(i) : 0, nor ? nor.getZ(i) : 0, l];
+  };
+  const todo: number[][] = [];
   for (let t = 0; t + 2 < pos.count; t += 3) {
-    const cx = (pos.getX(t) + pos.getX(t + 1) + pos.getX(t + 2)) / 3;
-    const cy = (pos.getY(t) + pos.getY(t + 1) + pos.getY(t + 2)) / 3;
-    const cz = (pos.getZ(t) + pos.getZ(t + 1) + pos.getZ(t + 2)) / 3;
-    const h = Math.sin(Math.floor(cx / cellSize) * 12.9898 + Math.floor(cy / cellSize) * 78.233 + Math.floor(cz / cellSize) * 37.719) * 43758.5453;
-    const r = h - Math.floor(h);
-    const up = (cy - y0) / span;
-    if (r > 0.95 - up * 0.5) continue;
-    for (let k = 0; k < 3; k++) {
-      P.push(pos.getX(t + k), pos.getY(t + k), pos.getZ(t + k));
-      if (nor) N.push(nor.getX(t + k), nor.getY(t + k), nor.getZ(t + k));
-      // teinte calcinée : la luminance d'origine, très assombrie (les volumes restent lisibles)
-      const l = col ? 0.3 * col.getX(t + k) + 0.59 * col.getY(t + k) + 0.11 * col.getZ(t + k) : 0.5;
-      const v = 0.035 + l * 0.14 + r * 0.025;
-      C.push(v * 1.05, v, v * 0.95);
+    todo.push([...read(t), ...read(t + 1), ...read(t + 2)]);
+    while (todo.length) {
+      const v = todo.pop()!;
+      if (torn && halve(v, W, torn, todo)) continue;
+      const cx = (v[0] + v[W] + v[2 * W]) / 3;
+      const cy = (v[1] + v[W + 1] + v[2 * W + 1]) / 3;
+      const cz = (v[2] + v[W + 2] + v[2 * W + 2]) / 3;
+      const h = Math.sin(Math.floor(cx / cellSize) * 12.9898 + Math.floor(cy / cellSize) * 78.233 + Math.floor(cz / cellSize) * 37.719) * 43758.5453;
+      const r = h - Math.floor(h);
+      const up = (cy - y0) / span;
+      if (r > 0.95 - up * gone) continue;
+      for (let o = 0; o < 3 * W; o += W) {
+        P.push(v[o], v[o + 1], v[o + 2]);
+        if (nor) N.push(v[o + 3], v[o + 4], v[o + 5]);
+        const k = 0.035 + v[o + 6] * 0.14 + r * 0.025;
+        C.push(k * 1.05, k, k * 0.95);
+      }
     }
   }
   const g = new THREE.BufferGeometry();
@@ -149,4 +169,26 @@ export function wreckGeometry(src: THREE.BufferGeometry): THREE.BufferGeometry {
   else g.computeVertexNormals();
   g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3));
   return g;
+}
+
+/** Coupe en deux, au milieu de son plus long côté, un triangle `v` (3 sommets de `w` valeurs) plus long que `max` : ses deux
+ * moitiés vont dans `out` ; faux : il est assez petit. */
+function halve(v: number[], w: number, max: number, out: number[][]): boolean {
+  let k = 0;
+  let best = 0;
+  for (let i = 0; i < 3; i++) {
+    const a = i * w, b = ((i + 1) % 3) * w;
+    const d = Math.hypot(v[a] - v[b], v[a + 1] - v[b + 1], v[a + 2] - v[b + 2]);
+    if (d > best) {
+      best = d;
+      k = i;
+    }
+  }
+  if (best <= max) return false;
+  const a = v.slice(k * w, k * w + w);
+  const b = v.slice(((k + 1) % 3) * w, ((k + 1) % 3) * w + w);
+  const c = v.slice(((k + 2) % 3) * w, ((k + 2) % 3) * w + w);
+  const m = a.map((x, i) => (x + b[i]) / 2);
+  out.push([...a, ...m, ...c], [...m, ...b, ...c]);
+  return true;
 }

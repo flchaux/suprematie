@@ -6,6 +6,8 @@ import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeom
 import { ConvexGeometry } from "three/addons/geometries/ConvexGeometry.js";
 import type { Model, Part, ColorName } from "../../../../assets/models/types.ts";
 import { KIT } from "../../../../assets/models/kit.ts";
+import { bakeAOSteps, partVolume, type Vol } from "./bakedAo.ts";
+import { drain, type Steps } from "./steps.ts";
 import { capsuleProfile, gearGeometry, grilleGeometry, loftGeometry, trussGeometry } from "./shapes.ts";
 
 export const PALETTE: Record<ColorName, number> = {
@@ -49,7 +51,7 @@ export const MATERIAL_LAYER: Record<ColorName, number> = { faction: 0, light: 0,
   leaf: 5, leaf_dark: 5, wood: 5, dry: 5, rock: 5, snow: 5, ice: 5, crystal: 5, flower: 5, rust: 5, rubber: 6, copper: 7, concrete: 8, acid: 5, vitre: 4 };
 
 /** Nombre de couches de matière : longueur des tables par couche (LAYER_CELL de render/textures.ts, LAYER_METAL et LAYER_ROUGH de render/materials.ts). */
-export const LAYER_COUNT = 25;
+export const LAYER_COUNT = 27;
 
 /**
  * Matières des modèles marqués `skin` (assets/models/types.ts) : pour eux seulement, les couleurs citées
@@ -61,12 +63,14 @@ export const LAYER_COUNT = 25;
  * Transhumants : 13 plaques rapiécées, 14 acier usé, 15 tôle grasse, 16 peinture écaillée (couleur du joueur, panneaux
  * clairs, rouges et de danger), 17 rouille, 18 bâche, 19 planches, 20 cuivre martelé.
  * Ver-gouffre : la Souche, sauf sa chair, 21 peau annelée (deux tons : rouille et bois, anneaux alternés).
- * Anciens : 22 métal clair poli (coque, couleur du joueur), 23 acier poli, 24 verre miroir.
+ * Anciens : 22 métal clair poli (coque, couleur du joueur), 23 acier poli, 24 verre miroir. Vaisseau amiral : 25 et 26,
+ * les deux premières satinées (ses grandes surfaces planes, polies, éblouiraient face au soleil).
  */
 export const SKIN_LAYER: Record<NonNullable<Model["skin"]>, Partial<Record<ColorName, number>>> = {
   souche: { faction: 9, black: 9, wood: 10, rust: 11, leaf_dark: 11, leaf: 11, flower: 11, rubber: 11, glass: 11, dry: 12 },
   ver: { faction: 9, black: 9, wood: 21, rust: 21, leaf_dark: 11, leaf: 11, flower: 11, rubber: 11, dry: 12 },
   legat: { faction: 22, light: 22, metal: 23, steel: 23, glass: 24, vitre: 24 },
+  legat_satin: { faction: 25, light: 25, metal: 26, steel: 26, glass: 24, vitre: 24 },
   nomade: { metal: 13, steel: 14, dark: 15, black: 15, faction: 16, light: 16, red: 16, hazard: 16, rust: 17, dry: 18, snow: 18, wood: 19, copper: 20 },
 };
 
@@ -252,7 +256,8 @@ function coarser(part: Part): Part {
       // et sans chanfrein (un cylindre chanfreiné coûte trois fois plus de facettes)
       return { ...part, bevel: 0, sides: (part.sides ?? 6) > 8 ? Math.max(6, Math.round((part.sides ?? 6) / 2)) : part.sides };
     case "extrude":
-      return { ...part, bevel: 0 };
+      // (flanc incliné : c'est la forme même de la pièce)
+      return part.slope ? part : { ...part, bevel: 0 };
     case "bevel":
       // bloc chanfreiné : un bloc (12 triangles au lieu de 44)
       return { ...part, shape: "box" };
@@ -419,176 +424,6 @@ export interface Flat {
   vent?: Vent;
 }
 
-/**
- * Volume approché d'une pièce pour le calcul d'occlusion : boîte (forme 0), cylindre ou cône
- * d'axe y (forme 1) ou sphère (forme 2), dans son repère local (`inv` : modèle -> pièce).
- */
-interface Vol {
-  inv: THREE.Matrix4;
-  hx: number;
-  hy: number;
-  hz: number;
-  round: 0 | 1 | 2;
-  box: THREE.Box3;
-}
-
-function partVolume(part: Part, m: THREE.Matrix4, local?: THREE.Box3): Vol | undefined {
-  let hx = 0.5, hy = 0.5, hz = 0.5;
-  let round: 0 | 1 | 2 = 0;
-  // tuyaux et anneaux : volume creux ou mince, ils n'assombrissent pas leurs voisins
-  if (part.shape === "tube" || part.shape === "torus" || part.shape === "truss" || part.shape === "grille") return undefined;
-  if ((part.shape === "lathe" || part.shape === "extrude" || part.shape === "loft" || part.shape === "capsule" || part.shape === "gear") && local) {
-    // volume pris dans la boîte locale de la forme (cylindre pour le profil tourné)
-    const c = local.getCenter(new THREE.Vector3());
-    const sz = local.getSize(new THREE.Vector3());
-    const mc = m.clone().multiply(new THREE.Matrix4().makeTranslation(c.x, c.y, c.z));
-    const r: 0 | 1 = part.shape === "lathe" || part.shape === "capsule" || part.shape === "gear" ? 1 : 0;
-    const box = new THREE.Box3(new THREE.Vector3(-sz.x / 2, -sz.y / 2, -sz.z / 2), new THREE.Vector3(sz.x / 2, sz.y / 2, sz.z / 2)).applyMatrix4(mc);
-    return { inv: mc.invert(), hx: sz.x / 2, hy: sz.y / 2, hz: sz.z / 2, round: r, box };
-  }
-  if (part.shape === "cylinder" || part.shape === "cone") {
-    const r = Math.max(part.radius ?? 0.5, part.radiusTop ?? 0);
-    hx = hz = r;
-    hy = (part.height ?? 1) / 2;
-    round = 1;
-  } else if (part.shape === "sphere") {
-    hx = hy = hz = part.radius ?? 0.5;
-    round = 2;
-  } else {
-    const s = part.size ?? [1, 1, 1];
-    hx = s[0] / 2;
-    hy = s[1] / 2;
-    hz = s[2] / 2;
-  }
-  const box = new THREE.Box3(new THREE.Vector3(-hx, -hy, -hz), new THREE.Vector3(hx, hy, hz)).applyMatrix4(m);
-  return { inv: m.clone().invert(), hx, hy, hz, round, box };
-}
-
-const tmpP = new THREE.Vector3();
-function insideVol(v: Vol, p: THREE.Vector3): boolean {
-  if (!v.box.containsPoint(p)) return false;
-  const q = tmpP.copy(p).applyMatrix4(v.inv);
-  if (v.round === 2) return q.lengthSq() <= v.hx * v.hx;
-  if (Math.abs(q.y) > v.hy) return false;
-  if (v.round === 1) return q.x * q.x + q.z * q.z <= v.hx * v.hx;
-  return Math.abs(q.x) <= v.hx && Math.abs(q.z) <= v.hz;
-}
-
-/** Directions de l'hémisphère (repère local, z = normale), réparties en spirale et pondérées vers la normale. */
-const AO_DIRS: THREE.Vector3[] = (() => {
-  const out: THREE.Vector3[] = [];
-  const n = 10;
-  for (let i = 0; i < n; i++) {
-    const z = Math.sqrt(1 - (i + 0.5) / n); // cosinus : plus de directions près de la normale
-    const r = Math.sqrt(1 - z * z);
-    const a = i * 2.399963;
-    out.push(new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, z));
-  }
-  return out;
-})();
-/** distances de test (unités du modèle) et poids : un obstacle proche assombrit davantage */
-const AO_STEPS: [number, number][] = [[0.15, 1], [0.5, 0.6]];
-
-/**
- * Occlusion ambiante cuite dans les sommets (second composant de l'attribut `mat`, 1 = à découvert) : depuis chaque sommet,
- * des directions de l'hémisphère de la face testent si elles rencontrent une autre pièce du modèle ou le
- * sol (y < 0). Calculée une fois au chargement, sans coût au rendu ; les creux, jointures et bas de
- * caisse s'assombrissent. Grille de répartition des volumes pour limiter les tests.
- */
-export function bakeAO(geos: { g: THREE.BufferGeometry; self: number; f: Flat }[], vols: (Vol | undefined)[], bounds: THREE.Box3): void {
-  const N = 10;
-  const size = bounds.getSize(new THREE.Vector3()).addScalar(1.6);
-  const min = bounds.min.clone().subScalar(0.8);
-  const mx = min.x, my = min.y, mz = min.z;
-  const kx = N / size.x, ky = N / size.y, kz = N / size.z;
-  const Mx = mx + size.x, My = my + size.y, Mz = mz + size.z;
-  const cl = (c: number) => (c < 0 ? 0 : c > N - 1 ? N - 1 : c);
-  const cx = (v: number) => cl(Math.floor((v - mx) * kx));
-  const cy = (v: number) => cl(Math.floor((v - my) * ky));
-  const cz = (v: number) => cl(Math.floor((v - mz) * kz));
-  const grid: number[][] = Array.from({ length: N * N * N }, () => []);
-  vols.forEach((v, i) => {
-    if (!v) return;
-    for (let x = cx(v.box.min.x); x <= cx(v.box.max.x); x++)
-      for (let y = cy(v.box.min.y); y <= cy(v.box.max.y); y++)
-        for (let z = cz(v.box.min.z); z <= cz(v.box.max.z); z++) grid[(x * N + y) * N + z].push(i);
-  });
-  const occluded = (p: THREE.Vector3, self: number): boolean => {
-    if (p.y < 0) return true;
-    if (p.x < mx || p.y < my || p.z < mz || p.x > Mx || p.y > My || p.z > Mz) return false;
-    for (const i of grid[(cx(p.x) * N + cy(p.y)) * N + cz(p.z)]) if (i !== self && insideVol(vols[i]!, p)) return true;
-    return false;
-  };
-  const t = new THREE.Vector3();
-  const b = new THREE.Vector3();
-  const nrm = new THREE.Vector3();
-  const p = new THREE.Vector3();
-  const a = new THREE.Vector3();
-  const o = new THREE.Vector3();
-  const e1 = new THREE.Vector3();
-  const e2 = new THREE.Vector3();
-  // directions de l'hémisphère de la face courante (calculées une fois par face)
-  const dirs = AO_DIRS.map(() => new THREE.Vector3());
-  // sommets répétés (même position, même normale de face : triangles voisins d'une même facette) calculés une fois
-  const seen = new Map<string, number>();
-  const q = (v: number) => Math.round(v * 1e4);
-  /** repère de l'hémisphère autour de la normale `nrm` */
-  const frame = () => {
-    t.set(Math.abs(nrm.y) < 0.9 ? 0 : 1, Math.abs(nrm.y) < 0.9 ? 1 : 0, 0).cross(nrm).normalize();
-    b.crossVectors(nrm, t);
-    AO_DIRS.forEach((dir, j) => dirs[j].set(0, 0, 0).addScaledVector(t, dir.x).addScaledVector(b, dir.y).addScaledVector(nrm, dir.z));
-  };
-  for (const { g, self, f } of geos) {
-    const pos = g.getAttribute("position");
-    const matAttr = g.getAttribute("mat");
-    // pièce lissée : hémisphère autour de la normale du sommet (partagée par les facettes voisines : un seul calcul)
-    const vnorm = f.smooth ? g.getAttribute("normal") : null;
-    const ao = new Float32Array(pos.count).fill(1);
-    seen.clear();
-    for (let i = 0; i + 2 < pos.count; i += 3) {
-      if (!vnorm) {
-        // normale de la face
-        a.fromBufferAttribute(pos, i);
-        e1.fromBufferAttribute(pos, i + 1).sub(a);
-        e2.fromBufferAttribute(pos, i + 2).sub(a);
-        nrm.crossVectors(e1, e2);
-        if (nrm.lengthSq() < 1e-12) continue;
-        nrm.normalize();
-        frame();
-      }
-      for (let k = 0; k < 3; k++) {
-        o.fromBufferAttribute(pos, i + k);
-        if (vnorm) nrm.fromBufferAttribute(vnorm, i + k);
-        const key = `${q(o.x)},${q(o.y)},${q(o.z)},${q(nrm.x)},${q(nrm.y)},${q(nrm.z)}`;
-        const known = seen.get(key);
-        if (known !== undefined) {
-          ao[i + k] = known;
-          continue;
-        }
-        if (vnorm) {
-          if (nrm.lengthSq() < 1e-6) continue;
-          frame();
-        }
-        o.addScaledVector(nrm, 0.01);
-        let occ = 0;
-        for (const d of dirs) {
-          for (const [dist, w] of AO_STEPS) {
-            p.copy(o).addScaledVector(d, dist);
-            if (occluded(p, self)) {
-              occ += w;
-              break;
-            }
-          }
-        }
-        // occ / directions : part pondérée des directions bouchées (1 par direction au plus)
-        ao[i + k] = Math.max(0.3, 1 - 0.85 * (occ / AO_DIRS.length));
-        seen.set(key, ao[i + k]);
-      }
-    }
-    for (let i = 0; i < pos.count; i++) matAttr.setY(i, ao[i]);
-  }
-}
-
 /** Symétrie par rapport au plan x = 0 (copie `mirror`). */
 const MIRROR_X = new THREE.Matrix4().makeScale(-1, 1, 1);
 
@@ -613,11 +448,11 @@ function partMatrix(part: Part, mirror: boolean): THREE.Matrix4 {
  * `colorize` dans le troisième composant de « mat ». Le shader y use la peinture jusqu'au métal (usure des arêtes,
  * render/materials.ts). Facettes reconnues à leur normale dans le repère de la pièce : bloc chanfreiné, normale sur
  * deux ou trois axes ; contour extrudé chanfreiné, normale à la fois dans le plan du contour et le long de z ;
- * cylindre chanfreiné, à la fois radiale et le long de y. Rien sur les autres formes.
+ * cylindre chanfreiné, à la fois radiale et le long de y. Rien sur les autres formes, ni sur un flanc incliné (`slope`).
  */
 function markChamfers(g: THREE.BufferGeometry, m: THREE.Matrix4, part: Part): void {
   const kind = part.shape === "bevel" ? 0 : part.shape === "extrude" && (part.bevel ?? 0) > 0 ? 3 : part.shape === "cylinder" && (part.bevel ?? 0) > 0 ? 2 : -1;
-  if (kind < 0) return;
+  if (kind < 0 || part.slope) return;
   const p = g.getAttribute("position");
   const edge = new Float32Array(p.count);
   // normale du repère de la pièce : transposée de la partie linéaire appliquée à la normale du modèle
@@ -690,62 +525,101 @@ function isSmooth(part: Part): boolean {
   return (part.shape === "cylinder" || part.shape === "cone") && (part.sides ?? 6) >= 10;
 }
 
-export function flatten(parts: Part[], parentMatrix: THREE.Matrix4, out: Flat[], inherit: { pivot?: string; parent?: string; color?: ColorName; fine?: boolean }, depth = 0, lo = false, world = 0): void {
+/** Forme d'une pièce avant sa mise en place : sommets (trois par triangle) et boîte, communs à toutes ses copies. */
+interface Shape { part: Part; pos: Float32Array; box: THREE.Box3 }
+/** Formes déjà calculées pendant la construction d'un modèle (mesure, version proche, version allégée). */
+type Shapes = Map<Part, Shape>;
+
+function shapeOf(shaped: Part, shapes: Shapes): Shape {
+  let s = shapes.get(shaped);
+  if (!s) {
+    let g = shapeGeometry(shaped);
+    g.computeBoundingBox();
+    const box = g.boundingBox!.clone();
+    // positions seules : les normales sont calculées après la mise en place
+    const only = new THREE.BufferGeometry().setAttribute("position", g.getAttribute("position"));
+    if (g.index) only.setIndex(g.index);
+    g = g.index ? only.toNonIndexed() : only;
+    shapes.set(shaped, (s = { part: shaped, pos: new Float32Array(g.getAttribute("position").array as ArrayLike<number>), box }));
+  }
+  return s;
+}
+
+type Inherited = { pivot?: string; parent?: string; color?: ColorName; fine?: boolean };
+
+/** Parcourt les copies de toutes les pièces (répétitions, symétries, sous-ensembles) : pour chacune, sa matrice et ce qu'elle hérite. */
+function eachCopy(parts: Part[], parentMatrix: THREE.Matrix4, inherit: Inherited, depth: number, lo: boolean, visit: (part: Part, m: THREE.Matrix4, own: Inherited, first: boolean) => void): void {
   if (depth > 4) return;
   for (const part of parts) {
-    if (lo && (part.fine ?? inherit.fine)) continue;
+    if (lo ? part.fine ?? inherit.fine : part.far) continue;
     const variants = part.mirror ? [false, true] : [false];
     const copies = Math.max(1, Math.floor(part.repeat?.count ?? 1));
+    const own: Inherited = { pivot: part.pivot ?? inherit.pivot, parent: part.parent ?? inherit.parent, color: part.color ?? inherit.color, fine: part.fine ?? inherit.fine };
     for (let i = 0; i < copies * variants.length; i++) {
       const mirror = variants[i % variants.length];
       const copy = Math.floor(i / variants.length);
       const m = new THREE.Matrix4().multiplyMatrices(parentMatrix, copyMatrix(part, copy, mirror));
-      const pivot = part.pivot ?? inherit.pivot;
-      const parent = part.parent ?? inherit.parent;
-      const fine = part.fine ?? inherit.fine;
-      if (part.fumee) {
-        // bouche de fumée : un point, pas de géométrie (gardée aussi au loin)
-        out.push({ geo: new THREE.BufferGeometry(), color: "metal", pivot, parent, vent: { kind: part.fumee, pos: new THREE.Vector3().setFromMatrixPosition(m), r: (part.radius ?? 0.12) * matScale(m) } });
-        continue;
-      }
-      if (part.use) {
+      const first = !mirror && copy === 0;
+      if (part.use && !part.fumee) {
         const sub = KIT[part.use];
-        if (!sub) continue;
-        flatten(sub, m, out, { pivot, parent, color: part.color ?? inherit.color, fine }, depth + 1, lo, world);
-        // la position du pivot d'un sous-ensemble est son origine
-        if (part.pivot && !mirror && copy === 0) {
-          out.push({ geo: new THREE.BufferGeometry(), color: "metal", pivot: part.pivot, pivotPos: new THREE.Vector3().setFromMatrixPosition(m) });
-        }
-        continue;
+        if (sub) eachCopy(sub, m, own, depth + 1, lo, visit);
+        else continue;
       }
-      const shaped = lo ? coarser(part) : world > 0 ? finer(part, world * matScale(m)) : part;
-      let g = shapeGeometry(shaped);
-      g.computeBoundingBox();
-      const local = g.boundingBox!.clone();
-      g.applyMatrix4(m);
-      if (g.index) g = g.toNonIndexed();
-      g = dropDegenerate(g);
-      if (m.determinant() < 0) {
-        // une réflexion (nombre impair de symétries) inverse l'orientation des faces : on échange deux sommets par triangle
-        const p = g.getAttribute("position");
-        for (let i = 0; i < p.count; i += 3) {
-          const x = p.getX(i + 1), y = p.getY(i + 1), z = p.getZ(i + 1);
-          p.setXYZ(i + 1, p.getX(i + 2), p.getY(i + 2), p.getZ(i + 2));
-          p.setXYZ(i + 2, x, y, z);
-        }
-      }
-      const smooth = isSmooth(part);
-      if (!smooth) markChamfers(g, m, shaped);
-      if (smooth) {
-        g.deleteAttribute("normal");
-        g.deleteAttribute("uv");
-        g = toCreasedNormals(g, lo ? CREASE_LO : CREASE);
-      }
-      const f: Flat = { geo: g, color: inherit.color && !part.color ? inherit.color : part.color ?? inherit.color ?? "metal", pivot, parent, vol: partVolume(part, m, local), smooth, fine };
-      if (part.pivot && !mirror && copy === 0) f.pivotPos = new THREE.Vector3().setFromMatrixPosition(m);
-      out.push(f);
+      visit(part, m, own, first);
     }
   }
+}
+
+/** Sommets d'une forme mis en place par la matrice `m`. */
+function placed(s: Shape, m: THREE.Matrix4): THREE.BufferGeometry {
+  const e = m.elements, src = s.pos, out = new Float32Array(src.length);
+  for (let i = 0; i < src.length; i += 3) {
+    const x = src[i], y = src[i + 1], z = src[i + 2];
+    out[i] = e[0] * x + e[4] * y + e[8] * z + e[12];
+    out[i + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
+    out[i + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+  }
+  return new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(out, 3));
+}
+
+export function flatten(parts: Part[], parentMatrix: THREE.Matrix4, out: Flat[], inherit: Inherited, lo = false, world = 0, shapes: Shapes = new Map()): void {
+  /** pièce taillée pour ce niveau de détail et cette échelle, partagée par ses copies de même échelle */
+  let last: Part | null = null, lastK = 0, shaped: Part | null = null;
+  eachCopy(parts, parentMatrix, inherit, 0, lo, (part, m, { pivot, parent, color, fine }, first) => {
+    if (part.fumee) {
+      // bouche de fumée : un point, pas de géométrie (gardée aussi au loin)
+      out.push({ geo: new THREE.BufferGeometry(), color: "metal", pivot, parent, vent: { kind: part.fumee, pos: new THREE.Vector3().setFromMatrixPosition(m), r: (part.radius ?? 0.12) * matScale(m) } });
+      return;
+    }
+    if (part.use) {
+      // la position du pivot d'un sous-ensemble est son origine
+      if (part.pivot && first) out.push({ geo: new THREE.BufferGeometry(), color: "metal", pivot: part.pivot, pivotPos: new THREE.Vector3().setFromMatrixPosition(m) });
+      return;
+    }
+    const k = !lo && world > 0 ? world * matScale(m) : 0;
+    if (part !== last || k !== lastK || !shaped) shaped = lo ? coarser(part) : k > 0 ? finer(part, k) : part;
+    last = part;
+    lastK = k;
+    const shape = shapeOf(shaped, shapes);
+    let g = dropDegenerate(placed(shape, m));
+    if (m.determinant() < 0) {
+      // une réflexion (nombre impair de symétries) inverse l'orientation des faces : on échange deux sommets par triangle
+      const p = g.getAttribute("position").array as Float32Array;
+      for (let i = 0; i < p.length; i += 9) {
+        for (let j = 3; j < 6; j++) {
+          const v = p[i + j];
+          p[i + j] = p[i + j + 3];
+          p[i + j + 3] = v;
+        }
+      }
+    }
+    const smooth = isSmooth(part);
+    if (smooth) g = toCreasedNormals(g, lo ? CREASE_LO : CREASE);
+    else markChamfers(g, m, shaped);
+    const f: Flat = { geo: g, color: color ?? "metal", pivot, parent, vol: partVolume(part, m, shape.box), smooth, fine };
+    if (part.pivot && first) f.pivotPos = new THREE.Vector3().setFromMatrixPosition(m);
+    out.push(f);
+  });
 }
 
 export function colorize(g: THREE.BufferGeometry, color: ColorName, smooth = false, skin?: Partial<Record<ColorName, number>>): THREE.BufferGeometry {
@@ -803,10 +677,17 @@ interface Assembled {
   vents: Vent[];
 }
 
+/** Pièces décrites, puis pièces mises en place, traitées entre deux étapes (quelques millisecondes). */
+const PARTS_PER_STEP = 40;
+const FLATS_PER_STEP = 400;
+
 /** Assemble un modèle ; `lo` : niveau de détail réduit (sans pièces fines, formes rondes à moitié moins de côtés). */
-function assemble(model: Model, lo: boolean, world = 0): Assembled {
+function* assemble(model: Model, lo: boolean, world = 0, shapes: Shapes = new Map()): Steps<Assembled> {
   const flats: Flat[] = [];
-  flatten(model.parts, new THREE.Matrix4(), flats, {}, 0, lo, world);
+  for (let i = 0; i < model.parts.length; i += PARTS_PER_STEP) {
+    if (i) yield;
+    flatten(model.parts.slice(i, i + PARTS_PER_STEP), new THREE.Matrix4(), flats, {}, lo, world, shapes);
+  }
   const skin = model.skin ? SKIN_LAYER[model.skin] : undefined;
   const origins = new Map<string, THREE.Vector3>();
   for (const f of flats) if (f.pivotPos && f.pivot && !origins.has(f.pivot)) origins.set(f.pivot, f.pivotPos);
@@ -816,15 +697,17 @@ function assemble(model: Model, lo: boolean, world = 0): Assembled {
   let triangles = 0;
   // géométries colorées dans le repère du modèle, puis occlusion ambiante (avant le recentrage des pivots)
   const colored: { g: THREE.BufferGeometry; self: number; f: Flat }[] = [];
-  flats.forEach((f, i) => {
-    if (!f.geo.getAttribute("position")) return;
+  for (let i = 0; i < flats.length; i++) {
+    if (i && i % FLATS_PER_STEP === 0) yield;
+    const f = flats[i];
+    if (!f.geo.getAttribute("position")) continue;
     const g = colorize(f.geo, f.color, f.smooth, skin);
     g.computeBoundingBox();
     // pièce d'une amélioration (pivot « si:… ») : elle ne compte pas dans la taille du modèle
     if (g.boundingBox && !parseCond(f.pivot ?? f.parent ?? "")?.on) box.union(g.boundingBox);
     colored.push({ g, self: i, f });
-  });
-  if (!box.isEmpty()) bakeAO(colored, flats.map((f) => (parseCond(f.pivot ?? f.parent ?? "") ? undefined : f.vol)), box);
+  }
+  if (!box.isEmpty()) yield* bakeAOSteps(colored, flats.map((f) => (parseCond(f.pivot ?? f.parent ?? "") ? undefined : f.vol)), box, model.simpleAo);
   for (const { g, f } of colored) {
     triangles += g.getAttribute("position").count / 3;
     const key = f.pivot ?? f.parent;
@@ -906,16 +789,30 @@ export function unitSize(u: { key: string; radius: number; egg?: boolean }): num
 }
 
 /** Largeur au sol (plus grande dimension en x ou z) du modèle tel que décrit, sans le construire en entier. */
-export function footprintWidth(model: Model): number {
-  const flats: Flat[] = [];
-  flatten(model.parts, new THREE.Matrix4(), flats, {}, 0, false);
-  const box = new THREE.Box3();
-  for (const f of flats) {
-    if (!f.geo.getAttribute("position") || parseCond(f.pivot ?? f.parent ?? "")?.on) continue;
-    f.geo.computeBoundingBox();
-    if (f.geo.boundingBox) box.union(f.geo.boundingBox);
-  }
-  return box.isEmpty() ? 1 : Math.max(box.max.x - box.min.x, box.max.z - box.min.z, 0.01);
+export function footprintWidth(model: Model, shapes: Shapes = new Map()): number {
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  const c = new THREE.Vector3();
+  eachCopy(model.parts, new THREE.Matrix4(), {}, 0, false, (part, m, { pivot, parent }) => {
+    if (part.fumee || part.use || parseCond(pivot ?? parent ?? "")?.on) return;
+    const { pos, box } = shapeOf(part, shapes);
+    // pièce dont la boîte tient dans ce qui est déjà mesuré : rien à y lire
+    let inside = true;
+    for (let i = 0; i < 8 && inside; i++) {
+      c.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).applyMatrix4(m);
+      inside = c.x > x0 + 1e-3 && c.x < x1 - 1e-3 && c.z > z0 + 1e-3 && c.z < z1 - 1e-3;
+    }
+    if (inside) return;
+    const e = m.elements;
+    for (let i = 0; i < pos.length; i += 3) {
+      const x = Math.fround(e[0] * pos[i] + e[4] * pos[i + 1] + e[8] * pos[i + 2] + e[12]);
+      const z = Math.fround(e[2] * pos[i] + e[6] * pos[i + 1] + e[10] * pos[i + 2] + e[14]);
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (z < z0) z0 = z;
+      if (z > z1) z1 = z;
+    }
+  });
+  return x1 < x0 ? 1 : Math.max(x1 - x0, z1 - z0, 0.01);
 }
 
 /**
@@ -923,6 +820,11 @@ export function footprintWidth(model: Model): number {
  * à partir de `BIG_UNIT`, le modèle est construit plus finement de près.
  */
 export function buildModel(model: Model, size = 0): BuiltModel {
+  return drain(buildModelSteps(model, size));
+}
+
+/** `buildModel` par étapes (models/steps.ts), pour un très gros modèle construit en tâche de fond. */
+export function* buildModelSteps(model: Model, size = 0): Steps<BuiltModel> {
   if (model.sculta && externalBuild) {
     const ext = externalBuild(model);
     if (ext) return ext;
@@ -932,20 +834,26 @@ export function buildModel(model: Model, size = 0): BuiltModel {
     if (!m) sizedCache.set(model, (m = new Map()));
     const hit = m.get(size);
     if (hit) return hit;
-    const built = buildModelAt(model, size / footprintWidth(model));
+    const shapes: Shapes = new Map();
+    for (let i = PARTS_PER_STEP; i < model.parts.length; i += PARTS_PER_STEP) {
+      for (const p of model.parts.slice(i - PARTS_PER_STEP, i)) if (!p.use && !p.fumee) shapeOf(p, shapes);
+      yield;
+    }
+    const built = yield* buildModelAt(model, size / footprintWidth(model, shapes), shapes);
     m.set(size, built);
     return built;
   }
   const hit = builtCache.get(model);
   if (hit) return hit;
-  const built = buildModelAt(model, 0);
+  const built = yield* buildModelAt(model, 0);
   builtCache.set(model, built);
   return built;
 }
 
-function buildModelAt(model: Model, world: number): BuiltModel {
-  const hi = assemble(model, false, world);
-  const lo = hasDetail(model.parts) || world > 0 ? assemble(model, true) : null;
+function* buildModelAt(model: Model, world: number, shapes: Shapes = new Map()): Steps<BuiltModel> {
+  const hi = yield* assemble(model, false, world, shapes);
+  yield;
+  const lo = hasDetail(model.parts) || world > 0 ? yield* assemble(model, true, 0, shapes) : null;
   const useLo = !!lo && lo.triangles < hi.triangles * (1 - LOD_MIN_SAVING);
   const pivots: BuiltPivot[] = [];
   for (const [name, geometry] of hi.pivots) {
@@ -1301,8 +1209,8 @@ export function withHatches(built: BuiltModel, w: number): BuiltModel {
   }
   let out: BuiltModel = { ...built, hatches: walls };
   if (parts.length) {
-    const hi = assemble({ parts, skin: built.skin }, false);
-    const lo = assemble({ parts, skin: built.skin }, true);
+    const hi = drain(assemble({ parts, skin: built.skin }, false));
+    const lo = drain(assemble({ parts, skin: built.skin }, true));
     const join = (a: THREE.BufferGeometry, b: THREE.BufferGeometry) => mergeGeometries([a, b], false) ?? a;
     out = { ...out, body: join(built.body, hi.body), triangles: built.triangles + hi.triangles, trianglesLo: built.trianglesLo + (built.bodyLo ? lo.triangles : hi.triangles) };
     if (built.bodyLo) out.bodyLo = join(built.bodyLo, lo.body);
