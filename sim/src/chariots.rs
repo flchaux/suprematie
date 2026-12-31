@@ -21,8 +21,25 @@ mod missions;
 pub use missions::{auto_mission, detour, detoured, job_info, rethink, site_ok, supply, CART_AUTO};
 use missions::{alone, load_site, mission, take_haul};
 
-/// Chariots de convoi qu'une soute (ou une Arche) peut avoir attelés en même temps.
+/// Chariots de convoi qu'une soute (ou une Arche) peut avoir attelés en même temps, sans recherche ; Attelages en
+/// ajoute CARTS_PER_TECH, Grands attelages autant (`carts_max`).
 pub const CARTS_PER_HOLD: usize = 6;
+pub const CARTS_PER_TECH: usize = 3;
+/// Plafond le plus haut, les deux recherches faites.
+pub const CARTS_MAX: usize = CARTS_PER_HOLD + 2 * CARTS_PER_TECH;
+
+/// Chariots de convoi qu'un foyer (soute, Arche) du joueur `owner` peut avoir attelés en même temps, et places à bord
+/// de son Arche : 6, 9 avec Attelages, 12 avec Grands attelages.
+pub fn carts_max(w: &World, owner: u8) -> usize {
+    let p = &w.players[owner as usize];
+    CARTS_PER_HOLD + CARTS_PER_TECH * (p.has_tech(T_T_HITCHES) as usize + p.has_tech(T_T_HITCHES2) as usize)
+}
+
+/// Prochaine recherche qui relève le plafond de chariots du joueur `owner` (0 : plus aucune).
+pub fn carts_next_tech(w: &World, owner: u8) -> u8 {
+    let p = &w.players[owner as usize];
+    [T_T_HITCHES, T_T_HITCHES2].into_iter().find(|&t| !p.has_tech(t)).unwrap_or(0)
+}
 /// Arche : ses chariots font leurs navettes après ARK_HAUL_REST ticks à l'arrêt (3 s, comme le groupe électrogène) ;
 /// quand elle roule, ils la suivent à ARK_FOLLOW de sa coque.
 pub const ARK_HAUL_REST: u16 = 60;
@@ -102,14 +119,14 @@ pub(crate) fn spawn_cart(w: &mut World, home: Store) -> Option<usize> {
     Some(s)
 }
 
-/// Ordre « Atteler un chariot » sur une soute déployée ou une Arche : un chariot de convoi de plus (CARTS_PER_HOLD
-/// au plus par foyer), payé dans les réserves à portée, la sienne d'abord. Renvoie vrai s'il est attelé.
+/// Ordre « Atteler un chariot » sur une soute déployée ou une Arche : un chariot de convoi de plus (`carts_max` au
+/// plus par foyer), payé dans les réserves à portée, la sienne d'abord. Renvoie vrai s'il est attelé.
 pub fn hitch_at(w: &mut World, home: Store) -> bool {
     let owner = match home {
         Store::B(h) => w.buildings[h].owner,
         Store::U(a) => w.units.owner[a],
     };
-    if !home_ok(w, owner, home) || carts_of_ref(w, home.id(w)).len() >= CARTS_PER_HOLD {
+    if !home_ok(w, owner, home) || carts_of_ref(w, home.id(w)).len() >= carts_max(w, owner) {
         return false;
     }
     let (x, y) = home.pos(w);
@@ -130,7 +147,7 @@ pub fn rehome(w: &mut World, s: usize, home: Store) -> bool {
     if w.units.cold[s].parent == r {
         return true;
     }
-    if !home_ok(w, w.units.owner[s], home) || carts_of_ref(w, r).len() >= CARTS_PER_HOLD {
+    if !home_ok(w, w.units.owner[s], home) || carts_of_ref(w, r).len() >= carts_max(w, w.units.owner[s]) {
         return false;
     }
     w.units.cold[s].parent = r;
@@ -155,8 +172,9 @@ fn cart_home(w: &mut World, s: usize) -> Option<Store> {
         }
     }
     let (x, y) = (w.units.x[s], w.units.y[s]);
+    let max = carts_max(w, owner);
     let hold = (0..w.buildings.len())
-        .filter(|&h| home_ok(w, owner, Store::B(h)) && carts_of(w, h).len() < CARTS_PER_HOLD)
+        .filter(|&h| home_ok(w, owner, Store::B(h)) && carts_of(w, h).len() < max)
         .min_by_key(|&h| {
             let (cx, cy) = w.buildings[h].center();
             (dist2(x, y, cx, cy), h)
@@ -166,7 +184,7 @@ fn cart_home(w: &mut World, s: usize) -> Option<Store> {
         w.arks
             .iter()
             .filter_map(|a| w.unit(a.unit))
-            .filter(|&a| home_ok(w, owner, Store::U(a)) && ark_carts(w, a).len() < CARTS_PER_HOLD)
+            .filter(|&a| home_ok(w, owner, Store::U(a)) && ark_carts(w, a).len() < max)
             .min_by_key(|&a| (dist2(x, y, w.units.x[a], w.units.y[a]), a))
             .map(Store::U)
     })?;
@@ -808,7 +826,8 @@ pub fn load_view(w: &World, s: usize) -> i32 {
 // ---------- repli et déploiement de la soute ----------
 
 /// Chariots rentrés dans une soute repliée : leur nombre, leurs équipements (octets 2 à 7 de `UnitCold::mods` du
-/// chenillard) et leurs navettes (`UnitCold::aboard` : module, livraison ; NONE : aucune).
+/// chenillard pour les six premiers ; au-delà, avec Attelages, octet 1 du second mot de leur navette) et leurs
+/// navettes (`UnitCold::aboard` : module, livraison au bit 0 ; NONE : aucune).
 pub struct Stowed {
     pub n: i32,
     pub mods: u64,
@@ -821,10 +840,12 @@ pub fn stow_carts(w: &mut World, h: usize) -> Stowed {
     let mut st = Stowed { n: 0, mods: 0, routes: Vec::new() };
     for (k, s) in carts_of(w, h).into_iter().enumerate() {
         crate::ameliorations::cancel(w, crate::ameliorations::Host::U(s));
-        st.mods |= (w.units.cold[s].mods & 0xff) << (8 * (2 + k.min(5)));
+        let fit = w.units.cold[s].mods & 0xff;
+        // (au-delà de six, l'équipement suit la navette : les octets du chenillard sont pris)
+        let extra = if k < CARTS_PER_HOLD { st.mods |= fit << (8 * (2 + k)); 0 } else { (fit as u32) << 8 };
         st.routes.push(match w.units.cold[s].orders.first() {
-            Some(&Order::Haul { site, feed }) => (site, feed as u32),
-            _ => (NONE, 0),
+            Some(&Order::Haul { site, feed }) => (site, feed as u32 | extra),
+            _ => (NONE, extra),
         });
         st.n += 1;
         let cargo = std::mem::take(&mut w.units.cold[s].hold);
@@ -841,11 +862,12 @@ pub fn stow_carts(w: &mut World, h: usize) -> Stowed {
 /// Soute `h` redéployée : ses chariots ressortent (déjà payés), équipés, et reprennent leur navette si leur module
 /// est toujours là.
 pub fn unstow_carts(w: &mut World, h: usize, n: i32, mods: u64, routes: &[(u32, u32)]) {
-    for k in 0..n.clamp(0, CARTS_PER_HOLD as i32) as usize {
+    for k in 0..n.clamp(0, CARTS_MAX as i32) as usize {
         let Some(s) = spawn_cart(w, Store::B(h)) else { continue };
-        w.units.cold[s].mods = crate::ameliorations::at(mods, 2 + k as u8) as u64;
-        let Some(&(site, feed)) = routes.get(k) else { continue };
-        let feed = feed != 0;
+        let route = routes.get(k).copied();
+        w.units.cold[s].mods = if k < CARTS_PER_HOLD { crate::ameliorations::at(mods, 2 + k as u8) as u64 } else { route.map_or(0, |r| (r.1 >> 8) & 0xff) as u64 };
+        let Some((site, feed)) = route else { continue };
+        let feed = feed & 1 != 0;
         let owner = w.units.owner[s];
         if w.building(site).is_some_and(|b| haul_ok(w, owner, b, feed)) {
             crate::orders::give(w, s, false, Order::Haul { site, feed });
@@ -936,6 +958,8 @@ pub fn feed_crafters(w: &mut World, b: usize) {
             }
         })
         .collect();
+    // Fonte mixte : plus de minerai de fer ni de cuivre dans la soute ni dans les recettes de ses fonderies
+    crate::transhumants::mixed_sweep(w, b, &near);
     if near.is_empty() {
         return;
     }

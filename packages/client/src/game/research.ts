@@ -2,7 +2,7 @@
 // Souche. Fonctions pures, sans état de l'interface : les composants (ui/Research.svelte, ResearchCard.svelte,
 // MutationTree.svelte) leur passent les données de la partie et ce que le joueur a acquis.
 import type { GameData } from "@supreme/shared";
-import { BClass, PACK1, RACE_SOUCHE } from "@supreme/shared";
+import { BClass, PACK1, RACE_SOUCHE, RACE_TRANSH } from "@supreme/shared";
 
 /** Ce que le joueur a : recherches acquises, recherche en cours (0 : aucune), file d'attente. */
 export interface ResearchState {
@@ -58,6 +58,22 @@ export function raceTechs(d: GameData, race: number): number[] {
 export function recipeOfRace(d: GameData, race: number, r: { tech: number; output: readonly [number, number] }): boolean {
   if (race !== 0 && r.output[0] >= PACK1 && r.output[0] < PACK1 + 6) return false;
   return !r.tech || (d.techs[r.tech].race ?? 0) === race || d.techs.some((t) => t.race === race && t.also === r.tech);
+}
+
+/** Fonte mixte des Transhumants faite (`has` : recherches acquises) : le minerai de fer et de cuivre n'existe plus pour le
+ *  joueur (sim : `transhumants::mixed_on`), les plaques au minerai de fer ou de cuivre sont remplacées par celles au
+ *  minerai métallique : `true` pour ces recettes, qui ne sont plus proposées (fonderie nomade, Arche). */
+export function mixedReplaced(d: GameData, has: (tech: number) => boolean, r: { inputs: readonly (readonly [number, number])[]; crafter: number }): boolean {
+  const t = d.techs.findIndex((x) => x.key === "t_mixed_ore");
+  if (t <= 0 || !has(t) || r.crafter !== 0) return false;
+  const ore = (k: string) => d.items.findIndex((it) => it.key === k);
+  return r.inputs.length === 1 && (r.inputs[0][0] === ore("iron_ore") || r.inputs[0][0] === ore("copper_ore"));
+}
+
+/** Minerai métallique dans la barre des ressources : Transhumant qui a la Fonte mixte, ou qui en a dans la zone. */
+export function showsMetalOre(d: GameData, race: number, has: (tech: number) => boolean, inZone: boolean): boolean {
+  const t = d.techs.findIndex((x) => x.key === "t_mixed_ore");
+  return race === RACE_TRANSH && (inZone || (t > 0 && has(t)));
 }
 
 /** Bâtiment de la race qui fait les recettes de cette machine (Crafter de la simulation) : le premier de la

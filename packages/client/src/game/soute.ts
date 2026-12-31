@@ -7,15 +7,33 @@ export function hasRamp(key: string): boolean {
   return key === "hauler";
 }
 
-/** Chariots de convoi qu'une Arche des Transhumants emporte à bord (sim `chariots::CARTS_PER_HOLD`, arche_bord.rs). */
+/** Chariots de convoi qu'une Arche des Transhumants emporte à bord sans recherche (sim `chariots::CARTS_PER_HOLD`). */
 export const ARK_CARTS = 6;
 
 /**
  * Places à bord montrées dans la fiche : celles d'un transport (`carry`), ou, pour l'Arche (pas un transport : ses
- * chariots seulement, au repli du camp), ARK_CARTS. 0 : rien à montrer.
+ * chariots seulement, au repli du camp), son plafond de chariots `cartsMax` (sim `chariots::carts_max` : 6, 9 ou 12
+ * selon Attelages et Grands attelages ; ARK_CARTS s'il n'est pas connu). 0 : rien à montrer.
  */
-export function aboardCap(key: string, carry: number): number {
-  return key === "ark" ? ARK_CARTS : carry;
+export function aboardCap(key: string, carry: number, cartsMax?: number): number {
+  return key === "ark" ? cartsMax || ARK_CARTS : carry;
+}
+
+/**
+ * Bulle du bouton « Atteler un chariot » d'une soute ou de l'Arche : `payer`, ce qui paie d'abord (« cette soute »,
+ * « la soute de l'Arche ») ; `carts` / `max` : attelés et plafond du foyer.
+ */
+export function hitchTitle(carts: number, max: number, payer: string): string {
+  return `Atteler un chariot de convoi (${carts} / ${max}), payé par ${payer}, puis par les réserves à moins de 30 cases`;
+}
+
+/**
+ * Foyer plein : ce qui relève le plafond, `techName` (nom de la prochaine recherche Attelages, vide : plus aucune ;
+ * chaque palier en ajoute trois, sim `chariots::CARTS_PER_TECH`). Null : il reste de la place.
+ */
+export function cartsFullText(carts: number, max: number, techName: string): string | null {
+  if (carts < max) return null;
+  return techName ? `plafond atteint : ${max + 3} avec la recherche ${techName}` : "plafond atteint";
 }
 
 /**

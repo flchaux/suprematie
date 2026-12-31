@@ -208,3 +208,76 @@ fn a_save_of_format_20_keeps_its_items() {
     assert_eq!(w2.players[0].produced[EAU as usize], 9);
     assert_eq!(w2.players[0].researched, w.players[0].researched);
 }
+
+/// Fin de la Fonte mixte : une fonderie nomade déjà posée, sa recette de plaques de fer fixée à la main, passe d'elle-même
+/// au minerai métallique (verrou gardé) et en fond au cycle suivant ; une fonderie en chantier et une fonderie repliée
+/// aussi ; le minerai de fer et de cuivre de la soute devient du minerai métallique ; un chariot qui mine le fer en tire
+/// du minerai métallique. (Avant le 31 décembre 2026, la fonderie gardait le minerai de fer, que plus rien ne donnait.)
+#[test]
+fn furnaces_switch_to_metal_ore_when_mixed_smelting_ends() {
+    let (mut w, x, y) = base();
+    let h = put(&mut w, B_T_HOLD, x, y + 20);
+    let f = put(&mut w, B_T_FURNACE, x + 2, y + 20);
+    let rf = w.building_ref(f) as i32;
+    w.step(&[4, O_SET_RECIPE, 0, rf, rec("iron_plate") as i32]);
+    assert!(w.buildings[f].repeat, "recette fixée à la main");
+    stock(&mut w, h, IRON_ORE, 6);
+    steps(&mut w, 400);
+    let before = w.players[0].produced[IRON_PLATE as usize];
+    assert!(before > 0, "plaques de fer au minerai de fer");
+    let site = place_building(&mut w, 0, B_T_FURNACE, x + 10, y + 20, 0).expect("chantier");
+    assert!(!w.buildings[site].complete());
+    w.buildings[site].recipe = rec("copper_plate");
+    let folded = w.spawn_unit(U_CH_FURNACE, 0, (x - 10) * crate::fixed::TILE, (y + 20) * crate::fixed::TILE);
+    let folded = w.unit(folded).expect("chenillard");
+    w.units.cold[folded].pack_recipe = rec("iron_plate");
+    spot(&mut w, IRON_ORE, x, y + 30);
+    assert_eq!(crate::units::harvest_yield(&w, 0, U_T_CART, x, y + 30).map(|e| e.1), Some(IRON_ORE));
+    stock(&mut w, h, IRON_ORE, 7);
+    stock(&mut w, h, COPPER_ORE, 5);
+    stock(&mut w, h, METAL_ORE, 30);
+
+    w.players[0].set_tech(T_T_MIXED_ORE);
+    crate::transhumants::tech_learned(&mut w, 0, T_T_MIXED_ORE);
+    assert_eq!(w.buildings[f].recipe, rec("iron_plate_mixed"), "la fonderie posée passe au minerai métallique");
+    assert!(w.buildings[f].repeat, "elle garde son verrou");
+    assert_eq!(w.buildings[site].recipe, rec("copper_plate_mixed"), "le chantier aussi");
+    assert_eq!(w.units.cold[folded].pack_recipe, rec("iron_plate_mixed"), "la fonderie repliée aussi");
+    assert_eq!((has(&w, h, IRON_ORE), has(&w, h, COPPER_ORE), has(&w, h, METAL_ORE)), (0, 0, 42), "le minerai de la soute devient métallique");
+    assert_eq!(crate::units::harvest_yield(&w, 0, U_T_CART, x, y + 30).map(|e| e.1), Some(METAL_ORE), "le chariot mine du minerai métallique");
+
+    // au cycle suivant, elle fond le minerai métallique (2 s par plaque)
+    steps(&mut w, 200);
+    assert!(w.players[0].consumed[METAL_ORE as usize] >= 4, "minerai métallique fondu : {}", w.players[0].consumed[METAL_ORE as usize]);
+    assert!(w.players[0].produced[IRON_PLATE as usize] >= before + 2, "plaques de fer : {} → {}", before, w.players[0].produced[IRON_PLATE as usize]);
+}
+
+/// Avec la Fonte mixte, le minerai de fer et de cuivre disparaît de partout, même arrivé après la fin de la recherche
+/// (chariot, soute dépliée, sauvegarde plus ancienne, mission où la recherche est donnée d'office) : la soute le change
+/// en minerai métallique à son passage, ses fonderies passent au minerai métallique, et un ordre de recette sur les
+/// plaques au minerai de fer ou de cuivre donne la recette au minerai métallique.
+#[test]
+fn with_mixed_smelting_iron_and_copper_ore_vanish_everywhere() {
+    let (mut w, x, y) = base();
+    w.players[0].set_tech(T_T_MIXED_ORE);
+    let h = put(&mut w, B_T_HOLD, x, y + 20);
+    let f = put(&mut w, B_T_FURNACE, x + 2, y + 20);
+    w.buildings[f].recipe = rec("iron_plate");
+    w.buildings[f].repeat = true;
+    stock(&mut w, h, IRON_ORE, 10);
+    stock(&mut w, h, COPPER_ORE, 4);
+    steps(&mut w, 40);
+    assert_eq!((has(&w, h, IRON_ORE), has(&w, h, COPPER_ORE)), (0, 0), "plus de minerai de fer ni de cuivre dans la soute");
+    assert_eq!(w.buildings[f].recipe, rec("iron_plate_mixed"), "la fonderie passe au minerai métallique");
+    steps(&mut w, 300);
+    assert!(w.players[0].produced[IRON_PLATE as usize] >= 3, "elle fond le minerai métallique");
+    let rf = w.building_ref(f) as i32;
+    w.step(&[4, O_SET_RECIPE, 0, rf, rec("copper_plate") as i32]);
+    assert_eq!(w.buildings[f].recipe, rec("copper_plate_mixed"), "ordre de recette : la plaque de cuivre au minerai métallique");
+    // sans la recherche, rien ne change
+    let (mut w, x, y) = base();
+    let h = put(&mut w, B_T_HOLD, x, y + 20);
+    stock(&mut w, h, IRON_ORE, 10);
+    steps(&mut w, 40);
+    assert_eq!(has(&w, h, METAL_ORE), 0);
+}

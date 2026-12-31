@@ -24,6 +24,26 @@ import { hasRamp, rampButton } from "./soute.ts";
 import { recallList, recycles } from "./cite.ts";
 import { droneCarriers } from "./citeDrones.ts";
 import { hasModes } from "../render/unitMode.ts";
+import { buildingDamaged, mecanosOf, unitDamaged } from "./mecanoRepair.ts";
+
+// ---------- mécano des Transhumants : réparation des alliés ----------
+/** Mécanos de la sélection (identifiants). */
+function selMecanos(c: GameClient, units: { id: number; kind: number }[]): number[] {
+  return mecanosOf(units, (k) => c.data?.units[k]?.key);
+}
+/**
+ * Allié abîmé qu'un mécano peut réparer sous le clic (sim/src/mecano.rs, `fix`) : l'unité visée, sinon le bâtiment achevé
+ * (référence), ou -1 ; une unité intacte sous le clic ne renvoie pas au bâtiment en dessous.
+ */
+function mecanoFixTarget(c: GameClient, unit: { id: number; kind: number; owner: number } | null, tb: { ref: number; kind: number; owner: number; build: number; hp: number } | null): number {
+  const d = c.data;
+  const f = c.frame;
+  if (!d || !f || ui.me < 0) return -1;
+  const team = c.teamOf(ui.me);
+  if (unit) return c.teamOf(unit.owner) === team && unitDamaged(f.buf, f.unitOff, f.nUnits, unit.id, d.units[unit.kind].hp) ? unit.id : -1;
+  if (tb && c.teamOf(tb.owner) === team && buildingDamaged(tb.build, tb.hp, d.buildings[tb.kind].hp)) return tb.ref;
+  return -1;
+}
 
 // ---------- navette de transport ----------
 /** Clic des modes de la navette : l'embarquement, puis le débarquement. */
@@ -233,6 +253,11 @@ function cursorIntent(gc: GameClient, x: number, y: number): CursorKind {
         return "ping";
       case "assist":
         return (unit && !enemy(unit.owner)) || (tb && !enemy(tb.owner)) ? "assist" : "invalid";
+      case "mecanoRepair": {
+        const mecs = selMecanos(gc, gc.selectedUnits());
+        const t = mecanoFixTarget(gc, unit, tb);
+        return mecs.length && t >= 0 && !mecs.includes(t) ? "repair" : "invalid";
+      }
       default:
         return "target";
     }
@@ -254,6 +279,12 @@ function cursorIntent(gc: GameClient, x: number, y: number): CursorKind {
   // Reine de la Souche sur un nid de mordeurs sauvage : elle l'apprivoise
   if (tb && wildNest(gc, tb) && units.some((u) => gc.data!.units[u.kind].key === "queen")) return "load";
   if (tb && enemy(tb.owner)) return "attack";
+  // mécanos des Transhumants sur un allié abîmé : ils le réparent (une épave reste à récupérer, plus bas)
+  {
+    const mecs = selMecanos(gc, units);
+    const t = mecs.length ? mecanoFixTarget(gc, unit, tb) : -1;
+    if (t >= 0 && !mecs.includes(t)) return "repair";
+  }
   const engs = units.some((u) => gc.data!.units[u.kind].buildPower > 0);
   // chenillards sur notre Arche : ils s'y attellent
   if (unit && mine(unit.owner) && !ids.includes(unit.id) && gc.data.units[unit.kind].key === "ark" && units.some((u) => (gc.data!.units[u.kind].deploys ?? -1) >= 0)) return "load";
@@ -366,6 +397,23 @@ export function contextCommand(c: GameClient, x: number, y: number, queue: boole
     c.scene?.addMarker(g.x, g.z, 0xff5050);
     sfx.confirm();
     return;
+  }
+  // mécanos des Transhumants sur un allié abîmé : ils le réparent, sans coût ; les autres l'escortent (une unité à
+  // nous) ou s'y rendent
+  {
+    const mecs = selMecanos(c, units);
+    const fixT = mecs.length ? mecanoFixTarget(c, target, tb) : -1;
+    if (fixT >= 0 && !mecs.includes(fixT)) {
+      c.cmd(Ord.target(O.ASSIST, mecs, fixT, queue));
+      const rest = units.filter((u) => !mecs.includes(u.id));
+      if (rest.length) {
+        if (target && target.owner === ui.me && !ids.includes(target.id)) c.cmd(Ord.target(O.ASSIST, rest.map((u) => u.id), target.id, queue));
+        else c.cmd(Ord.move(rest, gx, gy, queue));
+      }
+      c.scene?.addMarker(g.x, g.z, 0x5dff8f);
+      sfx.confirm();
+      return;
+    }
   }
   if (target && target.owner === ui.me && !ids.includes(target.id)) {
     const td = c.data.units[target.kind];
@@ -864,6 +912,19 @@ export async function modeClick(c: GameClient, x: number, y: number, queue: bool
       if (tu) c.cmd(Ord.target(O.ASSIST, ids, tu.id, queue));
       else if (tb) c.cmd(Ord.target(O.ASSIST, c.engineers(), tb.ref, queue));
       break;
+    case "mecanoRepair": {
+      // bouton « Réparer » des mécanos : un allié abîmé, unité ou bâtiment (sim/src/mecano.rs)
+      const mecs = selMecanos(c, units);
+      const t = mecanoFixTarget(c, tu, tb);
+      if (!mecs.length || t < 0 || mecs.includes(t)) {
+        pushMessage("Réparer : cliquez une unité ou un bâtiment allié abîmé (les épaves se récupèrent d'un clic droit)", "alert");
+        sfx.error();
+        return;
+      }
+      c.cmd(Ord.target(O.ASSIST, mecs, t, queue));
+      c.scene?.addMarker(g.x, g.z, 0x5dff8f);
+      break;
+    }
     case "harvest":
       if (!harvestAt(c, units, g.x, g.z, queue, true)) return;
       if (!queue) c.cancelMode();

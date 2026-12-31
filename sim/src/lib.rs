@@ -1105,6 +1105,8 @@ mod vapeur_tests;
 #[cfg(test)]
 mod mecano_tests;
 #[cfg(test)]
+mod mecano_reparation_tests;
+#[cfg(test)]
 mod fonte_mixte_tests;
 #[cfg(test)]
 mod portee_min_tests;
@@ -1112,6 +1114,8 @@ mod portee_min_tests;
 mod puits_tests;
 #[cfg(test)]
 mod appoint_tests;
+#[cfg(test)]
+mod attelages_tests;
 #[cfg(test)]
 mod murs_tests;
 #[cfg(test)]

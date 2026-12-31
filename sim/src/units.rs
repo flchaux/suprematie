@@ -102,7 +102,9 @@ pub fn harvest_yield(w: &World, owner: u8, kind: u16, x: i32, y: i32) -> Option<
         return None;
     }
     let raw = w.map.deposit[w.map.idx(x, y)];
-    (raw != 0 && raw <= CRYSTAL).then_some((raw, raw, cycle))
+    // chariot des Transhumants : avec la Fonte mixte, du minerai métallique sur le fer et le cuivre, comme la foreuse
+    let out = if kind == U_T_CART { crate::transhumants::drill_output(w, owner, raw) } else { raw };
+    (raw != 0 && raw <= CRYSTAL).then_some((raw, out, cycle))
 }
 
 #[inline]
@@ -1315,6 +1317,13 @@ fn run_order(w: &mut World, s: usize) -> u32 {
             NONE
         }
         Order::Assist { target } => {
+            // mécano des Transhumants : il répare l'allié abîmé, gratuitement, puis l'ordre est fini (mecano.rs)
+            if kind == U_MECANO {
+                if !crate::mecano::fix(w, s, target) {
+                    pop_order(w, s);
+                }
+                return NONE;
+            }
             if let Some(b) = w.building(target) {
                 let range = work_range(w, s, b);
                 let (cx, cy) = w.buildings[b].center();

@@ -6,7 +6,7 @@
   import { BUILDING_DESCS } from "../game/buildingDescs.ts";
   import { client } from "../game/client.ts";
   import { unitMatchup, BClass, Layer, RECIPE_NONE, ADN, SEVE, SELS, EAU, PACK1, HYDROCARBON, ENERGY_CELL, RACE_TRANSH, RACE_LEGAT, ANCHOR, TOURELLE_DEPLOY, TOURELLE_FOLD, LAST_RAW, pausableClass, recipeIn, carryOf } from "@supreme/shared";
-  import { recipeOfRace } from "../game/research.ts";
+  import { mixedReplaced, recipeOfRace } from "../game/research.ts";
   import { GEYSER, gasOf, gasNetText, gasLost } from "../game/gas.ts";
   import { recipeSheet, type CrafterInfo } from "../game/recipeSheet.ts";
   import Item from "./Item.svelte";
@@ -39,7 +39,7 @@
   import { PRIO_BUTTONS, priorityNote, prioritySummary } from "../game/priority.ts";
   import { SURPLUS_BUTTONS, SURPLUS_KEEPS, surplusKeepShown, surplusRule, surplusSame, surplusSummary } from "../game/surplus.ts";
   import { STANCES, STANCE_HOLD, stanceBuilding, stanceTitle, stanceUnit } from "../game/stances.ts";
-  import { aboardCap, cargoGroups, cartJobText, rampButton } from "../game/soute.ts";
+  import { aboardCap, cargoGroups, cartJobText, cartsFullText, hitchTitle, rampButton } from "../game/soute.ts";
   import { modeState } from "../render/unitMode.ts";
   import { droneCarriers, rackHeld, rackState } from "../game/citeDrones.ts";
   import OutpostPanel from "./OutpostPanel.svelte";
@@ -71,6 +71,8 @@
   const anyFerry = $derived(!!d && kinds.some((k) => d.units[k].carry > 0 && d.units[k].layer === 4));
   const anyCarrier = $derived(!!d && kinds.some((k) => carryOf(d.units[k]) > 0));
   const anyEng = $derived(!!d && kinds.some((k) => d.units[k].buildPower > 0));
+  // mécanos des Transhumants : ils réparent les alliés abîmés, sans coût (sim/src/mecano.rs)
+  const anyMecano = $derived(!!d && kinds.some((k) => d.units[k].key === "mecano"));
   // déploiement : sonde, artillerie lourde, canon tracté, chenillards des Transhumants (ils deviennent leur module)
   const chenillards = $derived(!!d && kinds.some((k) => (d.units[k].deploys ?? -1) >= 0));
   const carts = $derived(!!d && kinds.some((k) => d.units[k].key === "t_cart"));
@@ -237,7 +239,7 @@
   const broodFull = $derived(!!brood && brood.litters.length >= brood.max);
   /** vitesse effective d'un fabricant : niveau de la fonderie compris (comme crafter_speed dans la simulation) */
   const cspeed = $derived(bdef ? (bdef.speed * (bdef.key === "furnace" ? (d?.furnaceLevels?.[info?.level ?? 0]?.speed ?? 100) : (info?.transh?.speed ?? 100))) / 100 : 100);
-  const allRecipes = $derived(bdef && d && bdef.cls === BClass.Crafter ? d.recipes.map((r, i) => ({ r: recipeIn(d, sb!.kind, r), i })).filter(({ r }) => r.crafter === bdef.crafter && recipeOfRace(d, ui.race, r)) : []);
+  const allRecipes = $derived(bdef && d && bdef.cls === BClass.Crafter ? d.recipes.map((r, i) => ({ r: recipeIn(d, sb!.kind, r), i })).filter(({ r }) => r.crafter === bdef.crafter && recipeOfRace(d, ui.race, r) && !(bdef.race === RACE_TRANSH && mixedReplaced(d, hasTechUI, r))) : []);
   // seulement les recettes débloquées par nos recherches (les autres apparaissent dans l'écran des recettes)
   const recipes = $derived(allRecipes.filter(({ r }) => hasTechUI(r.tech)));
   const lockedRecipes = $derived(allRecipes.length - recipes.length);
@@ -664,7 +666,7 @@
         {@const tc = info.transh}
         <div class="row small" title="Avec un chariot, clic droit sur un module : rapporter sa production ; Maj+clic droit sur un fabricant : le ravitailler ; clic droit sur une autre soute : lui porter ce que celle-ci a de plus.">
           <span class="kicker">Chariots</span> <b class="num">{tc.carts}</b><span class="dim"> / <span class="num">{tc.cartsMax}</span></span>
-          {#if tc.carts < tc.cartsMax}{@const poor = !!tc.mods && !canPay(tc.mods.reach, tc.cartCost)}<button class="icon-btn" disabled={!mine || poor} onclick={() => client.hitchCart()} title={poor ? "Il manque des composants dans les réserves à moins de 30 cases" : "Atteler un chariot de convoi, payé par cette soute, puis par les réserves à moins de 30 cases"}>Atteler un chariot {#each tc.cartCost as [it, n]}<Item id={it} n={n} size={14} />{/each}</button>{/if}
+          {#if tc.carts < tc.cartsMax}{@const poor = !!tc.mods && !canPay(tc.mods.reach, tc.cartCost)}<button class="icon-btn" disabled={!mine || poor} onclick={() => client.hitchCart()} title={poor ? "Il manque des composants dans les réserves à moins de 30 cases" : hitchTitle(tc.carts, tc.cartsMax, "cette soute")}>Atteler un chariot {#each tc.cartCost as [it, n]}<Item id={it} n={n} size={14} />{/each}</button>{:else}<span class="dim">· {cartsFullText(tc.carts, tc.cartsMax, (tc.cartsTech && d?.techs[tc.cartsTech]?.name) || "")}</span>{/if}
         </div>
       {/if}
       {#if info.transh?.poles}
@@ -1540,10 +1542,11 @@
         <div class="status build"><span class="led"></span>Livre {dv.item ? (d.items[dv.item]?.name.toLowerCase() ?? "un objet") : "sa soute"}{dv.x >= 0 ? ` au dépôt (${dv.x}, ${dv.y})` : ""}</div>
       {/if}
       {@const ud = d.units[ui.selUnits[0].kind]}
-      {#if aboardCap(ud.key, carryOf(ud)) > 0 && ui.unitInfo.cargoKinds && (ud.key !== "ark" || ui.unitInfo.cargoKinds.length > 0)}
+      {@const arkCarts = ui.unitInfo.mods?.ark?.cartsMax}
+      {#if aboardCap(ud.key, carryOf(ud), arkCarts) > 0 && ui.unitInfo.cargoKinds && (ud.key !== "ark" || ui.unitInfo.cargoKinds.length > 0)}
         <!-- transport : unités à bord, par type (soute.ts) ; Arche : ses chariots, embarqués au repli du camp -->
         {@const aboard = cargoGroups(ui.unitInfo.cargoKinds)}
-        <div class="row"><span class="kicker">{ud.key === "ark" ? "Chariots à bord" : "À bord"}</span><span class="num small">{ui.unitInfo.cargoKinds.length} / {aboardCap(ud.key, carryOf(ud))}</span>{#if !aboard.length}<span class="dim small">· soute vide</span>{/if}</div>
+        <div class="row"><span class="kicker">{ud.key === "ark" ? "Chariots à bord" : "À bord"}</span><span class="num small">{ui.unitInfo.cargoKinds.length} / {aboardCap(ud.key, carryOf(ud), arkCarts)}</span>{#if !aboard.length}<span class="dim small">· soute vide</span>{/if}</div>
         {#if aboard.length}
           <div class="groups">
             {#each aboard as a}
@@ -1626,6 +1629,7 @@
         <button class="cmd" onclick={() => client.setMode("assist")} title="Escorter / assister"><Icon name="assist" size={17} /><span class="key">{keyOf("assist")}</span></button>
         <button class="cmd" onclick={() => client.setMode("attackGround")} title="Tir au sol"><Icon name="ground" size={17} /></button>
         {#if anyEng}<button class="cmd" onclick={() => client.setMode("reclaim")} title="Recycler"><Icon name="reclaim" size={17} /><span class="key">{keyOf("reclaim")}</span></button>{/if}
+        {#if anyMecano}<button class="cmd" onclick={() => client.setMode("mecanoRepair")} title="Réparer : cliquez une unité ou un bâtiment allié abîmé ; 2,5 % de ses PV par seconde, sans coût, pas sous le feu (5 s après le dernier coup). Aussi : clic droit sur l'allié. Sans ordre, le mécano répare de lui-même les alliés abîmés à 15 cases quand il n'a pas d'épave à ramener"><Icon name="mod_repair" size={17} /></button>{/if}
         {#if deployable}<button class="cmd" class:on={rooted || dturretUp || arkDeployed || citePhase === 1 || citePhase === 3} disabled={arkSel && arkDeployed && kinds.length === 1} onclick={() => client.deploySelected()} title={citeSel ? citeTitle : dturret ? (dturretUp ? "Replier (2 s, sans tirer) : elle peut rouler de nouveau, à sa puissance de base" : "Déployer (4 s, immobile et sans tirer) : dégâts doublés et −30 % de dégâts subis, immobile ; un ordre de déplacement la replie") : arkSel ? (arkDeployed ? "Camp déployé (Replier : il reprend la route)" : "Déployer le camp (15 s) : l'Arche devient un bâtiment, générateur, soute du camp, fonderie ou assembleur ; les modules se posent depuis sa fiche") : queen ? (rooted ? "Déraciner la Reine (3 s)" : "Enraciner (3 s) : immobile, nourrit son réseau, résiste et frappe mieux") : sylvanSel ? "S'enraciner (5 s) : elle devient une graine-mère provisoire, avec son terreau, son réseau et sa ponte (pas dans le désert, les terres volcaniques ni sur la lave)" : chenillards ? "Déployer : cliquez l'emplacement (R : tourner)" : ringsSel ? "Poser une plateforme d'anneaux sous l'éclaireur au sol (40 masse, 60 énergie) : reliée à la Cité, elle échange avec elle les unités au sol" : "Déployer"}><Icon name="deploy" size={17} /><span class="key">{keyOf("deploy")}</span></button>{/if}
         {#if arkSel && arkDeployed}<button class="cmd" onclick={() => client.arkAnchor(false)} title="Replier le camp (10 s) : tous les modules reliés à l'Arche se replient et la suivent en file, dans la même disposition au déploiement suivant"><Icon name="fold" size={17} />{#if keyOf("cancelBuilding")}<span class="key">{keyOf("cancelBuilding")}</span>{/if}</button>{/if}
         {#if chenillards && ui.race === 2}

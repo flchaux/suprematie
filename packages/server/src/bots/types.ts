@@ -1,6 +1,6 @@
 // Interface d'un bot. Le bot lit l'état de la copie de référence et renvoie des ordres,
 // qui passent par le relais comme ceux d'un humain (délai de 3 ticks, enregistrés dans le replay).
-import type { Sim, GameData, BotView, Cmd } from "@supreme/shared";
+import type { Sim, GameData, BotView, Cmd, Fauna } from "@supreme/shared";
 
 export interface MapInfo {
   w: number;
@@ -20,6 +20,8 @@ export interface BotContext {
   sim: Sim; // copie de référence (lecture seule : can_place, tile_info, etc.)
   data: GameData;
   map: MapInfo;
+  /** réglage de la faune du salon (absent : celui des tests, la faune se juge comme en normale) */
+  fauna?: Fauna;
 }
 
 export interface Bot {

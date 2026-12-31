@@ -103,8 +103,8 @@ const R_LOCAL = 26; // rayon (cases) du jugement local d'un combat
 export const HOPELESS = 0.5;
 /** Durée (ticks) d'une menace sur la base au-delà de laquelle un peloton est rappelé de n'importe où. */
 const RECALL_LASTING = 400;
-/** rayon (cases) où la faune compte dans le jugement local : la cellule du peloton et ses voisines (`localThreat`) ;
- * de même autour du commandant (commander.ts, `faunaEscape`) */
+/** rayon (cases) où la faune compte dans le jugement local : la cellule du peloton et ses voisines, ou en faune paisible
+ * les bêtes à cette distance du peloton (`localThreat`) ; de même autour du commandant (commander.ts, `faunaEscape`) */
 export const R_FAUNA = 16;
 /** jugement local : repli quand l'ennemi dépasse tant de fois notre puissance (en marche ; 1,9 une fois regroupé) */
 const OUTMATCHED = 1.4;
@@ -826,11 +826,17 @@ export class Army {
    * seulement dans sa cellule et les voisines (`R_FAUNA`), celles que son trajet évite (`around`). Sur `R_LOCAL`, la
    * somme porte jusqu'à deux cellules : une colonie contournée y pesait, et le peloton reculait devant des nids qu'il
    * n'allait pas toucher (même partie, niveau normal : sept replis en 20 minutes, « ennemi 7229 contre 3916 » à 30
-   * cases du nid le plus proche). Une horde qui vient au contact compte toujours.
+   * cases du nid le plus proche). Une horde qui vient au contact compte toujours. Faune paisible (réglage du salon,
+   * `BotContext.fauna`) : ses bêtes ne ripostent que si on les attaque, elles ne comptent qu'à leur vraie distance
+   * (`R_FAUNA` cases, comme pour le commandant) ; sur les cellules voisines, des bêtes jusqu'à 45 cases pesaient, et les
+   * raids reculaient devant elles (partie du 31 décembre 2026, Souche contre Anciens et Transhumants : de 30 à 45 min,
+   * 5 raids sur 9 repliés sans une perte, « ennemi 968 contre 94 », la bête la plus proche à 26 cases). En faune
+   * normale, les cellules restent : la horde charge l'intrus de son territoire, et compter les bêtes à leur distance
+   * faisait passer un raid près des nids, puis décimer l'attaque (duel graine 7001, gagné à 14 min, perdu).
    */
   localThreat(ai: SkirmishAI, x: number, y: number): number {
     if (!ai.faunaIds.length) return ai.enemySum(T.Surface, x, y, R_LOCAL);
-    return ai.intel.sum(ai.enemyIds, T.Surface, x, y, R_LOCAL) + ai.faunaSum(x, y, R_FAUNA);
+    return ai.intel.sum(ai.enemyIds, T.Surface, x, y, R_LOCAL) + ai.faunaSum(x, y, R_FAUNA, ai.ctx.fauna === "peaceful");
   }
 
   /**

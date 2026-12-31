@@ -6,11 +6,13 @@
   import { client } from "../game/client.ts";
   import { canPay } from "../game/reach.ts";
   import { arkBuildKinds, arkRecipes, arkUnitKinds, moduleTech } from "../game/catalog.ts";
+  import { mixedReplaced } from "../game/research.ts";
   import Item from "./Item.svelte";
   import { BUILDING_DESCS } from "../game/buildingDescs.ts";
   import { UNIT_DESCS } from "../game/unitDescs.ts";
   import { ANCHOR, CAR, RACE_TRANSH, RECIPE_NONE, RELEVES, TU, type ModInfo } from "@supreme/shared";
   import { keyOf } from "../game/keys.svelte.ts";
+  import { cartsFullText, hitchTitle } from "../game/soute.ts";
   import { sprite } from "./sprites.ts";
   import Cost from "./Cost.svelte";
   import FlowCost from "./FlowCost.svelte";
@@ -92,7 +94,7 @@
   /** durée de fabrication à l'Arche, en secondes : à 60 % avec l'atelier embarqué, rien sans lui */
   const arkSecs = (i: number): number => (shopAboard ? Math.ceil(d!.units[i].build / 0.6) : 0);
   /** recettes de l'Arche déployée (fonderie ou assembleur), celles que nos recherches ont débloquées */
-  const craftRecipes = $derived(d && isArk ? arkRecipes(d).filter(({ r }) => hasTechUI(r.tech)) : []);
+  const craftRecipes = $derived(d && isArk ? arkRecipes(d).filter(({ r }) => hasTechUI(r.tech) && !mixedReplaced(d, hasTechUI, r)) : []);
   let craftPicking = $state(false);
   const ANCHOR_TEXT = ["en route", "se déploie", "camp déployé", "le camp part"];
   /** modules que l'Arche déployée fait poser (ils se construisent seuls sur sa soute) */
@@ -251,7 +253,7 @@
       {@const poor = !canPay(mi.reach, ark.cartCost)}
       <div class="row small" title="À l'arrêt depuis 3 s, ses chariots font la navette avec les modules ; quand elle roule, ils la suivent">
         <span class="kicker">Chariots</span> <span class="num">{ark.carts} / {ark.cartsMax}</span>
-        {#if ark.carts < ark.cartsMax}<button class="icon-btn" disabled={poor} onclick={() => client.hitchCart()} title={poor ? "Il manque des composants dans les réserves à moins de 30 cases" : "Atteler un chariot de convoi, payé par la soute de l'Arche, puis par les réserves à moins de 30 cases"}>Atteler un chariot <Cost cost={ark.cartCost} /></button>{/if}
+        {#if ark.carts < ark.cartsMax}<button class="icon-btn" disabled={poor} onclick={() => client.hitchCart()} title={poor ? "Il manque des composants dans les réserves à moins de 30 cases" : hitchTitle(ark.carts, ark.cartsMax, "la soute de l'Arche")}>Atteler un chariot <Cost cost={ark.cartCost} /></button>{:else}<span class="dim">· {cartsFullText(ark.carts, ark.cartsMax, (ark.cartsTech && d?.techs[ark.cartsTech]?.name) || "")}</span>{/if}
       </div>
     {/if}
     {#if ark.dockRef}

@@ -2,8 +2,9 @@
   // Barre des ressources : la zone électrique (Souche : le réseau de racines) au centre de l'écran, sur quatre
   // lignes : stock, production maximale, consommation maximale, solde (débits par minute). Données : requête
   // zoneEconomy (sim/src/zone_eco.rs), 4 fois par seconde au plus.
-  import { ui } from "../game/state.svelte.ts";
-  import { SEVE, SELS, EAU, ADN, RELEVES, RACE_SOUCHE, RACE_TRANSH } from "@supreme/shared";
+  import { ui, hasTechUI } from "../game/state.svelte.ts";
+  import { SEVE, SELS, EAU, ADN, RELEVES, METAL_ORE, RACE_SOUCHE, RACE_TRANSH } from "@supreme/shared";
+  import { showsMetalOre } from "../game/research.ts";
   import Item from "./Item.svelte";
   import Icon from "./Icon.svelte";
   import { itemTip } from "../game/itemDescs.ts";
@@ -36,7 +37,10 @@
     if (!z || z.zone === 0) return [];
     if (souche) return [SEVE, SELS, EAU, ADN];
     const ids = all ? [...BASE, ...extra].sort((a, b) => a - b) : BASE;
-    return ui.race === RACE_TRANSH ? [RELEVES, ...ids] : ids;
+    // Transhumants : relevés, puis le minerai métallique de la Fonte mixte (31 décembre 2026, demandé : « le minerai
+    // métallique doit apparaitre dans la barre des ressources » ; objet 32, après les ressources de la Souche)
+    const metal = !!ui.data && showsMetalOre(ui.data, ui.race, hasTechUI, at(z.stock, METAL_ORE) > 0 || at(z.prod, METAL_ORE) > 0 || at(z.cons, METAL_ORE) > 0);
+    return ui.race === RACE_TRANSH ? [RELEVES, ...(metal ? [METAL_ORE] : []), ...ids] : ids;
   });
   // zone vivante mais sans générateur qui brûle (relais seuls) : éteinte, comme dans la vue électrique
   const dead = $derived(z?.zone === 2 || (z?.zone === 1 && ui.powerNets.some((n) => n.id === z.net && n.dead)));

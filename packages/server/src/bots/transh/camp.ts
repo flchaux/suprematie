@@ -129,16 +129,12 @@ export function oreOk(ai: TranshAI, kind: number, ore: number): boolean {
   return kind === ore || (mixed(ai) && metal(ai, kind) && metal(ai, ore));
 }
 
-/** Recette réelle d'une fonderie dont le rôle est `role` : avec la Fonte mixte, les plaques viennent du minerai métallique,
- *  tant qu'il n'y a pas plus de minerai de son métal dans la soute du campement (les foreuses déjà posées en donnent
- *  jusqu'à leur prochain déploiement : sans cela, toutes les fonderies attendaient le minerai métallique, plaques de fer
- *  à 0, pendant que 130 minerais de cuivre et 30 de fer attendaient ; Rush, graine 8001, 20 décembre 2026). */
+/** Recette réelle d'une fonderie dont le rôle est `role` : avec la Fonte mixte, les plaques viennent du minerai métallique.
+ *  (Depuis le 31 décembre 2026, la simulation passe d'elle-même toutes les fonderies au minerai métallique à la fin de
+ *  la recherche, et change en minerai métallique le minerai de fer et de cuivre des soutes et des chariots : le bot n'a
+ *  plus à garder les recettes au minerai de son métal tant qu'il en reste, `transhumants::tech_learned`.) */
 export function furnaceRecipe(ai: TranshAI, role: string): string {
-  if ((role === "iron_plate" || role === "copper_plate") && mixed(ai) && recipeOk(ai, role + "_mixed")) {
-    const it = ai.ids.item;
-    const plain = ai.core(role === "iron_plate" ? it.iron_ore : it.copper_ore);
-    if (plain <= ai.core(it.metal_ore) || plain < 10) return role + "_mixed";
-  }
+  if ((role === "iron_plate" || role === "copper_plate") && mixed(ai) && recipeOk(ai, role + "_mixed")) return role + "_mixed";
   return role;
 }
 
