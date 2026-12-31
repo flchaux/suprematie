@@ -1090,6 +1090,8 @@ mod puits_tests;
 #[cfg(test)]
 mod appoint_tests;
 #[cfg(test)]
+mod attelages_tests;
+#[cfg(test)]
 mod murs_tests;
 #[cfg(test)]
 mod niveaux_tests;

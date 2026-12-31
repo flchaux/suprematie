@@ -473,8 +473,27 @@ fn the_nomad_assembler_makes_a_gear_in_three_seconds() {
     let g = rec("gear") as usize;
     assert_eq!(craft_time(B_T_ASSEMBLER, g), 3 * RECIPES[g].time as u32);
     assert_eq!(craft_time(B_ASSEMBLER1, g), RECIPES[g].time as u32, "Industriels : inchangé");
+    let c = rec("circuit") as usize;
+    assert_eq!(craft_time(B_T_ASSEMBLER, c), RECIPES[c].time as u32, "circuits : inchangé");
+}
+
+/// L'assembleur nomade fait deux câbles en 2 s, pas en 0,5 s comme la recette (`CABLE_TIME_TRANSH`, `craft_time`) : 60
+/// par minute au plus (240 avant le 31 décembre 2026), qui mangent 30 plaques de cuivre. L'assembleur des Industriels
+/// garde sa durée.
+#[test]
+fn the_nomad_assembler_makes_two_cables_in_two_seconds() {
+    let (mut w, x, y) = base();
+    let h = put(&mut w, B_T_HOLD, x, y + 20, RECIPE_NONE);
+    put(&mut w, B_T_ASSEMBLER, x + 2, y + 20, rec("cable"));
+    stock(&mut w, h, COPPER_PLATE, 400);
+    steps(&mut w, 200);
+    let made = w.players[0].produced[CABLE as usize];
+    steps(&mut w, 1200);
+    let made = w.players[0].produced[CABLE as usize] - made;
+    assert!((56..=62).contains(&made), "une minute : {made} câbles, pas 240");
     let c = rec("cable") as usize;
-    assert_eq!(craft_time(B_T_ASSEMBLER, c), RECIPES[c].time as u32, "câbles : inchangé");
+    assert_eq!(craft_time(B_T_ASSEMBLER, c), 4 * RECIPES[c].time as u32);
+    assert_eq!(craft_time(B_ASSEMBLER1, c), RECIPES[c].time as u32, "Industriels : inchangé");
 }
 
 /// Une fonderie automatique servie par une foreuse collée garde son minerai, même à côté d'une soute qui en a un autre.

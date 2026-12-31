@@ -11,6 +11,7 @@
   import { UNIT_DESCS } from "../game/unitDescs.ts";
   import { ANCHOR, CAR, RACE_TRANSH, RECIPE_NONE, RELEVES, TU, type ModInfo } from "@supreme/shared";
   import { keyOf } from "../game/keys.svelte.ts";
+  import { cartsFullText, hitchTitle } from "../game/soute.ts";
   import { sprite } from "./sprites.ts";
   import Cost from "./Cost.svelte";
   import FlowCost from "./FlowCost.svelte";
@@ -251,7 +252,7 @@
       {@const poor = !canPay(mi.reach, ark.cartCost)}
       <div class="row small" title="À l'arrêt depuis 3 s, ses chariots font la navette avec les modules ; quand elle roule, ils la suivent">
         <span class="kicker">Chariots</span> <span class="num">{ark.carts} / {ark.cartsMax}</span>
-        {#if ark.carts < ark.cartsMax}<button class="icon-btn" disabled={poor} onclick={() => client.hitchCart()} title={poor ? "Il manque des composants dans les réserves à moins de 30 cases" : "Atteler un chariot de convoi, payé par la soute de l'Arche, puis par les réserves à moins de 30 cases"}>Atteler un chariot <Cost cost={ark.cartCost} /></button>{/if}
+        {#if ark.carts < ark.cartsMax}<button class="icon-btn" disabled={poor} onclick={() => client.hitchCart()} title={poor ? "Il manque des composants dans les réserves à moins de 30 cases" : hitchTitle(ark.carts, ark.cartsMax, "la soute de l'Arche")}>Atteler un chariot <Cost cost={ark.cartCost} /></button>{:else}<span class="dim">· {cartsFullText(ark.carts, ark.cartsMax, (ark.cartsTech && d?.techs[ark.cartsTech]?.name) || "")}</span>{/if}
       </div>
     {/if}
     {#if ark.dockRef}

@@ -1,7 +1,7 @@
 // Calculs du wiki en ligne (/wiki) : débit de chaque machine pour chaque recette, extraction des gisements, et chaîne
 // de production complète d'un produit (combien de machines de chaque sorte pour un débit voulu). Module pur, sans
 // page : mêmes règles que la simulation (sim/src/buildings/debits.rs `flow_max`, production.rs), d'après `dataJson`.
-import { BClass, GEAR_ITEM, HYDROCARBON, METAL_ORE, RACE_INDUS, RACE_TRANSH, isRaw, type GameData, type RecipeDef } from "@supreme/shared";
+import { BClass, HYDROCARBON, METAL_ORE, RACE_INDUS, RACE_TRANSH, isRaw, slowOf, type GameData, type RecipeDef } from "@supreme/shared";
 
 /** Ticks par minute (20 par seconde). */
 export const TICKS_PER_MIN = 1200;
@@ -20,8 +20,8 @@ export interface Machine {
   power: number;
   /** multiplicateur des ressources brutes en entrée (fonderie et raffinerie nomades : 2) */
   rawMult: number;
-  /** multiplicateur de la durée des engrenages (assembleur nomade : 3 ; sim : `craft_time`) */
-  gearTime?: number;
+  /** recettes plus lentes : [objet produit, multiplicateur de la durée] (assembleur nomade ; sim : `craft_time`) */
+  craftSlow?: [number, number][];
 }
 
 /** Valeurs par défaut des règles d'extraction, si les données ne les portent pas (ancienne simulation). */
@@ -37,7 +37,7 @@ export function crafterMachines(d: GameData, crafter: number, race: number): Mac
     // seule la fonderie des Industriels s'améliore sur place (sim : `furnace_level`)
     if (b.key === "furnace" && d.furnaceLevels?.length) {
       d.furnaceLevels.forEach((l, k) => out.push({ b: i, name: `${b.name}, niveau ${k + 1}`, speed: (b.speed * l.speed) / 100, power: (b.powerUse * l.power) / 100, rawMult: raw }));
-    } else out.push({ b: i, name: b.name, speed: b.speed, power: b.powerUse, rawMult: raw, gearTime: b.gearTime ?? 1 });
+    } else out.push({ b: i, name: b.name, speed: b.speed, power: b.powerUse, rawMult: raw, craftSlow: b.craftSlow });
   });
   return out.sort((a, b) => a.speed - b.speed);
 }
@@ -79,8 +79,9 @@ export const extractPower = (m: Machine, item: number) => (item === HYDROCARBON 
 /** Débit de sortie (objets par minute) d'une machine `m` sur la recette `r`. */
 export const recipeRate = (r: RecipeDef, m: Machine) => (TICKS_PER_MIN * r.output[1] * m.speed) / (100 * timeOn(r, m));
 
-/** Durée d'un lot de la recette `r` sur `m` (ticks à la vitesse 100) : engrenages trois fois plus longs dans l'assembleur nomade. */
-export const timeOn = (r: RecipeDef, m: Machine) => r.time * (r.output[0] === GEAR_ITEM ? (m.gearTime ?? 1) : 1);
+/** Durée d'un lot de la recette `r` sur `m` (ticks à la vitesse 100) : engrenages trois fois et câbles quatre fois plus
+ *  longs dans l'assembleur nomade. */
+export const timeOn = (r: RecipeDef, m: Machine) => r.time * slowOf(m.craftSlow, r.output[0]);
 
 /** Entrées réellement consommées par lot sur `m` (ressources brutes multipliées par `rawMult`). */
 export const inputsOn = (r: RecipeDef, m: Machine): [number, number][] => r.inputs.map(([i, n]) => [i, isRaw(i) ? n * m.rawMult : n]);
