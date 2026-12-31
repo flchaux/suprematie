@@ -175,7 +175,8 @@ export interface Model {
    * de ses canons). `at` : centre de l'affût (son pivot), en unités du modèle, coque tournée vers l'avant (+z) ; `tips` :
    * bouches de l'affût par rapport à `at`, affût tourné vers l'avant (plusieurs : les fûts tirent chacun leur tour).
    * Le tir part de la bouche de l'affût du canon qui tire : l'affût suit l'orientation de l'unité au tir, la bouche la
-   * direction du tir. Prime sur `muzzles` pour ce rang. Voir render/muzzles.ts.
+   * direction du tir. Prime sur `muzzles` pour ce rang. Clé « drones » : les sabords d'où partent les drones de la soute
+   * (`UnitDef.droneBay`, une arme hors de `weapons`), listés droite, gauche, droite… Voir render/muzzles.ts.
    */
   mounts?: Record<string, { at: Vec3; tips: Vec3[] }[]>;
   /**

@@ -90,6 +90,19 @@ fn the_flagship_is_enormous_and_costs_a_fortune() {
     assert_eq!(energie::unit_upkeep_pm(U_L_AMIRAL), 48_000, "48 E par seconde d'entretien");
 }
 
+/// La portée d'un tir compte la taille de la cible : sa coque de 10 cases de rayon se touche de loin. Il voit pourtant tout
+/// ce qui se déplace et peut le toucher, et ses drones l'atteignent (avant, un croiseur antiaérien le détruisait hors de sa
+/// vue, sans rien craindre).
+#[test]
+fn it_sees_and_reaches_whatever_moves_and_can_hit_it() {
+    let d = udef(U_L_AMIRAL);
+    for u in UNITS.iter().filter(|u| u.key != d.key && u.speed > 0) {
+        let Some(range) = u.weapons.iter().map(|&i| &WEAPONS[i as usize]).filter(|g| g.mask & M_AIR != 0).map(|g| g.range).max() else { continue };
+        let from = range * TILE + d.radius;
+        assert!(d.vision.min(GUARD) * TILE >= from, "{} le touche à {} cases", u.key, from / TILE);
+    }
+}
+
 /// Choisis par l'utilisateur : 12 000 M (et le double d'énergie) et 12 minutes sans dalle de hangars. Quatre dalles de
 /// hangars ramènent la fabrication à 6 minutes ; le prix se paie en entier pendant ce temps.
 #[test]
@@ -180,10 +193,129 @@ fn it_leaves_the_hangars_with_attack_ships_aboard() {
     assert_eq!(aboard(&w, a), CREW, "ses vaisseaux d'attaque sont compris dans le prix");
     assert_eq!(lames(&w).len(), CREW);
     assert!(lames(&w).iter().all(|&s| w.units.cold[s].carried_by == w.unit_id(a) && w.units.owner[s] == 0));
+    // ses drones aussi, et ceux de ses vaisseaux d'attaque : rien n'est pris au stock de la Cité
+    assert_eq!(w.units.cold[a].rack, munitions::AMIRAL_DRONES);
+    assert!(lames(&w).iter().all(|&s| w.units.cold[s].rack == 2));
+    assert_eq!(w.cites[k].drones, 14);
     // l'administration le fait apparaître de même
     let n = lames(&w).len();
     crate::admin::spawn(&mut w, U_L_AMIRAL as i32, 0, 200 * TILE, 200 * TILE, 1);
     assert_eq!(lames(&w).len(), n + CREW);
+    let b = (0..w.units.alive.len()).find(|&s| s != a && w.units.alive[s] && w.units.kind[s] == U_L_AMIRAL).unwrap();
+    assert_eq!(w.units.cold[b].rack, munitions::AMIRAL_DRONES);
+}
+
+/// Secondes que met la fabrication à bord de `a` pour ranger un drone de plus.
+fn drone_secs(w: &mut World, a: usize) -> u32 {
+    let (n, t) = (w.units.cold[a].rack, w.tick);
+    while w.units.cold[a].rack == n {
+        steps(w, 1);
+        assert!(w.tick - t < 20 * 60, "aucun drone en une minute");
+    }
+    (w.tick - t).div_ceil(20)
+}
+
+/// Demandé par l'utilisateur : le vaisseau amiral fabrique ses drones comme la Cité, au même prix, payé sur le compte.
+#[test]
+fn it_makes_its_own_drones_wherever_it_is() {
+    let mut w = game();
+    // loin de la Cité, hors de tout lien ; la recherche Drones n'est pas faite (menu d'administration)
+    let a = carrier(&mut w, 150, 0);
+    let far = put(&mut w, U_L_PRISME, 0, 150, 40);
+    assert!(!lien::inside(&w, a));
+    drone_secs(&mut w, a);
+    // les forges d'une Cité au mieux : 20 points par seconde sur 200
+    assert_eq!(drone_secs(&mut w, a), 10);
+    w.players[0].set_tech(T_L_ESSAIMS);
+    drone_secs(&mut w, a);
+    assert_eq!(drone_secs(&mut w, a), 8, "Production de drones doublée");
+    assert_eq!(w.units.cold[far].rack, 0, "le croiseur, lui, se recharge près de la Cité");
+    // le prix d'un drone de la Cité
+    let m = w.players[0].consumed[MASSE as usize];
+    drone_secs(&mut w, a);
+    assert_eq!(w.players[0].consumed[MASSE as usize] - m, munitions::DRONE_M as u32);
+    // soute pleine : la fabrication s'arrête
+    w.units.cold[a].rack = munitions::rack(&w, 0, U_L_AMIRAL);
+    let m = w.players[0].consumed[MASSE as usize];
+    steps(&mut w, 20 * 20);
+    assert_eq!((w.units.cold[a].rack, w.players[0].consumed[MASSE as usize]), (48, m));
+    assert!(munitions::forge_info(&w, a).ends_with(&format!("\"block\":{}}}", munitions::BLOCK_FULL)));
+}
+
+#[test]
+fn its_drones_wait_for_the_account_or_the_player() {
+    let mut w = game();
+    let a = carrier(&mut w, 150, 0);
+    let id = w.unit_id(a) as i32;
+    let block = |w: &World| munitions::ship_block(w, a);
+    let spent = |w: &World| w.players[0].consumed[MASSE as usize] as i32;
+    // sans masse (le cœur de la Cité en rapporte un peu), le drone prêt attend d'être payé
+    for _ in 0..20 * 15 {
+        w.players[0].purse[MASSE as usize] = 0;
+        steps(&mut w, 1);
+    }
+    assert_eq!((w.units.cold[a].rack, spent(&w), block(&w)), (0, 0, munitions::BLOCK_MASSE));
+    w.players[0].purse[MASSE as usize] = munitions::DRONE_M;
+    steps(&mut w, 20);
+    assert_eq!((w.units.cold[a].rack, spent(&w)), (1, munitions::DRONE_M));
+    // en pause : rien n'avance, rien n'est payé, et le drone en cours garde son avancement
+    w.players[0].purse[MASSE as usize] = 1000;
+    steps(&mut w, 20 * 4);
+    order(&mut w, O_L_RACK, &[munitions::RACK_PAUSE, 1, id]);
+    let done = w.units.cold[a].rack_work;
+    assert!(done > 0);
+    steps(&mut w, 20 * 15);
+    assert_eq!((w.units.cold[a].rack_work, w.units.cold[a].rack, block(&w)), (done, 1, munitions::BLOCK_PAUSE));
+    assert_eq!(spent(&w), munitions::DRONE_M);
+    // la pause se sauvegarde ; une sauvegarde d'avant repart en marche, de zéro
+    let r = crate::save::restore(&crate::save::snapshot(&w)).unwrap();
+    assert_eq!((r.units.cold[a].rack_work, r.units.cold[a].rack_pause), (done, true));
+    assert_eq!(r.hash(), w.hash());
+    let r = crate::save::restore(&crate::save::write(&w, 67, &[])).unwrap();
+    assert_eq!((r.units.cold[a].rack_work, r.units.cold[a].rack_pause, r.units.cold[a].rack), (0, false, 1));
+    // relancée ; un croiseur n'a pas ce réglage
+    let prisme = put(&mut w, U_L_PRISME, 0, 150, 40);
+    let ids = [munitions::RACK_PAUSE, 1, w.unit_id(prisme) as i32];
+    order(&mut w, O_L_RACK, &ids);
+    assert!(!w.units.cold[prisme].rack_pause);
+    order(&mut w, O_L_RACK, &[munitions::RACK_MAKE, 1, id]);
+    steps(&mut w, 20 * 10);
+    assert_eq!(w.units.cold[a].rack, 2);
+}
+
+/// Il tire ses drones à GUARD cases, plus loin que ses canons, et pas à 30 cases comme les autres vaisseaux.
+#[test]
+fn it_launches_its_drones_from_afar() {
+    let mut w = game();
+    let a = carrier(&mut w, 60, 0);
+    let prisme = put(&mut w, U_L_PRISME, 0, 60, 0);
+    w.units.cold[a].rack = 10;
+    w.units.cold[prisme].rack = 6;
+    let e = dummy(&mut w, 60 + GUARD - 1, 0);
+    w.units.cold[e].stun = u16::MAX;
+    for s in [a, prisme] {
+        w.units.cold[s].stance = STANCE_CEASE;
+    }
+    steps(&mut w, 40);
+    assert_eq!(w.units.cold[a].rack, 6, "deux par seconde");
+    assert_eq!(w.units.cold[prisme].rack, 6, "le croiseur attend 30 cases");
+    // le rendu les fait partir de la coque, orientée comme au tir
+    assert!(w.projectiles.iter().any(|p| p.weapon as usize == W_DRONE && p.face == w.units.facing[a]));
+}
+
+/// Ses vaisseaux d'attaque reprennent leurs drones dans sa soute quand ils sont à bord, et là seulement.
+#[test]
+fn its_attack_ships_rearm_from_its_stock() {
+    let mut w = game();
+    let a = carrier(&mut w, 150, 3);
+    let out = put(&mut w, U_L_LAME, 0, 150, 12);
+    w.units.cold[a].rack_pause = true;
+    w.units.cold[a].rack = 5;
+    steps(&mut w, 20 * 3);
+    let mut racks: Vec<u8> = w.units.cold[a].cargo.iter().map(|&id| w.units.cold[slot_of(id)].rack).collect();
+    racks.sort_unstable();
+    assert_eq!((w.units.cold[a].rack, racks), (0, vec![1, 2, 2]), "un par seconde chacun, jusqu'au dernier");
+    assert_eq!(w.units.cold[out].rack, 0, "celui qui vole à côté ne prend rien");
 }
 
 #[test]

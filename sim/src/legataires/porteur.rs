@@ -16,8 +16,8 @@
 //! - Cible du moment (`prey`, choisie une fois par seconde) : celle que le joueur a désignée au vaisseau amiral si elle est à
 //!   GUARD cases de lui et que leurs canons peuvent la toucher, sinon l'ennemi le plus proche de lui.
 //! - À bord (`service`), une fois par seconde : REPAIR_PM ‰ de points de vie rendus, SHIELD_PM ‰ de bouclier rechargés, payés
-//!   en énergie comme partout (energie::UNIT_SHIELD_PER_E). Les drones ne se reprennent que quand le vaisseau amiral est près de la
-//!   Cité (munitions::DOCK) : il ne les fabrique pas.
+//!   en énergie comme partout (energie::UNIT_SHIELD_PER_E), et un drone repris dans la soute du vaisseau amiral, qui fabrique
+//!   les siens (munitions::rearm, munitions::make).
 //! - Embarquer (O_LOAD, clic droit) : les vaisseaux d'attaque viennent à lui et montent à bord (`dock`) ; hangars en
 //!   vol, ils se joignent à l'escorte. Débarquer (O_UNLOAD) : réglage HG_OUT.
 
@@ -33,8 +33,10 @@ pub const HG_AUTO: i32 = 0;
 pub const HG_OUT: i32 = 1;
 pub const HG_IN: i32 = 2;
 
-/// Distance au vaisseau amiral (cases) où ses vaisseaux d'attaque vont combattre, et secondes sans ennemi avant leur retour.
-pub const GUARD: i32 = 45;
+/// Distance au vaisseau amiral (cases) où ses drones et ses vaisseaux d'attaque vont combattre, et secondes sans ennemi avant
+/// le retour de ceux-ci. Plus loin que ses canons : sa coque de 10 cases de rayon se touche de loin, de 50 cases par un
+/// croiseur antiaérien.
+pub const GUARD: i32 = 52;
 pub const CALM: u32 = 10;
 /// Un départ toutes les LAUNCH_TICKS ticks (0,4 s).
 pub const LAUNCH_TICKS: u32 = 8;
@@ -157,8 +159,7 @@ fn watch(w: &mut World, a: usize) {
     }
 }
 
-/// Une fois par seconde : les vaisseaux à bord sont réparés, leur bouclier rechargé ; près de la Cité, ils reprennent des
-/// drones.
+/// Une fois par seconde : les vaisseaux à bord sont réparés, leur bouclier rechargé, et ils reprennent des drones.
 fn service(w: &mut World, a: usize) {
     let p = w.units.owner[a] as usize;
     for i in 0..w.units.cold[a].cargo.len() {
@@ -175,7 +176,7 @@ fn service(w: &mut World, a: usize) {
         w.players[p].purse[ENERGIE as usize] -= e;
         w.players[p].consumed[ENERGIE as usize] += e as u32;
         w.units.cold[t].shield += (e * per).min(want);
-        munitions::resupply(w, t);
+        munitions::rearm(w, t, a);
     }
 }
 
@@ -300,19 +301,20 @@ pub fn set(w: &mut World, a: usize, mode: i32) {
     }
 }
 
-/// Vaisseau amiral `a` neuf : les vaisseaux d'attaque compris dans son prix sont à bord, armés de leurs drones. Sans effet sur
-/// une autre unité.
+/// Vaisseau amiral `a` neuf : sa soute à drones est pleine, et les vaisseaux d'attaque compris dans son prix sont à bord, armés
+/// des leurs ; rien n'est pris au stock de la Cité. Sans effet sur une autre unité.
 pub fn crew(w: &mut World, a: usize) {
     if w.units.kind[a] != U_L_AMIRAL {
         return;
     }
     let p = w.units.owner[a];
+    w.units.cold[a].rack = munitions::rack(w, p, U_L_AMIRAL);
     for _ in 0..CREW.min(PLACES - w.units.cold[a].cargo.len()) {
         if w.players[p as usize].unit_count >= UNIT_CAP {
             return;
         }
         let id = w.spawn_unit(U_L_LAME, p, w.units.x[a], w.units.y[a]);
-        munitions::arm(w, slot_of(id));
+        w.units.cold[slot_of(id)].rack = munitions::rack(w, p, U_L_LAME);
         w.units.cold[slot_of(id)].carried_by = w.unit_id(a);
         w.units.cold[a].cargo.push(id);
     }

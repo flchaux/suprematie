@@ -633,8 +633,12 @@ pub struct UnitCold {
     /// Anciens : hangars du vaisseau amiral (legataires/porteur.rs) : [réglage (HG_…), secondes d'alerte restantes, cible de
     /// ses vaisseaux d'attaque + 1 (0 : aucune)]
     pub hangar: [u32; 3],
+    /// Anciens : drones que le vaisseau amiral fabrique à bord (legataires/munitions.rs) : points faits vers le suivant,
+    /// fabrication en pause
+    pub rack_work: u16,
+    pub rack_pause: bool,
 }
-crate::ser_struct!(UnitCold { orders, turret, cooldown, wtarget, stun, shield, shield_down, goal, stuck, best_dist, carried_by, cargo, deployed, timer, parent, children, work, flags, salvo_left, ready_tick, noprog, xp, lvl, last_hit, reveal; since 2: warp; since 3: pack, pack_recipe, pack_fuel; since 4: hold, supply_at; since 5: calm; since 8: mods, mod_job, mod_left; since 11: want; since 12: aboard; since 19: camp; since 24: requests; since 29: stance, post, hit_by, hit_tick; since 30: mines, smoke_at; since 33: reload; since 35: parasite, parasite_by; since 39: spin; since 40: hurt_at; since 47: rack; since 51: flip; since 52: auto; since 59: sent; since 60: rack_hold; since 66: pack_set; since 67: aims, hangar });
+crate::ser_struct!(UnitCold { orders, turret, cooldown, wtarget, stun, shield, shield_down, goal, stuck, best_dist, carried_by, cargo, deployed, timer, parent, children, work, flags, salvo_left, ready_tick, noprog, xp, lvl, last_hit, reveal; since 2: warp; since 3: pack, pack_recipe, pack_fuel; since 4: hold, supply_at; since 5: calm; since 8: mods, mod_job, mod_left; since 11: want; since 12: aboard; since 19: camp; since 24: requests; since 29: stance, post, hit_by, hit_tick; since 30: mines, smoke_at; since 33: reload; since 35: parasite, parasite_by; since 39: spin; since 40: hurt_at; since 47: rack; since 51: flip; since 52: auto; since 59: sent; since 60: rack_hold; since 66: pack_set; since 67: aims, hangar; since 68: rack_work, rack_pause });
 
 /// Niveau de vétérance maximal ; chaque niveau : +10 % de points de vie, +5 % de dégâts.
 pub const MAX_LVL: u8 = 5;
@@ -1683,6 +1687,10 @@ impl World {
                 // drones à bord (hash inchangé sans eux)
                 if u.cold[s].rack != 0 || u.cold[s].rack_hold {
                     h.add(u.cold[s].rack as u64 | (u.cold[s].rack_hold as u64) << 8 | 1 << 52);
+                }
+                // drones fabriqués à bord (hash inchangé sans eux)
+                if u.cold[s].rack_work != 0 || u.cold[s].rack_pause {
+                    h.add(u.cold[s].rack_work as u64 | (u.cold[s].rack_pause as u64) << 16 | 1 << 53);
                 }
                 // chariot mineur, fumigènes (hash inchangé sans eux)
                 if u.cold[s].mines != 0 || u.cold[s].smoke_at != 0 {

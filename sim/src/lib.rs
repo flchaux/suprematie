@@ -1071,6 +1071,8 @@ mod legataires_tourelles_tests;
 #[cfg(test)]
 mod legataires_flotte_tests;
 #[cfg(test)]
+mod legataires_batailles_tests;
+#[cfg(test)]
 mod legataires_porteur_tests;
 #[cfg(test)]
 mod legataires_modes_tests;

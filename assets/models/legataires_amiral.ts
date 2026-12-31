@@ -13,21 +13,27 @@
 //
 // Modèle unique au monde par joueur : son nombre de triangles n'est pas compté comme celui des autres unités
 // (packages/client/src/models/budget.ts, `flagship`).
-import type { Model } from "./types.ts";
+import type { Model, Vec3 } from "./types.ts";
 import { AFFUTS, armes } from "./amiral/armes.ts";
 import { cite } from "./amiral/cite.ts";
-import { coqueCentrale, dessousDeCoque } from "./amiral/coque.ts";
+import { coqueCentrale, dessousDeCoque, SABORDS } from "./amiral/coque.ts";
 import { hangars, SORTIES } from "./amiral/hangars.ts";
 import { poupe } from "./amiral/poupe.ts";
 import { BOUCHE_RAYON, proue } from "./amiral/proue.ts";
+
+/** Sabords des drones, droite puis gauche ; d'un départ au suivant, 7 sabords plus loin : ils ne sortent pas en file. */
+const drones = SABORDS.flatMap((_, i): { at: Vec3; tips: Vec3[] }[] => {
+  const [x, y, z] = SABORDS[(i * 7) % SABORDS.length];
+  return [{ at: [x, y, z], tips: [[0, 0, 0]] }, { at: [-x, y, z], tips: [[0, 0, 0]] }];
+});
 
 export const amiral: Model = {
   skin: "legat_satin",
   simpleAo: true,
   parts: [...coqueCentrale(), ...dessousDeCoque(), ...proue(), ...cite(), ...hangars(), ...poupe(), ...armes()],
-  // rang 0 : le rayon lourd ; les autres armes ont un affût par canon
+  // rang 0 : le rayon lourd ; les autres armes ont un affût par canon, les drones leurs sabords
   muzzles: { "0": [BOUCHE_RAYON] },
-  mounts: AFFUTS,
+  mounts: { ...AFFUTS, drones },
   // une sortie par place de hangar, dans l'ordre des places de la simulation (porteur.rs)
   exits: SORTIES,
 };

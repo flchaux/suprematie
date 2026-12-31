@@ -18,9 +18,9 @@ export interface HangarInfo {
 
 /** Réglages des hangars : libellé et bulle. */
 export const HANGAR_CHOICES: { v: number; label: string; tip: string }[] = [
-  { v: HANGAR.AUTO, label: "Automatique", tip: "Les vaisseaux d'attaque sortent dès qu'un ennemi au sol ou sur l'eau est vu à 45 cases, et rentrent quand il n'y en a plus depuis 10 secondes. Halte au feu : ils restent à bord" },
+  { v: HANGAR.AUTO, label: "Automatique", tip: "Les vaisseaux d'attaque sortent dès qu'un ennemi au sol ou sur l'eau est vu à 52 cases, et rentrent quand il n'y en a plus depuis 10 secondes. Halte au feu : ils restent à bord" },
   { v: HANGAR.OUT, label: "En vol", tip: "Tous les vaisseaux d'attaque sortent et escortent le vaisseau amiral ; ils ne rentrent que pour être réparés" },
-  { v: HANGAR.IN, label: "À bord", tip: "Tous les vaisseaux d'attaque rentrent et restent à bord : réparés de 4 % et boucliers rechargés de 10 % par seconde" },
+  { v: HANGAR.IN, label: "À bord", tip: "Tous les vaisseaux d'attaque rentrent et restent à bord : réparés de 4 % et boucliers rechargés de 10 % par seconde, drones repris dans la soute du vaisseau amiral" },
 ];
 
 /** Vaisseaux amiraux d'une sélection : leurs identifiants (absents d'une sélection résumée) et leur nombre. */

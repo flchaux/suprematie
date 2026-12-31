@@ -81,9 +81,9 @@ fn the_flagship_carries_the_link_around_it() {
 fn the_flagship_carries_drones_and_launches_two_a_second() {
     let mut w = game();
     w.players[0].set_tech(T_L_AIGUILLES);
-    assert_eq!(munitions::rack(&w, 0, U_L_AMIRAL), 12);
-    w.players[0].set_tech(T_L_ESSAIMS);
     assert_eq!(munitions::rack(&w, 0, U_L_AMIRAL), 24);
+    w.players[0].set_tech(T_L_ESSAIMS);
+    assert_eq!(munitions::rack(&w, 0, U_L_AMIRAL), 48);
     let d = inward(&w);
     let a = put(&mut w, U_L_AMIRAL, 0, 6 * d, 0);
     w.units.cold[a].rack = 5;

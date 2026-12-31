@@ -87,7 +87,7 @@ describe("stand de tir : rendu", () => {
 
   it("drones des Anciens : la soute du croiseur et de l'amiral (data_json), tirée à la cadence de la simulation", () => {
     expect(unit("l_prisme").droneBay).toEqual([6, 1, 30, 10, 1200]);
-    expect(unit("l_amiral").droneBay).toEqual([12, 1, 30, 10, 1200]);
+    expect(unit("l_amiral").droneBay).toEqual([24, 1, 52, 10, 1200]);
     expect(unit("l_lame").droneBay?.[0]).toBe(2);
     expect(unit("cite").droneBay?.[2]).toBe(45);
     expect(data.units[0].droneBay ?? null).toBeNull();

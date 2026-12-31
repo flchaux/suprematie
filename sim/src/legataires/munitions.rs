@@ -15,10 +15,15 @@
 //!   hangars, un vaisseau prend d'un coup ce qu'il peut emporter dans le stock de la Cité (`arm`). Ensuite, il ne se
 //!   réapprovisionne que près de la Cité, à DOCK cases au plus de son centre : un drone par seconde (ni ailleurs dans le
 //!   lien, ni près du vaisseau amiral). Ils tirent leurs drones sur les ennemis vus à SHIP_RANGE cases d'eux.
+//! - Le vaisseau amiral fait comme la Cité (31 décembre 2026, demandé par l'utilisateur) : il fabrique ses drones à bord,
+//!   où qu'il soit, à l'allure d'une Cité qui a toutes ses forges (`ship_rate`), au même prix, et les tire à porteur::GUARD
+//!   cases. Il sort des hangars la soute pleine (AMIRAL_DRONES ; porteur::crew). Ses vaisseaux d'attaque reprennent les
+//!   leurs dans sa soute quand ils sont à bord (`rearm`).
 //! - « Drones retenus » : la Cité (`Cite::drone_hold`, avec ses avant-postes) et chaque vaisseau (`UnitCold::rack_hold`,
 //!   ordre O_L_RACK) ont chacun leur réglage (23 décembre 2026 ; avant, celui de la Cité retenait aussi ses vaisseaux).
 //!   Un vaisseau qui retient ses drones se réapprovisionne toujours.
-//! - Fabrication en pause (`Cite::drone_pause`) : le drone en cours garde son avancement, rien n'est payé.
+//! - Fabrication en pause (`Cite::drone_pause`, `UnitCold::rack_pause`) : le drone en cours garde son avancement, rien
+//!   n'est payé.
 //! - Usage du stock (`Cite::drone_use`) : partagé (USE_SHARED), gardé pour la Cité (USE_CITE : les vaisseaux n'y
 //!   prennent rien, ni à leur sortie des hangars ni près de la Cité) ou laissé aux vaisseaux (USE_SHIPS : la Cité n'en
 //!   tire pas, ses vaisseaux continuent).
@@ -54,6 +59,8 @@ pub const MIN_LOSS: i32 = 100;
 /// `Projectile::gun` d'un drone reparti après un contact : le rendu le fait partir du point d'impact, pas d'une bouche.
 pub const GUN_BOUNCE: u8 = 255;
 pub const SHIP_RANGE: i32 = 30;
+/// Soute à drones du vaisseau amiral (12 avant le 31 décembre 2026).
+pub const AMIRAL_DRONES: u8 = 24;
 /// Distance au centre de la Cité (cases) où un vaisseau reprend des drones à son stock.
 pub const DOCK: i32 = 16;
 
@@ -68,8 +75,15 @@ pub const USE_SHARED: u8 = 0;
 pub const USE_CITE: u8 = 1;
 pub const USE_SHIPS: u8 = 2;
 
-/// Ce qui arrête la fabrication (`block`, fiche de la Cité) : rien, recherche Drones manquante, pause, stock plein,
-/// Cité sous l'eau, masse ou énergie manquante pour payer le drone prêt.
+/// Réglages de l'ordre O_L_RACK (`set`) : un vaisseau tire ses drones ou les retient ; le vaisseau amiral en fabrique, ou la
+/// fabrication est en pause.
+pub const RACK_FIRE: i32 = 0;
+pub const RACK_HOLD: i32 = 1;
+pub const RACK_MAKE: i32 = 2;
+pub const RACK_PAUSE: i32 = 3;
+
+/// Ce qui arrête la fabrication (`block`, fiche de la Cité ; `ship_block`, fiche du vaisseau amiral) : rien, recherche
+/// Drones manquante, pause, stock plein, Cité sous l'eau, masse ou énergie manquante pour payer le drone prêt.
 pub const BLOCK_NONE: u8 = 0;
 pub const BLOCK_TECH: u8 = 1;
 pub const BLOCK_PAUSE: u8 = 2;
@@ -84,7 +98,7 @@ pub fn bay(kind: u16) -> Option<(u8, u8, i32)> {
     match kind {
         U_L_LAME => Some((2, DRONE_SALVO as u8, SHIP_RANGE)),
         U_L_PRISME => Some((6, DRONE_SALVO as u8, SHIP_RANGE)),
-        U_L_AMIRAL => Some((12, DRONE_SALVO as u8, SHIP_RANGE)),
+        U_L_AMIRAL => Some((AMIRAL_DRONES, DRONE_SALVO as u8, porteur::GUARD)),
         k if is_cite(k) => Some((DRONES_BASE as u8, DRONE_SALVO as u8, DRONE_RANGE)),
         _ => None,
     }
@@ -135,41 +149,72 @@ pub fn cap(w: &World, s: usize) -> i32 {
     DRONES_BASE + soute + DRONES_PER_DALLE * batiments::of_unit(w, s).1 + DRONES_PER_FORGE * forges(w, p)
 }
 
-/// Points de fabrication gagnés par seconde par le joueur `p`.
-pub fn rate(w: &World, p: u8) -> u16 {
+/// Points de fabrication gagnés par seconde par le joueur `p` avec `n` forges.
+fn pace(w: &World, p: u8, n: i32) -> u16 {
     let essaims = if w.players[p as usize].has_tech(T_L_ESSAIMS) { WORK_ESSAIMS } else { 0 };
-    WORK_BASE + essaims + WORK_FORGE * forges(w, p) as u16
+    WORK_BASE + essaims + WORK_FORGE * n as u16
 }
 
-/// Une fois par seconde : la fabrication avance, et un drone est payé et rangé s'il est prêt.
+/// Points de fabrication gagnés par seconde par la Cité du joueur `p`.
+pub fn rate(w: &World, p: u8) -> u16 {
+    pace(w, p, forges(w, p))
+}
+
+/// Points de fabrication gagnés par seconde à bord du vaisseau amiral du joueur `p` : il a ses forges, autant que la Cité
+/// au mieux.
+pub fn ship_rate(w: &World, p: u8) -> u16 {
+    pace(w, p, FORGES_MAX)
+}
+
+/// Une seconde de fabrication pour le joueur `p`, `work` points faits et `rate` de plus (Cité, avant-poste, vaisseau
+/// amiral) : rend les points faits, et si un drone est prêt et payé sur le compte. Sans de quoi le payer, il attend.
+pub fn forge(w: &mut World, p: u8, work: u16, rate: u16) -> (u16, bool) {
+    let work = (work + rate).min(DRONE_WORK);
+    if work < DRONE_WORK || unpaid(w, p, work) != BLOCK_NONE {
+        return (work, false);
+    }
+    debit::spend(w, p, MASSE, DRONE_M);
+    debit::spend(w, p, ENERGIE, DRONE_E);
+    (0, true)
+}
+
+/// Ce qui manque au compte du joueur `p` pour payer un drone prêt (BLOCK_MASSE, BLOCK_ENERGIE ; BLOCK_NONE : rien, ou
+/// le drone n'est pas prêt).
+fn unpaid(w: &World, p: u8, work: u16) -> u8 {
+    let purse = &w.players[p as usize].purse;
+    if work < DRONE_WORK {
+        BLOCK_NONE
+    } else if purse[MASSE as usize] < DRONE_M {
+        BLOCK_MASSE
+    } else if purse[ENERGIE as usize] < DRONE_E {
+        BLOCK_ENERGIE
+    } else {
+        BLOCK_NONE
+    }
+}
+
+/// La fabrication avance-t-elle malgré `block` ? (Un drone prêt que le compte ne paie pas attend, et part dès qu'il peut.)
+fn runs(block: u8) -> bool {
+    matches!(block, BLOCK_NONE | BLOCK_MASSE | BLOCK_ENERGIE)
+}
+
+/// Une fois par seconde, Cité `s` : la fabrication avance, et un drone est payé et rangé s'il est prêt.
 pub fn second(w: &mut World, k: usize, s: usize) {
     let p = w.units.owner[s];
-    if !matches!(block(w, k, s), BLOCK_NONE | BLOCK_MASSE | BLOCK_ENERGIE) {
+    if !runs(block(w, k, s)) {
         return;
     }
-    let r = rate(w, p);
+    let (work, ready) = forge(w, p, w.cites[k].drone_work, rate(w, p));
     let c = &mut w.cites[k];
-    c.drone_work = (c.drone_work + r).min(DRONE_WORK);
-    if c.drone_work < DRONE_WORK {
-        return;
-    }
-    let pl = &mut w.players[p as usize];
-    if pl.purse[MASSE as usize] >= DRONE_M && pl.purse[ENERGIE as usize] >= DRONE_E {
-        pl.purse[MASSE as usize] -= DRONE_M;
-        pl.purse[ENERGIE as usize] -= DRONE_E;
-        pl.consumed[MASSE as usize] += DRONE_M as u32;
-        pl.consumed[ENERGIE as usize] += DRONE_E as u32;
-        w.cites[k].drones += 1;
-        w.cites[k].drone_work = 0;
-    }
+    c.drone_work = work;
+    c.drones += ready as u16;
 }
 
 /// Ce qui arrête la fabrication des drones de la Cité `s` (indice `k` dans `World::cites`) : BLOCK_….
 pub fn block(w: &World, k: usize, s: usize) -> u8 {
     let p = w.units.owner[s];
     let c = &w.cites[k];
-    let pl = &w.players[p as usize];
-    if !pl.has_tech(T_L_AIGUILLES) {
+    if !w.players[p as usize].has_tech(T_L_AIGUILLES) {
         BLOCK_TECH
     } else if c.drone_pause {
         BLOCK_PAUSE
@@ -177,13 +222,35 @@ pub fn block(w: &World, k: usize, s: usize) -> u8 {
         BLOCK_FULL
     } else if pouvoirs::submerged(w, s) {
         BLOCK_WATER
-    } else if c.drone_work >= DRONE_WORK && pl.purse[MASSE as usize] < DRONE_M {
-        BLOCK_MASSE
-    } else if c.drone_work >= DRONE_WORK && pl.purse[ENERGIE as usize] < DRONE_E {
-        BLOCK_ENERGIE
     } else {
-        BLOCK_NONE
+        unpaid(w, p, c.drone_work)
     }
+}
+
+/// Ce qui arrête la fabrication à bord du vaisseau amiral `s` : BLOCK_… (jamais la recherche Drones : la sienne la
+/// demande).
+pub fn ship_block(w: &World, s: usize) -> u8 {
+    let p = w.units.owner[s];
+    let c = &w.units.cold[s];
+    if c.rack_pause {
+        BLOCK_PAUSE
+    } else if c.rack >= rack(w, p, w.units.kind[s]) {
+        BLOCK_FULL
+    } else {
+        unpaid(w, p, c.rack_work)
+    }
+}
+
+/// Une fois par seconde, vaisseau amiral `s` : la fabrication avance à bord, où qu'il soit.
+fn make(w: &mut World, s: usize) {
+    let p = w.units.owner[s];
+    if !runs(ship_block(w, s)) {
+        return;
+    }
+    let (work, ready) = forge(w, p, w.units.cold[s].rack_work, ship_rate(w, p));
+    let c = &mut w.units.cold[s];
+    c.rack_work = work;
+    c.rack += ready as u8;
 }
 
 /// Drones du joueur `p` en vol (projectiles W_DRONE, partis de la Cité ou de ses vaisseaux).
@@ -248,19 +315,37 @@ pub fn resupply(w: &mut World, s: usize) {
     }
 }
 
+/// Le vaisseau `t`, à bord du vaisseau amiral `a`, prend un drone dans sa soute s'il lui en manque ; quand elle est vide, au
+/// stock de la Cité si elle est proche.
+pub fn rearm(w: &mut World, t: usize, a: usize) {
+    if w.units.cold[t].rack >= rack(w, w.units.owner[t], w.units.kind[t]) {
+        return;
+    }
+    if w.units.cold[a].rack > 0 {
+        w.units.cold[a].rack -= 1;
+        w.units.cold[t].rack += 1;
+    } else {
+        resupply(w, t);
+    }
+}
+
 /// Lame, Prisme ou vaisseau amiral `s` (à chaque tick, appelé par la boucle des unités) : près de la Cité, il prend un
-/// drone par seconde à son stock ; il tire ses drones sur les ennemis proches.
+/// drone par seconde à son stock ; le vaisseau amiral fabrique les siens ; il tire ses drones sur les ennemis proches.
 pub fn ship(w: &mut World, s: usize) {
-    if bay(w.units.kind[s]).is_none() || lien::cite(w, w.units.owner[s]).is_none() {
+    let amiral = w.units.kind[s] == U_L_AMIRAL;
+    let Some((_, salvo, range)) = bay(w.units.kind[s]) else { return };
+    if !amiral && lien::cite(w, w.units.owner[s]).is_none() {
         return;
     }
     if (w.tick + s as u32).is_multiple_of(RESUPPLY) {
+        if amiral {
+            make(w, s);
+        }
         resupply(w, s);
     }
     if (w.tick + s as u32).is_multiple_of(DRONE_PERIOD) && !w.units.cold[s].rack_hold && w.units.cold[s].rack > 0 {
-        let salvo = bay(w.units.kind[s]).map_or(1, |b| b.1 as usize);
-        let n = (w.units.cold[s].rack as usize).min(salvo);
-        let shot = fire(w, s, SHIP_RANGE, n);
+        let n = (w.units.cold[s].rack as usize).min(salvo as usize);
+        let shot = fire(w, s, range, n);
         w.units.cold[s].rack -= shot as u8;
     }
 }
@@ -271,7 +356,14 @@ fn fire(w: &mut World, s: usize, range: i32, n: usize) -> usize {
     let p = w.units.owner[s];
     let (x, y) = (w.units.x[s], w.units.y[s]);
     let src = w.unit_id(s);
-    fire_from(w, p, x, y, src, range, n)
+    let p0 = w.projectiles.len();
+    let shot = fire_from(w, p, x, y, src, range, n);
+    // (rendu : ils partent des sabords d'une coque orientée ainsi)
+    let face = w.units.facing[s];
+    for d in &mut w.projectiles[p0..] {
+        d.face = face;
+    }
+    shot
 }
 
 /// Tire jusqu'à `n` drones du joueur `p` depuis le point (x, y) (tireur `src`, NONE pour un bâtiment : avant-poste),
@@ -399,11 +491,18 @@ pub fn order(w: &mut World, k: usize, a: i32, args: [i32; 4]) -> bool {
     true
 }
 
-/// Ordre `O_L_RACK` : le vaisseau `s` retient ses drones (`on`) ou les tire. Sans effet sur une unité qui n'en emporte
-/// pas.
-pub fn hold(w: &mut World, s: usize, on: bool) {
-    if rack(w, w.units.owner[s], w.units.kind[s]) > 0 {
-        w.units.cold[s].rack_hold = on;
+/// Ordre `O_L_RACK` : réglage `a` (RACK_…) des drones du vaisseau `s`. Sans effet sur une unité qui n'en emporte pas, ni
+/// pour un réglage qu'elle n'a pas.
+pub fn set(w: &mut World, s: usize, a: i32) {
+    let kind = w.units.kind[s];
+    if rack(w, w.units.owner[s], kind) == 0 {
+        return;
+    }
+    let c = &mut w.units.cold[s];
+    match a {
+        RACK_FIRE | RACK_HOLD => c.rack_hold = a == RACK_HOLD,
+        RACK_MAKE | RACK_PAUSE if kind == U_L_AMIRAL => c.rack_pause = a == RACK_PAUSE,
+        _ => {}
     }
 }
 
@@ -415,7 +514,7 @@ pub fn upgrade_holds(w: &mut World) {
         let p = w.units.owner[c];
         for s in 0..w.units.alive.len() {
             if w.units.alive[s] && w.units.owner[s] == p {
-                hold(w, s, true);
+                set(w, s, RACK_HOLD);
             }
         }
     }
@@ -451,4 +550,14 @@ pub fn info(w: &World, s: usize) -> String {
         Some(_) => SHIP_LOADING,
     };
     format!("[{},{},{},{},{},{},{},{},{}]", w.units.cold[s].rack, max, near as u8, DOCK, (w.tick + s as u32) % RESUPPLY, RESUPPLY, stock, state, w.units.cold[s].rack_hold as u8)
+}
+
+/// Fabrication à bord, pour la fiche du vaisseau amiral `s` : points faits vers le drone suivant, points par seconde, en
+/// pause, ce qui l'arrête (BLOCK_…) ; null pour une autre unité.
+pub fn forge_info(w: &World, s: usize) -> String {
+    if w.units.kind[s] != U_L_AMIRAL {
+        return "null".into();
+    }
+    let c = &w.units.cold[s];
+    format!("{{\"work\":{},\"rate\":{},\"pause\":{},\"block\":{}}}", c.rack_work, ship_rate(w, w.units.owner[s]), c.rack_pause, ship_block(w, s))
 }

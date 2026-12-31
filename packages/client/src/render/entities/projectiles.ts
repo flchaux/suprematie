@@ -11,7 +11,7 @@ import { blastStrength } from "../effects.ts";
 import { surfaceAt } from "../biomes.ts";
 import { SURFACE_STYLE } from "../marksData.ts";
 import { parseCond, type BuiltModel } from "../../models/generator.ts";
-import { muzzlesOf, mountsOf, weaponSlot } from "../muzzles.ts";
+import { DRONE_PORTS, dronePort, muzzlesOf, mountsOf, weaponSlot } from "../muzzles.ts";
 import { SPIDER_MUZZLE } from "../../../../../assets/models/experimentales/spider.ts";
 import { DRONE_P, dronePoint, droneSeed } from "../dronePath.ts";
 import { SLAB_TOP } from "../../game/subSelect.ts";
@@ -35,7 +35,8 @@ export interface ProjMeshes {
  * Bouches d'une arme d'un type d'unité, en cases (repère du modèle à l'échelle ; x, y, z à la suite) : `tips`, bouches
  * tournées vers le tir, `per` par canon ; `mounts`, centres des affûts répartis sur l'unité (un par
  * canon, tournés selon l'orientation du tireur ; null : bouches autour du centre de l'unité) ; `first` et `guns` :
- * rang du premier canon de l'arme et nombre de ses canons (render/muzzles.ts, `weaponSlot`).
+ * rang du premier canon de l'arme et nombre de ses canons (render/muzzles.ts, `weaponSlot`) ; `ports` : les affûts sont les
+ * sabords des drones, l'un après l'autre (`dronePort`).
  */
 export interface MuzzleAim {
   tips: Float32Array;
@@ -43,6 +44,7 @@ export interface MuzzleAim {
   mounts: Float32Array | null;
   first: number;
   guns: number;
+  ports: boolean;
 }
 /**
  * Origine d'un rayon prolongé (cases) : hauteur, avancée vers la cible, `air` si elle suit l'altitude du porteur, écart
@@ -222,21 +224,22 @@ export function drawProjectiles(e: ProjHost, ctx: ProjCtx): void {
       const tips = mz.tips;
       const n = tips.length / 3;
       const per = Math.min(n, mz.per);
-      const gun = Math.min(mz.guns - 1, Math.max(0, projGun(buf[o + 7]) - mz.first));
-      const turn = per > 1 ? (((f.tick - (buf[o + 4] & 0xffff) + ((buf[o + 4] >>> 16) & 0xffff)) % per) + per) % per : 0;
+      const face = projFace(buf[o + 7]);
       const nm = mz.mounts ? mz.mounts.length / 3 : 0;
+      const ux = (x1 - x0) / d00;
+      const uz = (z1 - z0) / d00;
+      // (la droite de la coque : +x du modèle, l'avant vers +z)
+      const gun = mz.ports ? dronePort(nm, f.tick - (buf[o + 4] & 0xffff), ux * Math.sin(face) - uz * Math.cos(face)) : Math.min(mz.guns - 1, Math.max(0, projGun(buf[o + 7]) - mz.first));
+      const turn = per > 1 ? (((f.tick - (buf[o + 4] & 0xffff) + ((buf[o + 4] >>> 16) & 0xffff)) % per) + per) % per : 0;
       // affûts : les bouches de l'affût du canon, à la suite ; sans affûts, le canon g prend les bouches g, g + canons…
       // (bouches listées droite, gauche, droite… : chaque canon garde son côté)
       const b = ((nm ? (gun % nm) * per + turn : gun + turn * mz.guns) % n) * 3;
-      const ux = (x1 - x0) / d00;
-      const uz = (z1 - z0) / d00;
       sx = x0 + tips[b] * uz + tips[b + 2] * ux;
       sz = z0 - tips[b] * ux + tips[b + 2] * uz;
       let my = 0;
       if (mz.mounts) {
         // affût réparti sur l'unité : il suit l'orientation du tireur au tir, sa bouche la direction du tir
         const m = (gun % nm) * 3;
-        const face = projFace(buf[o + 7]);
         const fx = Math.cos(face);
         const fz = Math.sin(face);
         sx += mz.mounts[m] * fz + mz.mounts[m + 2] * fx;
@@ -619,17 +622,19 @@ function muzzleOf(e: ProjHost, kind: number, wi: number): MuzzleAim | null {
     ps.forEach((p, i) => out.set([p.x * sc, p.y * sc, p.z * sc], i * 3));
     return out;
   };
-  const mounts = mountsOf(km.built, k);
+  // (drones de la soute : par les sabords du modèle, s'il en a)
+  const ports = e.data.weapons[wi]?.drone ? mountsOf(km.built, DRONE_PORTS) : null;
+  const mounts = ports ?? mountsOf(km.built, k);
   let out: MuzzleAim | null = null;
   if (mounts) {
     // autant de bouches par affût (les moins nombreuses), à la suite
     const per = Math.min(...mounts.map((m) => m.tips.length));
-    out = { tips: flat(mounts.flatMap((m) => m.tips.slice(0, per))), per, mounts: flat(mounts.map((m) => m.at)), first: slot.first, guns: slot.guns };
+    out = { tips: flat(mounts.flatMap((m) => m.tips.slice(0, per))), per, mounts: flat(mounts.map((m) => m.at)), first: slot.first, guns: slot.guns, ports: !!ports };
   } else {
     const pts = muzzlesOf(km.built, k);
     // plusieurs canons : chacun sa part des bouches, une sur `guns` (canons jumelés : deux bouches par canon)
     const per = Math.max(1, Math.floor(pts.length / slot.guns));
-    if (pts.length) out = { tips: flat(pts), per, mounts: null, first: slot.first, guns: slot.guns };
+    if (pts.length) out = { tips: flat(pts), per, mounts: null, first: slot.first, guns: slot.guns, ports: false };
   }
   e.muzzleFrom.set(key, out);
   return out;

@@ -28,7 +28,14 @@ export function recallSelected(c: GameClient): void {
 export function rackHoldSelected(c: GameClient, on: boolean): void {
   const { ids } = droneCarriers(c.data!.units, c.selectedUnits());
   if (!ids.length) return;
-  c.cmd(Ord.rackHold(on, ids));
+  c.cmd(Ord.rack(on ? Ord.RACK.HOLD : Ord.RACK.FIRE, ids));
+  sfx.confirm();
+}
+/** Anciens : les vaisseaux amiraux sélectionnés arrêtent la fabrication de leurs drones (`on`) ou la relancent. */
+export function rackPauseSelected(c: GameClient, on: boolean): void {
+  const { ids } = flagships(c.data!.units, c.selectedUnits());
+  if (!ids.length) return;
+  c.cmd(Ord.rack(on ? Ord.RACK.PAUSE : Ord.RACK.MAKE, ids));
   sfx.confirm();
 }
 /** Anciens : les unités sélectionnées qui ont deux modes volent (`fly`) ou rasent le sol (render/unitMode.ts). */

@@ -43,10 +43,11 @@ describe("modèle", () => {
     expect(unitSize(def)).toBeGreaterThan(20);
     expect(def.radius).toBeGreaterThan(6 * cruiser.radius);
     expect(built.exits).toHaveLength(12);
-    // une bouche pour le rayon lourd, un affût par canon des trois autres armes
-    const mounts = Object.values(built.mounts ?? {}).flat().length;
+    // une bouche pour le rayon lourd, un affût par canon des trois autres armes ; les drones, eux, ont leurs sabords
+    const { drones, ...guns } = built.mounts ?? {};
     expect(def.weapons).toHaveLength(31);
-    expect((built.muzzles?.["0"] ?? []).length + mounts).toBe(31);
+    expect((built.muzzles?.["0"] ?? []).length + Object.values(guns).flat().length).toBe(31);
+    expect(drones).toHaveLength(48);
     // beaucoup de détails de près, une version allégée de loin
     expect(built.triangles).toBeGreaterThan(150000);
     expect(built.trianglesLo).toBeLessThan(60000);

@@ -42,6 +42,7 @@
   import { aboardCap, cargoGroups, cartJobText, cartsFullText, hitchTitle, rampButton } from "../game/soute.ts";
   import { modeState } from "../render/unitMode.ts";
   import { droneCarriers, rackHeld, rackState } from "../game/citeDrones.ts";
+  import FlagshipDrones from "./FlagshipDrones.svelte";
   import { FLAGSHIP } from "../game/hangar.ts";
   import HangarRow from "./HangarRow.svelte";
   import OutpostPanel from "./OutpostPanel.svelte";
@@ -1677,7 +1678,10 @@
       {@const gm = ui.unitInfo.guerilla}
       <span class="small" title="Mines à charge creuse à bord ; à l'arrêt près d'une soute, de l'Arche ou d'un atelier, il en recharge une toutes les 5 s, payée sur place"><Icon name="mine" size={13} /> Mines à bord : <b class="num">{gm.mines} / {gm.minesMax}</b>{#if (gm.reload ?? -1) >= 0}<span class="dim"> · recharge {Math.min(100, gm.reload ?? 0)} % (5 s par mine)</span>{/if}</span>
     {/if}
-    {#if total === 1 && ui.unitInfo?.rack}
+    {#if total === 1 && ui.unitInfo?.rack && ui.unitInfo.droneForge}
+      <!-- vaisseau amiral des Anciens : il fabrique ses drones à bord -->
+      <FlagshipDrones rk={ui.unitInfo.rack} fg={ui.unitInfo.droneForge} />
+    {:else if total === 1 && ui.unitInfo?.rack}
       {@const rk = ui.unitInfo.rack}
       {@const rs = rackState(rk)}
       <!-- vaisseau porteur des Anciens : drones à bord, recharge près de la Cité (game/citeDrones.ts) -->

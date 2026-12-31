@@ -13,6 +13,10 @@ const data = JSON.parse(sim.dataJson()) as GameData;
 const kind = (key: string): number => data.units.findIndex((u) => u.key === key);
 const def = (key: string) => data.units[kind(key)];
 
+it("les vaisseaux d'attaque sortent à la distance où il tire ses drones", () => {
+  expect(HANGAR_CHOICES[0].tip).toContain(`vu à ${def(FLAGSHIP).droneBay![2]} cases`);
+});
+
 describe("clic droit sur un vaisseau de la flotte", () => {
   const sel = [{ id: 1, kind: kind(WING) }, { id: 2, kind: kind("l_prisme") }, { id: 3, kind: kind(WING) }];
 

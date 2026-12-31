@@ -2,8 +2,8 @@
 // découpées ; de chaque bord, une tranchée de fenêtres entre deux rangs de plaques, et sous la ceinture les sabords des
 // drones. Dessus, le pont principal, puis la terrasse des batteries et le socle de la cité, chacun en retrait du
 // précédent. Dessous, la quille et les anneaux d'antigravité.
-import type { Part } from "../types.ts";
-import { anneau, bouts, boite, coque, dalle, dessus, fenetres, fin, flancs, fut, miroir, plaquer, plat, poser, PONT, QUILLE, q, rangee, semer, SOCLE, sur, sym, TERRASSE, zoneDe, angles, type Contour, type Extra, type Flanc } from "./commun.ts";
+import type { Part, Vec3 } from "../types.ts";
+import { anneau, bouts, boite, coque, dalle, dessus, fenetres, fin, flancs, fut, miroir, plaquer, plat, poser, PONT, QUILLE, q, rangee, semer, SOCLE, sur, sym, TERRASSE, zoneDe, angles, type Contour, type Extra, type Flanc, type Pan } from "./commun.ts";
 
 /** Coque vue de dessus (moitié droite, de la poupe vers la proue). */
 export const COQUE: Contour = [[1.28, -5.2], [1.6, -4.9], [1.62, -4.1], [1.84, -3.75], [1.88, -1.3], [1.64, -0.85], [1.6, 0.7], [1.36, 1.5], [1.16, 2.7], [0.98, 3.5], [0.7, 4.25]];
@@ -13,6 +13,18 @@ const TALUS = 0.34;
 export const PONT_P: Contour = [[1.0, -5.0], [1.24, -4.72], [1.26, -4.0], [1.46, -3.62], [1.5, -1.38], [1.27, -0.95], [1.23, 0.6], [1.0, 1.4], [0.82, 2.7], [0.66, 3.4], [0.42, 3.95]];
 export const TERRASSE_P: Contour = [[0.92, -4.9], [1.08, -4.6], [1.2, -3.5], [1.22, -1.5], [1.0, -1.0], [0.96, 0.35], [0.66, 1.25]];
 export const SOCLE_P: Contour = [[0.74, -4.3], [0.94, -4.05], [0.98, -1.75], [0.8, -1.3], [0.72, -0.5], [0.45, 0.1]];
+
+/** Sabords des drones, dans les longs pans du bas : écart de l'un à l'autre, nombre et place du premier le long du pan `b`. */
+const PAS = 0.17;
+const file = (b: Pan): { n: number; s0: number } => {
+  const n = b.l > 1.1 ? Math.floor((b.l - 0.3) / PAS) : 0;
+  return { n, s0: (b.l - (n - 1) * PAS) / 2 };
+};
+/** Bouches des sabords du côté droit, de la proue vers la poupe : les drones en partent (`mounts.drones` du modèle). */
+export const SABORDS: Vec3[] = flancs(COQUE, QUILLE, PONT, TALUS).flatMap(({ bas }) => {
+  const { n, s0 } = file(bas);
+  return Array.from({ length: n }, (_, i) => sur(bas, s0 + i * PAS, bas.h * 0.66, 0.06));
+});
 
 /** Bardage d'un côté de coque : deux rangs de plaques, la tranchée de fenêtres entre eux. */
 function barder(f: Flanc, graine: number): Part[] {
@@ -61,12 +73,12 @@ export function coqueCentrale(): Part[] {
     // dessous : grandes plaques d'acier
     out.push(...plaquer(f.bas, zoneDe(f.bas, 0.015, f.g, f.d, 0, f.bas.h, true), { cote: 0.55, graine: 301 + i * 7, couleurs: ["steel", "metal", "light"], part: 0.7, fin: 0.5, extra: miroir }));
     // sabords des drones : tubes d'acier à cœur d'ambre, dans les longs pans du bas
-    if (f.bas.l > 1.1) {
-      const b = f.bas, m = Math.floor((b.l - 0.3) / 0.17), s0 = (b.l - (m - 1) * 0.17) / 2;
+    const b = f.bas, { n: m, s0 } = file(b);
+    if (m) {
       const axe = angles(b.u, b.n, [-b.v[0], -b.v[1], -b.v[2]]);
-      const pas: [number, number, number] = [q(b.u[0] * 0.17), q(b.u[1] * 0.17), q(b.u[2] * 0.17)];
+      const pas: [number, number, number] = [q(b.u[0] * PAS), q(b.u[1] * PAS), q(b.u[2] * PAS)];
       out.push(
-        poser(b, b.l / 2, b.h * 0.66, m * 0.17 + 0.05, 0.15, 0.035, "steel", miroir, 0.01),
+        poser(b, b.l / 2, b.h * 0.66, m * PAS + 0.05, 0.15, 0.035, "steel", miroir, 0.01),
         { shape: "lathe", sides: 12, profile: [[0.056, 0], [0.056, 0.03], [0.042, 0.03], [0.042, 0.004], [0, 0.004]], pos: sur(b, s0, b.h * 0.66, 0.03), rot: axe, color: "dark", repeat: { count: m, step: pas }, ...miroir, ...fin },
         { shape: "cylinder", sides: 10, radius: 0.036, height: 0.012, pos: sur(b, s0, b.h * 0.66, 0.045), rot: axe, color: "amber", repeat: { count: m, step: pas }, ...miroir, ...fin },
       );

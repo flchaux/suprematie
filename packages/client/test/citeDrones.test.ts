@@ -1,8 +1,9 @@
-// Cadre « Drones » de la Cité des Anciens et ligne « Drones à bord » des vaisseaux porteurs (game/citeDrones.ts).
+// Cadre « Drones » de la Cité et du vaisseau amiral des Anciens, ligne « Drones à bord » des autres vaisseaux porteurs
+// (game/citeDrones.ts).
 import { describe, expect, it } from "vitest";
 import { ENERGIE, MASSE, O, CITE_ACT } from "@supreme/shared";
 import * as Ord from "@supreme/shared/orders.ts";
-import { BLOCK, DRONE_USE, SHIP, USE_CHOICES, droneEta, droneFlow, droneProgress, droneStatus, droneCarriers, droneUseText, rackHeld, rackState } from "../src/game/citeDrones.ts";
+import { BLOCK, DRONE_USE, SHIP, USE_CHOICES, droneEta, droneFlow, droneProgress, droneStatus, droneCarriers, droneUseText, rackHeld, rackState, shipForge, shipForgeText } from "../src/game/citeDrones.ts";
 
 const base = { drones: 3, droneCap: 10, droneWork: 40, droneRate: 5, droneHold: false, dronePause: false, droneUse: 0, droneBlock: BLOCK.NONE, masse: 500, energie: 500 };
 
@@ -49,6 +50,31 @@ describe("fabrication des drones de la Cité", () => {
   it("les ordres de pause et d'usage portent leur action", () => {
     expect(Ord.cite(CITE_ACT.DRONE_PAUSE, [1])).toEqual([O.CITE, 13, 1, 0, 0, 0]);
     expect(Ord.cite(CITE_ACT.DRONE_USE, [DRONE_USE.SHIPS])).toEqual([O.CITE, 14, 2, 0, 0, 0]);
+  });
+});
+
+describe("fabrication à bord du vaisseau amiral", () => {
+  const rk = [30, 48, 0, 16, 0, 20, 4, SHIP.FAR, 0];
+
+  it("le même cadre que la Cité : sa soute, sa cadence, le compte du joueur", () => {
+    const f = shipForge(rk, { work: 50, rate: 25, pause: false, block: BLOCK.NONE }, 500, 89);
+    expect(f).toMatchObject({ drones: 30, droneCap: 48, masse: 500, energie: 89 });
+    expect(droneStatus(f)).toEqual({ text: "En fabrication · prêt dans 6 s", tone: "good" });
+    expect(droneFlow(f)[1]).toEqual([ENERGIE, 90, "11,3", true]);
+    expect(droneStatus(shipForge(rk, { work: 200, rate: 25, pause: false, block: BLOCK.ENERGIE }, 500, 89)).tone).toBe("bad");
+    expect(droneStatus(shipForge(rk, { work: 50, rate: 25, pause: true, block: BLOCK.PAUSE }, 500, 500)).text).toBe("Fabrication en pause");
+  });
+
+  it("dit ce que devient sa soute", () => {
+    expect(shipForgeText(rk, 52)).toMatch(/^Tirés à 52 cases/);
+    expect(shipForgeText([...rk.slice(0, 7), SHIP.LOADING, 0], 52)).toBe("Près de la Cité, il en prend aussi un par seconde à son stock (4)");
+    expect(shipForgeText([...rk.slice(0, 8), 1], 52)).toMatch(/^Retenus/);
+  });
+
+  it("un seul ordre pour les réglages des drones d'un vaisseau", () => {
+    expect(Ord.rack(Ord.RACK.HOLD, [7])).toEqual([O.L_RACK, 1, 1, 7]);
+    expect(Ord.rack(Ord.RACK.PAUSE, [7])).toEqual([O.L_RACK, 3, 1, 7]);
+    expect(Ord.rack(Ord.RACK.MAKE, [7, 8])).toEqual([O.L_RACK, 2, 2, 7, 8]);
   });
 });
 

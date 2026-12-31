@@ -142,7 +142,9 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 /// - 67 : Anciens : hangars du vaisseau amiral (`UnitCold::hangar`, à la fin ; voir legataires/porteur.rs) et cibles des
 ///   sortes d'armes au-delà de la deuxième (`UnitCold::aims`, à la fin ; voir combat::kind_target) ; dans une sauvegarde plus
 ///   ancienne, ses hangars sont vides et sur « Automatique ».
-pub const VERSION: u32 = 67;
+/// - 68 : Anciens : drones fabriqués à bord du vaisseau amiral (`UnitCold::rack_work`, `rack_pause`, à la fin ; voir
+///   legataires/munitions.rs, `make`) ; dans une sauvegarde plus ancienne, la fabrication est en marche et part de zéro.
+pub const VERSION: u32 = 68;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])

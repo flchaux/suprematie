@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import * as THREE from "three/webgpu";
 import { Sim, PROJ_WORDS, type GameData } from "@supreme/shared";
 import { buildModel, unitSize } from "../src/models/generator.ts";
-import { muzzlesOf, mountsOf, weaponRanks, weaponSlot } from "../src/render/muzzles.ts";
+import { DRONE_PORTS, dronePort, muzzlesOf, mountsOf, weaponRanks, weaponSlot } from "../src/render/muzzles.ts";
 import { drawProjectiles, projectileMeshes, type ProjHost, type ProjModel } from "../src/render/entities/projectiles.ts";
 import { Effects } from "../src/render/effects.ts";
 import { groundHeight, type MapData } from "../src/render/terrain.ts";
@@ -128,6 +128,36 @@ describe("passe des projectiles : le tir part de la bouche", () => {
     const aa = weaponSlot(ws, ws[8]);
     expect([aa.rank, aa.first, aa.guns]).toEqual([1, 8, 8]);
     expect(mountsOf(km.built, "1")!.length).toBe(8);
+  });
+
+  it("drones du vaisseau amiral des Anciens : un sabord après l'autre, du flanc tourné vers la cible", () => {
+    // sans côté marqué (cible devant), droite puis gauche, un sabord de plus tous les 10 ticks
+    expect([0, 10, 20, 30].map((t) => dronePort(48, t, 0))).toEqual([0, 1, 2, 3]);
+    expect(dronePort(48, 480, 0)).toBe(0);
+    // cible à droite : les sabords de droite (rangs pairs) ; à gauche : les impairs
+    expect([0, 10, 20, 30].map((t) => dronePort(48, t, 0.9))).toEqual([0, 0, 2, 2]);
+    expect([0, 10, 20, 30].map((t) => dronePort(48, t, -0.9))).toEqual([1, 1, 3, 3]);
+
+    const kind = kindOf("l_amiral");
+    const km = unitMeshes[kind] ?? (unitMeshes[kind] = model("l_amiral"));
+    const ports = mountsOf(km.built, DRONE_PORTS)!;
+    ports.forEach((p, i) => expect(Math.sign(p.at.x), `sabord ${i}`).toBe(i % 2 ? -1 : 1));
+    // un drone tiré au tick 0 vers la cible (vers +z), la coque tournée de `face` : d'où part-il ?
+    const wi = data.weapons.findIndex((w) => w.drone);
+    const start = (face: number): THREE.Vector3 => {
+      const buf = new Int32Array(PROJ_WORDS);
+      writeShots([{ x0: 32 * TILE, y0: 32 * TILE, tx: 32 * TILE, ty: 60 * TILE, t: 0, total: 40, weapon: wi, special: 0, h0: 0, h1: 0, shooter: kind, gun: 0, face }], buf, PROJ_WORDS);
+      drawProjectiles(host, { f: { projOff: 0, nProj: 1, tick: 0 }, buf, alpha: 0, dt: 0.05, spectator: true, seen: () => true, simT: 0, fx, tickDelta: 1 });
+      const m = new THREE.Matrix4();
+      meshes.proj.getMatrixAt(0, m);
+      return new THREE.Vector3().setFromMatrixPosition(m);
+    };
+    // coque vers la cible (cap +z) : du premier sabord ; il est au flanc de la coque, pas à la lentille de proue
+    const ahead = start(16384);
+    expect(ahead.x).toBeCloseTo(32 + ports[0].at.x * km.scale, 1);
+    expect(ahead.z).toBeCloseTo(32 + ports[0].at.z * km.scale, 1);
+    // coque en travers (cap +x, puis -x) : toujours du flanc le plus proche de la cible
+    for (const face of [0, 32768]) expect(start(face).z, `cap ${face}`).toBeGreaterThan(32.5);
   });
 
   it("rayon de proue du vaisseau amiral des Anciens : bleu clair et gros, celui du Colosse reste rouge", () => {
