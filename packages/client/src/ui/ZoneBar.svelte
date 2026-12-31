@@ -3,15 +3,15 @@
   // lignes : stock, production maximale, consommation maximale, solde (débits par minute). Données : requête
   // zoneEconomy (sim/src/zone_eco.rs), 4 fois par seconde au plus.
   import { ui, hasTechUI } from "../game/state.svelte.ts";
-  import { SEVE, SELS, EAU, ADN, RELEVES, METAL_ORE, RACE_SOUCHE, RACE_TRANSH } from "@supreme/shared";
+  import { SEVE, SELS, EAU, ADN, RELEVES, METAL_ORE, RACE_SOUCHE } from "@supreme/shared";
   import { showsMetalOre } from "../game/research.ts";
+  import { readFavs, hasCustomFavs, toggleFav, resetFavs, barColumns } from "../game/zoneBarFav.ts";
   import Item from "./Item.svelte";
   import Icon from "./Icon.svelte";
   import { itemTip } from "../game/itemDescs.ts";
 
-  // ressources de base (plaques, acier, engrenages, câbles, circuits) : seules montrées, barre repliée ;
-  // dépliée, s'y ajoutent les minerais et les autres objets qui ont un stock ou un débit dans la zone
-  const BASE = [6, 7, 8, 10, 11, 12];
+  // colonnes : barre réduite, les favoris de la race (choix par défaut sans favori enregistré, game/zoneBarFav.ts) ;
+  // dépliée, tous les objets qui existent dans la zone, et un clic sur l'un d'eux l'ajoute aux favoris ou l'en retire
   const ALL_KEY = "supreme.zoneBarOpen";
   let all = $state(readAll());
   function readAll() {
@@ -24,24 +24,33 @@
   const z = $derived(ui.zone);
   const souche = $derived(ui.race === RACE_SOUCHE);
   const at = (v: number[] | undefined, id: number) => v?.[id] ?? 0;
-  /** Objets autres que ceux de base qui ont un stock ou un débit dans la zone (montrés barre dépliée). */
-  const extra = $derived.by(() => {
-    if (!z || z.zone === 0 || souche) return [];
-    const out: number[] = [];
-    for (let id = 1; id < SEVE; id++) {
-      if (!BASE.includes(id) && (at(z.stock, id) > 0 || at(z.prod, id) > 0 || at(z.cons, id) > 0)) out.push(id);
-    }
-    return out;
+  // relu du navigateur à chaque changement (favRev) ou de race
+  let favRev = $state(0);
+  const favs = $derived.by(() => {
+    void favRev;
+    return readFavs(ui.race);
   });
+  const custom = $derived.by(() => {
+    void favRev;
+    return hasCustomFavs(ui.race);
+  });
+  function fav(id: number) {
+    toggleFav(ui.race, id);
+    favRev++;
+  }
+  function unfav() {
+    resetFavs(ui.race);
+    favRev++;
+  }
+  const present = (id: number) => !!z && (at(z.stock, id) > 0 || at(z.prod, id) > 0 || at(z.cons, id) > 0);
+  const metal = $derived(!!ui.data && !!z && showsMetalOre(ui.data, ui.race, hasTechUI, present(METAL_ORE)));
   const cols = $derived.by(() => {
     if (!z || z.zone === 0) return [];
     if (souche) return [SEVE, SELS, EAU, ADN];
-    const ids = all ? [...BASE, ...extra].sort((a, b) => a - b) : BASE;
-    // Transhumants : relevés, puis le minerai métallique de la Fonte mixte (31 décembre 2026, demandé : « le minerai
-    // métallique doit apparaitre dans la barre des ressources » ; objet 32, après les ressources de la Souche)
-    const metal = !!ui.data && showsMetalOre(ui.data, ui.race, hasTechUI, at(z.stock, METAL_ORE) > 0 || at(z.prod, METAL_ORE) > 0 || at(z.cons, METAL_ORE) > 0);
-    return ui.race === RACE_TRANSH ? [RELEVES, ...(metal ? [METAL_ORE] : []), ...ids] : ids;
+    return barColumns(ui.race, favs, present, metal, all);
   });
+  /** Objets que la barre dépliée ajoute à la barre réduite (leur nombre est sur le bouton). */
+  const extra = $derived(!z || z.zone === 0 || souche ? 0 : barColumns(ui.race, favs, present, metal, true).length - barColumns(ui.race, favs, present, metal, false).length);
   // zone vivante mais sans générateur qui brûle (relais seuls) : éteinte, comme dans la vue électrique
   const dead = $derived(z?.zone === 2 || (z?.zone === 1 && ui.powerNets.some((n) => n.id === z.net && n.dead)));
   const label = $derived(!z || z.zone === 0 ? "Hors zone" : souche ? "Réseau" : dead ? "Zone éteinte" : "Zone");
@@ -111,7 +120,10 @@
       {@const capped = !souche || id !== ADN}
       {@const fill = capped && (z.cap ?? 0) > 0 ? Math.min(1, n / (z.cap ?? 1)) : 0}
       {@const team = !souche ? (ui.teamStock[id] ?? 0) : 0}
-      <span class="tip res" class:full={fill >= 1} class:near={fill >= 0.85 && fill < 1}>
+      {@const pick = all && !souche}
+      {@const star = favs.includes(id)}
+      {#snippet cell()}
+        {#if pick}<span class="fav" aria-hidden="true">{star ? "★" : "☆"}</span>{/if}
         <Item {id} {n} size={18} />{#if capped}<span class="cap"><span style:width={fill * 100 + "%"}></span></span>{/if}{#if team > 0}<span class="team num">+{team >= 10000 ? Math.floor(team / 1000) + "k" : team}</span>{/if}
         <span class="tt full">
           <b>{ui.data?.items[id].name}</b><br />
@@ -129,8 +141,15 @@
           Consommation maximale : <span class="num">{rate(c)}</span> par minute<br />
           Solde : <span class="num" class:good={net > 0 && !rounded(net)} class:bad={net < 0 && !rounded(net)}>{net < 0 ? "−" : "+"}{rate(net)}</span> par minute<br />
           <span class="dim">Débits à pleine vitesse, sans pénurie.</span>
+          {#if pick}<br /><b>Clic</b> : {star ? "retirer de la barre réduite" : "garder dans la barre réduite"}.{/if}
         </span>
-      </span>
+      {/snippet}
+      <!-- barre dépliée : un bouton, dont le clic ajoute la ressource aux favorites ou l'en retire -->
+      {#if pick}
+        <button class="tip res pick" class:full={fill >= 1} class:near={fill >= 0.85 && fill < 1} class:star aria-pressed={star} onclick={() => fav(id)}>{@render cell()}</button>
+      {:else}
+        <span class="tip res" class:full={fill >= 1} class:near={fill >= 0.85 && fill < 1}>{@render cell()}</span>
+      {/if}
       {#if open}
       <span class="r num" class:z={p === 0}>{p === 0 ? "·" : "+" + rate(p)}</span>
       <span class="r num" class:z={c === 0}>{c === 0 ? "·" : "−" + rate(c)}</span>
@@ -139,12 +158,18 @@
     {/each}
     {#if !souche}
       <button class="tip more" class:open={all} onclick={toggleAll} aria-expanded={all}>
-        <span>{all ? "‹" : "›"}</span>{#if !all && extra.length > 0}<span class="n num">+{extra.length}</span>{/if}
+        <span>{all ? "‹" : "›"}</span>{#if !all && extra > 0}<span class="n num">+{extra}</span>{/if}
         <span class="tt">
-          {#if all}<b>Replier</b><br />Seulement les ressources de base.
-          {:else}<b>Déplier</b><br />Toutes les ressources de la zone.{/if}
+          {#if all}<b>Replier</b><br />Seulement les ressources favorites (★).<br />Un clic sur une ressource l'ajoute aux favorites ou l'en retire.
+          {:else}<b>Déplier</b><br />Toutes les ressources de la zone, pour choisir les favorites de la barre réduite.{/if}
         </span>
       </button>
+      {#if all && custom}
+        <button class="tip more reset" onclick={unfav}>
+          <span>↺</span>
+          <span class="tt"><b>Choix par défaut</b><br />Oublie vos favorites : la barre réduite reprend les ressources choisies pour la race.</span>
+        </button>
+      {/if}
     {/if}
   {/if}
   {#if souche}
@@ -196,6 +221,12 @@
   .res.full .cap > span { background: var(--bad, #ff5a4f); opacity: 1; }
   .res.full :global(.num) { color: var(--bad, #ff5a4f); }
   .more { grid-row: 1 / -1; align-self: stretch; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 18px; padding: 0 3px; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 4px; background: rgba(255, 255, 255, 0.04); color: var(--dim); font-size: 14px; line-height: 1; cursor: pointer; }
+  .res.pick { cursor: pointer; border-radius: 3px; border: 0; padding: 0; margin: 0; background: none; color: inherit; font: inherit; text-align: inherit; }
+  .res.pick:hover { background: rgba(255, 255, 255, 0.07); }
+  .res.pick:not(.star) :global(.item) { opacity: 0.5; }
+  .res .fav { position: absolute; left: -3px; top: -5px; font-size: 9px; line-height: 1; color: var(--dim); pointer-events: none; }
+  .res.star .fav { color: var(--amber); }
+  .more.reset { font-size: 12px; }
   .more:hover { color: var(--text); background: rgba(255, 255, 255, 0.09); }
   .more .n { font-size: 10px; color: var(--accent); }
   .shut .more { flex-direction: row; gap: 3px; padding: 0 5px; }
