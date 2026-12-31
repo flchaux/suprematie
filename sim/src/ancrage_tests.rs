@@ -962,3 +962,4 @@ fn camp_modules_keep_their_settings_through_a_move() {
     assert_eq!(w.buildings[s].rally, (cx - 6 * TILE, cy + 9 * TILE), "le ralliement suit l'atelier");
 }
 
+
