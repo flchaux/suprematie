@@ -936,6 +936,8 @@ pub fn feed_crafters(w: &mut World, b: usize) {
             }
         })
         .collect();
+    // Fonte mixte : plus de minerai de fer ni de cuivre dans la soute ni dans les recettes de ses fonderies
+    crate::transhumants::mixed_sweep(w, b, &near);
     if near.is_empty() {
         return;
     }

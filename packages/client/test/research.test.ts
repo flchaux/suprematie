@@ -4,7 +4,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { readFileSync } from "node:fs";
 import { Sim, RACE_INDUS, RACE_SOUCHE, RACE_TRANSH } from "@supreme/shared";
 import type { GameData } from "@supreme/shared";
-import { researchTabs, defaultTab, mutationTree, techUnlocks, techStatus, prereqText, raceTechs, isMutation, mutationFigure, mutationEffect, genome, recipeOfRace, recipeMaker, type ResearchState } from "../src/game/research.ts";
+import { researchTabs, defaultTab, mutationTree, techUnlocks, techStatus, prereqText, raceTechs, isMutation, mutationFigure, mutationEffect, genome, recipeOfRace, recipeMaker, mixedReplaced, showsMetalOre, type ResearchState } from "../src/game/research.ts";
 
 let d: GameData;
 const tech = (key: string): number => d.techs.findIndex((t) => t.key === key);
@@ -212,5 +212,21 @@ describe("recettes d'une race", () => {
     expect(t.filter((k) => k.startsWith("pack"))).toEqual([]);
     // pièce de bras : seule l'automatisation des Industriels la débloque
     expect(t).not.toContain("arm_part");
+  });
+});
+
+describe("Fonte mixte des Transhumants", () => {
+  it("les plaques au minerai de fer et de cuivre ne sont plus proposées ; le minerai métallique entre dans la barre", () => {
+    const rec = (key: string) => d.recipes.find((r) => r.key === key)!;
+    const done = state(["t_mixed_ore"]).has;
+    const none = state().has;
+    expect(mixedReplaced(d, done, rec("iron_plate"))).toBe(true);
+    expect(mixedReplaced(d, done, rec("copper_plate"))).toBe(true);
+    expect(mixedReplaced(d, done, rec("iron_plate_mixed"))).toBe(false);
+    expect(mixedReplaced(d, done, rec("steel"))).toBe(false);
+    expect(mixedReplaced(d, none, rec("iron_plate"))).toBe(false);
+    expect(showsMetalOre(d, RACE_TRANSH, done, false)).toBe(true);
+    expect(showsMetalOre(d, RACE_TRANSH, none, false)).toBe(false);
+    expect(showsMetalOre(d, RACE_INDUS, done, true)).toBe(false);
   });
 });

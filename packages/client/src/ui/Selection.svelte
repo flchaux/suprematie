@@ -6,7 +6,7 @@
   import { BUILDING_DESCS } from "../game/buildingDescs.ts";
   import { client } from "../game/client.ts";
   import { unitMatchup, BClass, Layer, RECIPE_NONE, ADN, SEVE, SELS, EAU, PACK1, HYDROCARBON, ENERGY_CELL, RACE_TRANSH, RACE_LEGAT, ANCHOR, TOURELLE_DEPLOY, TOURELLE_FOLD, LAST_RAW, pausableClass, recipeIn, carryOf } from "@supreme/shared";
-  import { recipeOfRace } from "../game/research.ts";
+  import { mixedReplaced, recipeOfRace } from "../game/research.ts";
   import { GEYSER, gasOf, gasNetText, gasLost } from "../game/gas.ts";
   import { recipeSheet, type CrafterInfo } from "../game/recipeSheet.ts";
   import Item from "./Item.svelte";
@@ -237,7 +237,7 @@
   const broodFull = $derived(!!brood && brood.litters.length >= brood.max);
   /** vitesse effective d'un fabricant : niveau de la fonderie compris (comme crafter_speed dans la simulation) */
   const cspeed = $derived(bdef ? (bdef.speed * (bdef.key === "furnace" ? (d?.furnaceLevels?.[info?.level ?? 0]?.speed ?? 100) : (info?.transh?.speed ?? 100))) / 100 : 100);
-  const allRecipes = $derived(bdef && d && bdef.cls === BClass.Crafter ? d.recipes.map((r, i) => ({ r: recipeIn(d, sb!.kind, r), i })).filter(({ r }) => r.crafter === bdef.crafter && recipeOfRace(d, ui.race, r)) : []);
+  const allRecipes = $derived(bdef && d && bdef.cls === BClass.Crafter ? d.recipes.map((r, i) => ({ r: recipeIn(d, sb!.kind, r), i })).filter(({ r }) => r.crafter === bdef.crafter && recipeOfRace(d, ui.race, r) && !(bdef.race === RACE_TRANSH && mixedReplaced(d, hasTechUI, r))) : []);
   // seulement les recettes débloquées par nos recherches (les autres apparaissent dans l'écran des recettes)
   const recipes = $derived(allRecipes.filter(({ r }) => hasTechUI(r.tech)));
   const lockedRecipes = $derived(allRecipes.length - recipes.length);

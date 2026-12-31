@@ -494,8 +494,13 @@ fn deploy(w: &mut World, s: usize) {
     };
     let (hp, max) = (w.units.hp[s], w.max_hp(s).max(1));
     let (recipe, fuel) = (w.units.cold[s].pack_recipe, w.units.cold[s].pack_fuel);
-    // soute : son stock replié redevient le stock du dépôt
-    let stock = std::mem::take(&mut w.units.cold[s].hold);
+    // Fonte mixte : une fonderie repliée sur les plaques au minerai de fer ou de cuivre revient au minerai métallique
+    let recipe = if bkind == B_T_FURNACE { mixed_for(w, owner, recipe) } else { recipe };
+    // soute : son stock replié redevient le stock du dépôt (Fonte mixte : son minerai de fer et de cuivre, métallique)
+    let mut stock = std::mem::take(&mut w.units.cold[s].hold);
+    if mixed_on(w, owner) {
+        metal_stock(&mut stock);
+    }
     let aboard = std::mem::take(&mut w.units.cold[s].aboard);
     let (mods, mod_job, mod_left) = (w.units.cold[s].mods, w.units.cold[s].mod_job, w.units.cold[s].mod_left);
     let stance = w.units.cold[s].stance & crate::postures::STANCE_MASK;
@@ -1047,6 +1052,55 @@ pub fn tech_learned(w: &mut World, p: u8, t: u8) {
     }
 }
 
+/// Le joueur `p` a-t-il la Fonte mixte ?
+#[inline]
+pub fn mixed_on(w: &World, p: u8) -> bool {
+    w.players.get(p as usize).is_some_and(|pl| pl.has_tech(T_T_MIXED_ORE))
+}
+
+/// Recette de fonderie nomade `r` pour le joueur `p` : avec la Fonte mixte, la plaque de fer ou de cuivre vient du
+/// minerai métallique (`mixed_of`), le minerai de fer et de cuivre n'existant plus pour lui ; sans elle, `r`.
+pub fn mixed_for(w: &World, p: u8, r: u8) -> u8 {
+    if mixed_on(w, p) {
+        mixed_of(r)
+    } else {
+        r
+    }
+}
+
+/// Passage de la soute ou de l'Arche déployée `b` d'un Transhumant qui a la Fonte mixte : le minerai de fer et de
+/// cuivre arrivé depuis (chariot, soute dépliée, sauvegarde d'avant le 31 décembre 2026) devient du minerai métallique,
+/// et une fonderie de son réseau encore sur les plaques au minerai de fer ou de cuivre passe au minerai métallique.
+/// Rien à faire d'ordinaire : deux lectures du stock, une recette par fonderie.
+pub fn mixed_sweep(w: &mut World, b: usize, near: &[usize]) {
+    if !mixed_on(w, w.buildings[b].owner) {
+        return;
+    }
+    let st = &w.buildings[b].stash;
+    if crate::drones::has(st, IRON_ORE) > 0 || crate::drones::has(st, COPPER_ORE) > 0 {
+        metal_stock(&mut w.buildings[b].stash);
+    }
+    // l'Arche déployée qui fond des plaques au minerai de fer ou de cuivre
+    if w.buildings[b].kind == B_ARK_DOCK {
+        let rf = w.building_ref(b);
+        if let Some(a) = w.arks.iter_mut().find(|a| a.dock == rf && a.craft != 0) {
+            a.craft = mixed_of(a.craft - 1) + 1;
+        }
+    }
+    for &o in near {
+        let ob = &w.buildings[o];
+        if ob.kind == B_T_FURNACE {
+            let r = mixed_of(ob.recipe);
+            if r != ob.recipe {
+                w.buildings[o].recipe = r;
+                w.buildings[o].wake = 0;
+                buildings::wake_watchers(w, o);
+                w.buildings_version = w.buildings_version.wrapping_add(1);
+            }
+        }
+    }
+}
+
 /// Recette au minerai métallique qui remplace la recette de fonderie `r` avec la Fonte mixte : plaque de fer ou de
 /// cuivre du minerai métallique au lieu du minerai de fer ou de cuivre ; toute autre recette reste.
 pub fn mixed_of(r: u8) -> u8 {
@@ -1064,7 +1118,7 @@ pub fn mixed_of(r: u8) -> u8 {
 
 /// Stock `v` d'un Transhumant qui vient d'acquérir la Fonte mixte : son minerai de fer et de cuivre devient du minerai
 /// métallique, un pour un.
-fn metal_stock(v: &mut Vec<u16>) {
+pub fn metal_stock(v: &mut Vec<u16>) {
     let n = crate::drones::take(v, IRON_ORE, u16::MAX) as u32 + crate::drones::take(v, COPPER_ORE, u16::MAX) as u32;
     crate::drones::put(v, METAL_ORE, n.min(u16::MAX as u32) as u16);
 }

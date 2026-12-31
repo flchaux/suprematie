@@ -621,6 +621,8 @@ pub fn set_craft(w: &mut World, b: usize, r: i32) {
     let rf = w.building_ref(b);
     let Some(i) = w.arks.iter().position(|a| a.dock == rf) else { return };
     let owner = w.buildings[b].owner;
+    // (Fonte mixte : les plaques de fer et de cuivre viennent du minerai métallique)
+    let r = if (0..RECIPES.len() as i32).contains(&r) { crate::transhumants::mixed_for(w, owner, r as u8) as i32 } else { r };
     let craft = if r == RECIPE_NONE as i32 {
         0
     } else if r >= 0 && craft_ok(w, owner, r as usize) {
