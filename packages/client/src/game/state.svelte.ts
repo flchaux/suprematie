@@ -91,8 +91,9 @@ export const ui = $state({
   eauNeed: 0,
   eauSupply: 0,
   eauDry: 0,
-  /** Anciens : plafond de masse, plafond d'énergie, débit de la Cité (E/s), revenu du cœur (E/s) */
-  legat: [0, 0, 0, 0] as [number, number, number, number],
+  /** Anciens : plafond de masse, plafond d'énergie, débit de la Cité (E/s), revenu du cœur (E/s), énergie des relais la
+   * seconde passée (millièmes d'E par seconde) */
+  legat: [0, 0, 0, 0, 0] as [number, number, number, number, number],
   /** Anciens : débits du compte, en dixièmes par seconde sur les 10 dernières secondes : [masse entrée, masse sortie,
    * énergie entrée, énergie sortie] (game/legatFlow.ts) */
   legatFlow: [0, 0, 0, 0] as number[],

@@ -12,7 +12,7 @@ import { ui, pushMessage } from "./state.svelte.ts";
 import { sfx } from "../audio/sound.ts";
 import type { GameClient } from "./client.ts";
 import { resetLine } from "./clientPlacement.ts";
-import { RELAI_E } from "./cite.ts";
+import { RELAI_STEP } from "./cite.ts";
 
 /** Couleur du repère posé au clic. */
 const RELAY_MARK = 0x7fd8ff;
@@ -23,7 +23,7 @@ const POSE: Record<string, { unit: string; size: number; order: (ids: number[], 
     unit: "l_collector",
     size: 2,
     order: Ord.placeRelay,
-    start: `Poser un relai : le collecteur le plus proche y va, le chantier se paie au fil de sa construction ; en service, le relai coûte ${RELAI_E} énergie par seconde où il relaie · Maj+clic : en poser d'autres`,
+    start: `Poser un relai : le collecteur le plus proche y va, le chantier se paie au fil de sa construction ; en service, le relai coûte 1 énergie par seconde où il relaie tous les ${RELAI_STEP} cases entre lui et la Cité, une seule fois quel que soit le nombre de collecteurs · Maj+clic : en poser d'autres`,
     refused: "Pas la place d'un relai ici : terre ferme et libre, 2 × 2 cases",
   },
   l_garde: {

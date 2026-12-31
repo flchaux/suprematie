@@ -9,9 +9,9 @@ export const MAX_TECHS = 256;
 export const TECH_WORDS32 = MAX_TECHS / 32;
 /**
  * ... + plafond de la réserve, race, recherches 64 à 127, réserves et eau de la Souche, recherches 128 à 255, puis
- * Anciens : plafonds de masse et d'énergie, débit de la Cité, revenu du cœur
+ * Anciens : plafonds de masse et d'énergie, débit de la Cité, revenu du cœur, énergie des relais
  */
-export const PLAYER_WORDS = 13 + 4 * NUM_ITEMS + 13 + (TECH_WORDS32 - 4) + 4;
+export const PLAYER_WORDS = 13 + 4 * NUM_ITEMS + 13 + (TECH_WORDS32 - 4) + 5;
 /** Place des mots des Anciens dans le bloc joueur. */
 const LEGAT_OFF = 26 + 4 * NUM_ITEMS + (TECH_WORDS32 - 4);
 export const UNIT_WORDS = 9;
@@ -300,8 +300,9 @@ export interface PlayerView {
   eauNeed: number;
   eauSupply: number;
   eauDry: number;
-  /** Anciens : plafond de masse, plafond d'énergie, débit de la Cité (E/s), revenu du cœur (E/s) ; zéros pour les autres */
-  legat: [number, number, number, number];
+  /** Anciens : plafond de masse, plafond d'énergie, débit de la Cité (E/s), revenu du cœur (E/s), énergie que les relais
+   * ont coûtée la seconde passée (millièmes d'E par seconde, sim legataires/relai.rs) ; zéros pour les autres */
+  legat: [number, number, number, number, number];
 }
 
 export interface Frame {
@@ -392,7 +393,7 @@ export function parseFrame(buf: Int32Array): Frame {
       eauNeed: buf[o + 23 + 4 * NUM_ITEMS],
       eauSupply: buf[o + 24 + 4 * NUM_ITEMS],
       eauDry: buf[o + 25 + 4 * NUM_ITEMS],
-      legat: [buf[o + LEGAT_OFF], buf[o + LEGAT_OFF + 1], buf[o + LEGAT_OFF + 2], buf[o + LEGAT_OFF + 3]],
+      legat: [buf[o + LEGAT_OFF], buf[o + LEGAT_OFF + 1], buf[o + LEGAT_OFF + 2], buf[o + LEGAT_OFF + 3], buf[o + LEGAT_OFF + 4]],
     });
     o += PLAYER_WORDS;
   }
@@ -471,7 +472,7 @@ export function parseBotDump(buf: Int32Array): BotView {
       eauNeed: buf[o + 23 + 4 * NUM_ITEMS],
       eauSupply: buf[o + 24 + 4 * NUM_ITEMS],
       eauDry: buf[o + 25 + 4 * NUM_ITEMS],
-      legat: [buf[o + LEGAT_OFF], buf[o + LEGAT_OFF + 1], buf[o + LEGAT_OFF + 2], buf[o + LEGAT_OFF + 3]],
+      legat: [buf[o + LEGAT_OFF], buf[o + LEGAT_OFF + 1], buf[o + LEGAT_OFF + 2], buf[o + LEGAT_OFF + 3], buf[o + LEGAT_OFF + 4]],
     });
     o += PLAYER_WORDS;
   }
