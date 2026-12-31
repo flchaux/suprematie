@@ -1,7 +1,7 @@
 // Partie en cours : relais lockstep, copie de référence de la simulation, bots, hash, replays,
 // sauvegardes (à la demande et automatiques) et reprise d'une sauvegarde.
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
-import { Sim, pack, validCmd, isAdminCmd, adminText, parseBotDump, ORDER_DELAY, HASH_EVERY, TICK_MS, GAME_SPEEDS, simParams, resolveBotRaces, racesFromParams, validMapId, colorOrder, missionFromParams, campaignOf, missionRank, MISSION_DEFS } from "@supreme/shared";
+import { Sim, pack, validCmd, isAdminCmd, adminText, parseBotDump, ORDER_DELAY, HASH_EVERY, TICK_MS, GAME_SPEEDS, FAUNA_LEVELS, simParams, resolveBotRaces, racesFromParams, validMapId, colorOrder, missionFromParams, campaignOf, missionRank, MISSION_DEFS } from "@supreme/shared";
 import type { LobbyState, GameStart, GameData, Cmd, SaveMeta, BotView, StatSample } from "@supreme/shared";
 import { createBot, type Bot, type MapInfo } from "./bots/index.ts";
 import { writeSave, pruneAutosaves, autoGroup, autosaveId, type SaveData } from "./saves.ts";
@@ -103,11 +103,14 @@ export class Game {
     for (let i = 0; i < ns; i++, o += 3) map.spots.push({ kind: info[o], x: info[o + 1], y: info[o + 2] });
     // pureté de chaque gisement, dans le même ordre (turbine à vapeur des Transhumants : geysers normaux ou purs)
     for (let i = 0; i < ns && o < info.length; i++) map.spots[i].purity = info[o++];
+    // réglage de la faune, lu dans les paramètres d'init (dernier mot avant le brouillard, voir `simParams`) : une partie
+    // reprise d'une sauvegarde garde le sien
+    const fauna = FAUNA_LEVELS[this.params[4 + (this.params[3] ?? 0) * 4] ?? 0] ?? "none";
     for (const p of this.lobby.players) {
       // campagne : la simulation conduit elle-même les Industriels, sans IA
       if (p.bot && !missionFromParams(this.params)) {
         const race = racesFromParams(this.params)[p.slot] ?? 0;
-        const bot = createBot({ slot: p.slot, aix: p.aix ?? 100, level: p.level ?? "normal", sim: this.sim, data: this.data, map, race });
+        const bot = createBot({ slot: p.slot, aix: p.aix ?? 100, level: p.level ?? "normal", sim: this.sim, data: this.data, map, race, fauna });
         const st = save?.bots.find((b) => b.slot === p.slot);
         if (st && bot.load) {
           try {

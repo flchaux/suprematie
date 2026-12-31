@@ -5,7 +5,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { readFileSync } from "node:fs";
 import { O, TILE, Sim, parseBotDump, keyIndex, BUILD_FULL, NATURE_TEAM } from "@supreme/shared";
-import type { BotUnit, BotBuilding, Cmd, GameData, BotView, PlayerView } from "@supreme/shared";
+import type { BotUnit, BotBuilding, Cmd, GameData, BotView, PlayerView, Fauna } from "@supreme/shared";
 import type { MapInfo } from "../src/bots/index.ts";
 import { SkirmishAI } from "../src/bots/ai.ts";
 import { Army, keepRatio } from "../src/bots/army.ts";
@@ -435,8 +435,8 @@ describe("chemins sûrs, fusion des pelotons, frappes et anticipation (LOUD)", (
  * Comme `face`, avec la faune en plus (joueur caché d'équipe `NATURE_TEAM`, ajouté après les vrais joueurs) : des
  * mordeurs aux cases `beasts`. `level` : niveau du bot.
  */
-function faceFauna(mine: [number, number][], beasts: [number, number][], level: string): { ai: SkirmishAI; us: BotUnit[]; fauna: number; ctx: { units: (p: { units: Set<number> }) => BotUnit[] } } {
-  const ai = new SkirmishAI({ slot: 0, aix: 100, level, sim, data, map });
+function faceFauna(mine: [number, number][], beasts: [number, number][], level: string, faunaLevel?: Fauna): { ai: SkirmishAI; us: BotUnit[]; fauna: number; ctx: { units: (p: { units: Set<number> }) => BotUnit[] } } {
+  const ai = new SkirmishAI({ slot: 0, aix: 100, level, sim, data, map, fauna: faunaLevel });
   const K = keyIndex(data.units);
   const mk = (id: number, kind: number, owner: number, [x, y]: [number, number]) => ({ id, kind, owner, x: x * TILE, y: y * TILE, hp: data.units[kind].hp, lvl: 0, order: 0, nOrders: 0, carried: false, cargo: 0 }) as BotUnit;
   const us = mine.map((p, i) => mk(9000 + i, K.line_robot, 0, p));
@@ -542,5 +542,26 @@ describe("faune sur le trajet d'une attaque", () => {
     expect(far.p.mission).toBe("attack");
     // dans la cellule voisine de la colonie : elle compte, le peloton recule
     expect(launch(cx + side * CELL - 2, cy - 1).p.mission).toBe("retreat");
+  });
+
+  it("faune paisible : les bêtes ne comptent qu'à 16 cases du peloton, pas dans toute la cellule voisine", () => {
+    const [ex, ey] = map.starts[1];
+    const { cx, cy, beasts } = colony();
+    const side = cx - 2 * CELL >= CELL ? -1 : 1;
+    const launch = (x: number, y: number, faunaLevel: Fauna) => {
+      const { ai, us, ctx } = faceFauna(squad(x, y), beasts, "normal", faunaLevel);
+      const p = ai.army.newPlatoon("land", "attack", 1, ai.tick);
+      ai.army.merge(ai.army.forming("land"), p, us);
+      ai.army.platoons.push(p);
+      Object.assign(p, { ox: ex * TILE, oy: ey * TILE, sx: ex * TILE, sy: ey * TILE, staged: false, launched: us.length });
+      ai.army.landThink(ai, p, us, ai.tick, [], ctx);
+      return p.mission;
+    };
+    // dans la cellule voisine, la bête la plus proche à 17,5 cases du centre du peloton
+    const fx = side > 0 ? cx + 19 : cx - 23;
+    expect(launch(fx, cy - 1, "normal")).toBe("retreat");
+    expect(launch(fx, cy - 1, "peaceful")).toBe("attack");
+    // au contact, la faune paisible compte aussi
+    expect(launch(cx + side * CELL - 2, cy - 1, "peaceful")).toBe("retreat");
   });
 });
