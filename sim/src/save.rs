@@ -144,7 +144,9 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 ///   ancienne, ses hangars sont vides et sur « Automatique ».
 /// - 68 : Anciens : drones fabriqués à bord du vaisseau amiral (`UnitCold::rack_work`, `rack_pause`, à la fin ; voir
 ///   legataires/munitions.rs, `make`) ; dans une sauvegarde plus ancienne, la fabrication est en marche et part de zéro.
-pub const VERSION: u32 = 68;
+/// - 69 : Transhumants : atelier embarqué de l'Arche en pause (`Ark::paused`, à la fin ; voir
+///   ameliorations::workshop_pause) ; en marche dans une sauvegarde plus ancienne.
+pub const VERSION: u32 = 69;
 
 pub fn snapshot(w: &World) -> Vec<u8> {
     write(w, VERSION, &[])

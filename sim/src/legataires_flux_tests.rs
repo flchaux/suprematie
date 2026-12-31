@@ -140,6 +140,10 @@ fn the_hangars_show_the_price_of_the_unit_in_production() {
     let total = debit::unit_total(U_L_COLLECTOR) as i64;
     assert_eq!(get(e, MASSE).1, 45 * rate * 120_000 / total, "{e:?}");
     assert!(get(e, ENERGIE).1 > 0, "et son énergie : {e:?}");
+    // en pause : l'unité attend, le compte ne paie plus rien
+    order(&mut w, 0, crate::orders::O_SET_PAUSE, &[1, 1, r as i32]);
+    let es = entries(&eco_rates(&w, 0));
+    assert_eq!(es.iter().map(|e| get(e, MASSE).1).sum::<i64>(), 0, "{es:?}");
 }
 
 /// Le vaisseau amiral paie les drones qu'il fabrique à bord : 30 M et 90 E pour 200 points, à 20 points par seconde.

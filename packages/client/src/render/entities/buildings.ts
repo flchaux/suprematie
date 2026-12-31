@@ -7,7 +7,7 @@
 // transport gardent leur modèle, les autres bâtiments sont des dalles (entities/economy.ts).
 import * as THREE from "three/webgpu";
 import type { GameData } from "@supreme/shared";
-import { BUILDING_WORDS, BF, BClass, NATURE_TEAM, RACE_SOUCHE, depletedOf, pausableClass, upgradeOf } from "@supreme/shared";
+import { BUILDING_WORDS, BF, BClass, NATURE_TEAM, RACE_SOUCHE, depletedOf, pausable, upgradeOf } from "@supreme/shared";
 import { condShown, doorMatrix } from "../../models/generator.ts";
 import { doorAt } from "../sorties.ts";
 import { FLOOR_H, liftDash } from "../liftAnim.ts";
@@ -480,7 +480,7 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
     const diagAt = nd;
     if (owner === me && build >= 1 && DIAG_CLASSES.has(def.cls)) {
       // en pause (bâtiment de production, BF.ENABLED éteint) : signe de pause, tout de suite
-      const paused = pausableClass(def.cls) && !(bflags & BF.ENABLED);
+      const paused = pausable(def) && !(bflags & BF.ENABLED);
       // gisement épuisé (extracteur) : croix rouge, pas l'icône d'entrée manquante
       const icon = diagIconOf(bflags, paused, def.cls === BClass.Extractor && depletedOf(buf, o));
       const ref = buf[o] >>> 0;
@@ -586,7 +586,7 @@ export function drawBuildings(e: Entities, ctx: FrameCtx): void {
         e.bars.setColorAt(bars, tmpC.setRGB(0.04, 0.09, 0.12));
         bars++;
         const pk = Math.max(0.015, prod);
-        const paused = pausableClass(def.cls) && !(bflags & BF.ENABLED);
+        const paused = pausable(def) && !(bflags & BF.ENABLED);
         tmpM.compose(tmpV.set(cx - (wdt * 0.97 * (1 - pk)) / 2, y + 2.22, pz), tmpQ, tmpS.set(wdt * 0.97 * pk, 1, (thick * 0.7) / 0.12));
         e.bars.setMatrixAt(bars, tmpM);
         e.bars.setColorAt(bars, paused ? tmpC.setRGB(0.45, 0.5, 0.55) : tmpC.setRGB(0.25, 0.85, 1));

@@ -424,7 +424,7 @@ fn the_queen_heals_slower_on_terreau() {
 
 /// Souche (joueur 0) contre les Industriels, faune normale, et un nid de mordeurs sauvage (3 bêtes) posé
 /// à une douzaine de cases de la Reine. Renvoie le monde, la Reine et la référence du nid.
-fn with_wild_nest() -> (World, usize, u32) {
+pub fn with_wild_nest() -> (World, usize, u32) {
     with_wild_nest_at(14)
 }
 

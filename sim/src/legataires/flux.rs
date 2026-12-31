@@ -152,8 +152,10 @@ fn building(w: &World, b: usize, f: &mut Flux) {
         }
         return;
     }
-    // unité en fabrication (hangars, hangar à collecteurs d'un avant-poste), payée au fil de la fabrication
-    if let (true, false, Some(&(kind, _)), Some(r)) = (bb.working, bb.stalled, bb.queue.first(), crate::buildings::legat_factory_rate(w, b)) {
+    // unité en fabrication (hangars, hangar à collecteurs d'un avant-poste), payée au fil de la fabrication ; en pause,
+    // elle attend
+    let working = bb.working && !crate::buildings::paused(bb);
+    if let (true, false, Some(&(kind, _)), Some(r)) = (working, bb.stalled, bb.queue.first(), crate::buildings::legat_factory_rate(w, b)) {
         f.paced(udef(kind).cost, r as u64, debit::unit_total(kind) as u64);
     }
     match bb.kind {

@@ -56,7 +56,8 @@ export const O = {
   HITCH: 54,
   /** chariots de convoi : navette avec un module : [drapeaux (1 : en file, 2 : livrer depuis la soute), réf. du module, n, unités…] */
   HAUL: 55,
-  /** mettre en pause (1) ou relancer (0) des bâtiments de production : [pause, n, réf…] */
+  /** mettre en pause (1) ou relancer (0) des bâtiments de production, ou l'atelier embarqué d'une Arche (son identifiant à
+   * la place d'une référence) : [pause, n, réf…] */
   SET_PAUSE: 56,
   ADAPT: 57,
   SACRIFICE: 66,
@@ -525,13 +526,13 @@ export function fuse(ids: number[]): Cmd {
 export function water(refs: number[], pct: number): Cmd {
   return [O.WATER, Math.max(0, Math.min(200, Math.round(pct))), refs.length, ...refs.map((r) => r | 0)];
 }
-/** Met en pause (ou relance) des extracteurs, fabricants et usines d'unités. */
 /** Postures de combat (sim/src/postures.rs) : Feu à volonté (par défaut), Tenir la position, Riposter, Halte au feu. */
 export const STANCE = { FIRE: 0, HOLD: 1, RETURN: 2, CEASE: 3 } as const;
 /** Posture de combat d'unités et de bâtiments (défenses, usines). */
 export function setStance(refs: number[], stance: number): Cmd {
   return [O.STANCE, stance | 0, refs.length, ...refs.map((r) => r | 0)];
 }
+/** Met en pause (ou relance) des bâtiments (voir `pausable`) et l'atelier embarqué d'Arches (identifiant de l'Arche). */
 export function setPause(refs: number[], on: boolean): Cmd {
   return [O.SET_PAUSE, on ? 1 : 0, refs.length, ...refs.map((r) => r | 0)];
 }

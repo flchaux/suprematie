@@ -57,10 +57,12 @@ pub use self::voie::rail_link_poles;
 const SLEEP: u32 = 60;
 pub const RECIPE_SCALE: u32 = 100 * 1024;
 
-/// Bâtiments qu'on peut mettre en pause (ordre `O_SET_PAUSE`) : extracteurs, fabricants et usines d'unités.
+/// Bâtiments qu'on peut mettre en pause (ordre `O_SET_PAUSE`) : extracteurs, fabricants et tout ce qui produit des
+/// unités (usines, hangars de la Cité, nid greffé et cocon de la Souche ; pour l'atelier embarqué de l'Arche, qui est une
+/// unité, voir ameliorations::workshop_pause).
 #[inline]
 pub fn pausable(bb: &Building) -> bool {
-    matches!(bb.def().class, BClass::Extractor | BClass::Crafter | BClass::Factory)
+    matches!(bb.def().class, BClass::Extractor | BClass::Crafter | BClass::Factory | BClass::Nest) || bb.kind == B_COCOON
 }
 
 /// Bâtiment mis en pause par son joueur : `enabled` faux sur un bâtiment de production. Il ne travaille
@@ -151,8 +153,9 @@ pub fn update_buildings(w: &mut World) {
             }
             continue;
         }
-        if paused(bb) {
-            // en pause : endormi jusqu'à la reprise (l'ordre le réveille)
+        if paused(bb) && bb.def().class != BClass::Nest {
+            // en pause : endormi jusqu'à la reprise (l'ordre le réveille) ; un nid greffé ne pond plus
+            // (nature::update_den), mais il se défend toujours
             w.buildings[b].wake = u32::MAX;
             continue;
         }

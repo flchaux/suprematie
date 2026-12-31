@@ -1025,8 +1025,10 @@ pub struct Ark {
     pub gen_at: u32,
     /// fabrication de l'Arche déployée, fonderie ou assembleur (voir ancrage::craft) : recette + 1 (0 : aucune)
     pub craft: u8,
+    /// atelier embarqué en pause (ordre `O_SET_PAUSE` sur l'Arche, voir `workshop_pause`)
+    pub paused: bool,
 }
-crate::ser_struct!(Ark { unit, out, hold, ax, ay, rest, turrets, queue, prog, paid, boost_until, boost_ready, dock; since 11: kit, cars, trail; since 13: tow; since 42: anchor, anchor_end, bx, by, shop, aboard, gen_at; since 50: craft });
+crate::ser_struct!(Ark { unit, out, hold, ax, ay, rest, turrets, queue, prog, paid, boost_until, boost_ready, dock; since 11: kit, cars, trail; since 13: tow; since 42: anchor, anchor_end, bx, by, shop, aboard, gen_at; since 50: craft; since 69: paused });
 
 /// Indice de l'état de l'Arche `s` dans World::arks.
 pub fn ark_of(w: &World, s: usize) -> Option<usize> {
@@ -1148,7 +1150,7 @@ fn update_ark(w: &mut World, i: usize, s: usize) {
     if carried {
         return;
     }
-    if !w.arks[i].queue.is_empty() && w.units.cold[s].stun == 0 && doable_first(w, i, s) {
+    if !w.arks[i].queue.is_empty() && !w.arks[i].paused && w.units.cold[s].stun == 0 && doable_first(w, i, s) {
         let pct = workshop_pct(w, i, s, w.arks[i].queue[0].0);
         update_workshop(w, i, s, pct);
     }
@@ -1441,6 +1443,14 @@ pub fn workshop_queue(w: &mut World, s: usize, kind: i32, delta: i32) {
     }
 }
 
+/// Ordre `O_SET_PAUSE` sur l'Arche `s` : son atelier embarqué en pause (`on`) ou relancé. En pause, l'unité en cours,
+/// déjà payée, garde son avancement et la suivante ne se paie pas ; l'Arche fait tout le reste. Sans atelier embarqué,
+/// rien à mettre en pause.
+pub fn workshop_pause(w: &mut World, s: usize, on: bool) {
+    let Some(i) = ark_of(w, s) else { return };
+    w.arks[i].paused = on && has(w.units.cold[s].mods, M_WORKSHOP);
+}
+
 /// Vitesse (% d'un atelier) à laquelle l'Arche `s` fabrique `kind` : WORKSHOP_PCT avec l'atelier embarqué en service ;
 /// 0 : pas maintenant, ou jamais (un chenillard : seuls les ateliers les font ; une file d'avant le 20 décembre 2026 en
 /// a peut-être encore).
@@ -1634,7 +1644,7 @@ pub fn hash_into(w: &World, h: &mut crate::ser::Hasher) {
         for q in &a.queue {
             h.add(q.0 as u64 | (q.1 as u64) << 16);
         }
-        h.add(a.prog as u64 | (a.paid as u64) << 32);
+        h.add(a.prog as u64 | (a.paid as u64) << 32 | (a.paused as u64) << 33);
         h.add(a.boost_until as u64 | (a.dock as u64) << 32);
         if a.kit != 0 {
             h.add(a.kit as u64);
@@ -1783,13 +1793,14 @@ fn ark_info(w: &World, s: usize) -> String {
     let (fold_n, camp_n) = crate::camp::info(w, s);
     let carts = format!("{carts},\"campFold\":{fold_n},\"campUnfold\":{camp_n}{}", crate::ancrage::info(w, i));
     format!(
-        "{{\"turrets\":[{}],\"out\":{},\"hold\":{},\"queue\":[{}],\"prog\":{},\"paid\":{},\"boost\":{},\"boostReady\":{},\"shieldR\":{},\"shieldMax\":{},\"dock\":{},\"cap\":{},\"cars\":{},\"kit\":{}{}}}",
+        "{{\"turrets\":[{}],\"out\":{},\"hold\":{},\"queue\":[{}],\"prog\":{},\"paid\":{},\"paused\":{},\"boost\":{},\"boostReady\":{},\"shieldR\":{},\"shieldMax\":{},\"dock\":{},\"cap\":{},\"cars\":{},\"kit\":{}{}}}",
         tur.join(","),
         a.out,
         a.hold,
         q.join(","),
         a.prog as u64 * 1000 / need as u64,
         a.paid,
+        a.paused,
         a.boost_until.saturating_sub(w.tick),
         a.boost_ready.saturating_sub(w.tick),
         sr,

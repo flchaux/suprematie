@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Production de la Cité des Anciens (fiche de la Cité) : les unités qu'elle fabrique, leur file, l'unité en cours
-  // et la répétition. L'aire de pose (cite_dock) est l'emprise cachée de la Cité posée : jamais sélectionnée, elle
+  // Production de la Cité des Anciens (fiche de la Cité) : les unités qu'elle fabrique, leur file, l'unité en cours,
+  // la répétition et la pause. L'aire de pose (cite_dock) est l'emprise cachée de la Cité posée : jamais sélectionnée, elle
   // reçoit les ordres de cette fiche (game/clientBuildings.ts : queueUnit, toggleRepeat ; clic droit sur le
   // terrain : ralliement, game/clientOrders.ts). Fiche de l'aire de pose : ui.citeDock (game/clientUiSync.ts).
   import { ui, hasTechUI } from "../game/state.svelte.ts";
@@ -8,17 +8,20 @@
   import { RACE_LEGAT } from "@supreme/shared";
   import FlowCost from "./FlowCost.svelte";
   import Icon from "./Icon.svelte";
+  import PauseButton from "./PauseButton.svelte";
   import { sprite } from "./sprites.ts";
   import { UNIT_DESCS } from "../game/unitDescs.ts";
   import { workshopUnitKinds } from "../game/catalog.ts";
   import { hangarSecs, queueLock } from "../game/cite.ts";
+  import { CITE_WORDS } from "../game/pause.ts";
 
   /** `only` : clé de la seule unité montrée (fiche du dock amiral : le vaisseau amiral) */
   let { have, only = "" }: { have: number[]; only?: string } = $props();
   const d = $derived(ui.data!);
   const dock = $derived(ui.citeDock);
-  const info = $derived((dock?.info ?? null) as { queue?: [number, number][]; repeat?: boolean; working?: boolean; level?: number; legat?: { dockAmiral?: boolean } } | null);
+  const info = $derived((dock?.info ?? null) as { queue?: [number, number][]; repeat?: boolean; working?: boolean; enabled?: boolean; level?: number; legat?: { dockAmiral?: boolean } } | null);
   const queue = $derived(info?.queue ?? []);
+  const paused = $derived(info?.enabled === false);
   const kinds = $derived.by(() => {
     const def = d.buildings.find((b) => b.key === "cite_dock");
     const all = def ? workshopUnitKinds(d, def.factory, RACE_LEGAT) : [];
@@ -32,7 +35,8 @@
   <div class="fab">
     <div class="row small">
       <span class="kicker">Production</span>
-      <span class="dim">Clic : en file, clic droit : retirer, Maj : par 5</span>
+      <span class="dim hint">Clic : en file, clic droit : retirer, Maj : par 5</span>
+      <PauseButton {paused} {...CITE_WORDS} />
     </div>
     <div class="units">
       {#each kinds as i (i)}
@@ -65,15 +69,19 @@
       {:else}
         <span class="kicker">En cours</span><span class="dim">File vide</span>
       {/if}
+      {#if paused}<span class="held">en pause</span>{/if}
       <label class="rep"><input type="checkbox" checked={!!info.repeat} onchange={(e) => client.toggleRepeat((e.target as HTMLInputElement).checked)} /> <Icon name="repeat" size={13} /> Répéter</label>
     </div>
-    <div class="prodbar" class:off={!info.working || prod < 0}><span style:width={(queue.length ? Math.max(0, prod) : 0) * 100 + "%"}></span></div>
+    <div class="prodbar" class:off={paused || !info.working || prod < 0}><span style:width={(queue.length ? Math.max(0, prod) : 0) * 100 + "%"}></span></div>
     <span class="dim small"><Icon name="rally" size={12} /> Clic droit sur le terrain : point de ralliement des unités.</span>
   </div>
 {/if}
 
 <style>
   .fab { display: flex; flex-direction: column; gap: 3px; margin-top: 2px; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
+  .hint { flex: 1; min-width: 0; }
+  .held { color: #9fc6ff; }
   .units { display: grid; grid-template-columns: repeat(auto-fill, 40px); gap: 3px; }
   .ub { position: relative; width: 40px; height: 40px; padding: 2px; display: grid; place-items: center; }
   .ub img { width: 34px; height: 34px; object-fit: contain; }

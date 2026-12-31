@@ -2,7 +2,7 @@
 // (`test/bottlenecks.test.ts`). Le dessin (boîtes colorées sur les machines) est dans `entities/bottlenecks.ts`,
 // la bascule et l'infobulle dans `game/clientView.ts`. Tout se lit dans l'image : drapeaux du mot 1 (`BF`),
 // avancement du chantier (mot 4), mot 5 (recette, file, portées), mot 7 (amélioration, objet qui manque).
-import { BClass, BF, BUILD_FULL, PRIO, RACE_SOUCHE, RACE_TRANSH, RECIPE_NONE, missingItemOf, pausableClass, prioOf, upgradeOf } from "@supreme/shared";
+import { BClass, BF, BUILD_FULL, PRIO, RACE_SOUCHE, RACE_TRANSH, RECIPE_NONE, missingItemOf, pausable, prioOf, upgradeOf } from "@supreme/shared";
 import type { BuildingDef, GameData } from "@supreme/shared";
 
 /** État d'une machine. -1 (`NOT_SHOWN`) : pas une machine, ou chantier : le calque la laisse neutre. */
@@ -64,7 +64,7 @@ const flagsOf = (buf: Int32Array, o: number) => (buf[o + 1] >> 20) & 0xff;
 export function machineState(buf: Int32Array, o: number, def: BuildingDef): number {
   if (!isMachine(def) || buf[o + 4] < BUILD_FULL) return NOT_SHOWN;
   const flags = flagsOf(buf, o);
-  if (pausableClass(def.cls) && !(flags & BF.ENABLED)) return GS.PAUSED;
+  if (pausable(def) && !(flags & BF.ENABLED)) return GS.PAUSED;
   if (upgradeOf(buf, o) > 0) return GS.IDLE;
   if (flags & (BF.UNPOWERED | BF.STUNNED)) return GS.POWER;
   if (flags & BF.OUT_BLOCKED) return GS.BLOCKED;

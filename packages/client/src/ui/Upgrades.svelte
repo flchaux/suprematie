@@ -18,8 +18,10 @@
   import FlowCost from "./FlowCost.svelte";
   import Icon from "./Icon.svelte";
   import KitPanel from "./KitPanel.svelte";
+  import PauseButton from "./PauseButton.svelte";
   import { hasKits, kitPending, kitsOf, slotsOf } from "../game/kits.ts";
   import { citeStep } from "../game/cite.ts";
+  import { ARK_WORDS, arkWithShop } from "../game/pause.ts";
   import { UNIT_TABS, queuedIn, shownTab, unitTabs, visibleKinds } from "../game/shopTabs.ts";
 
   // `mi` : fiche du porteur ; `refs` : tous les porteurs sélectionnés du même type (ordres donnés à tous) ;
@@ -87,7 +89,7 @@
   };
   const outN = $derived(ark ? ark.turrets.filter((t) => t[2] === TU.OUT || t[2] === TU.RETURN).length : 0);
   /** atelier embarqué installé : l'Arche fabrique alors les unités de combat (jamais de chenillards : les ateliers) */
-  const shopAboard = $derived(mods[mi.mods[2]]?.key === "ark_workshop");
+  const shopAboard = $derived(!!d && !!arkWithShop(d, mi));
   // unités de combat : avec l'atelier embarqué ; pas de chenillards (les ateliers les font, depuis le 20 décembre 2026)
   const workKinds = $derived(d && isArk && ark ? arkUnitKinds(d, shopAboard) : []);
   const anchored = $derived(ark?.anchor === ANCHOR.ANCHORED);
@@ -308,9 +310,9 @@
     {/if}
     {#if workUnits.length}
       <div class="sub">
-        <div class="mh"><span class="kicker" title="Avec l'atelier embarqué, l'Arche fabrique les unités de combat à 60 %, payées par sa soute ; les chenillards viennent des ateliers">Atelier</span>{#if ark.queue.length}<span class="small">{d.units[ark.queue[0][0]].name}{#if !ark.paid}<span class="bad"> · attend ses composants</span>{/if}</span>{:else}<span class="dim small">file vide</span>{/if}</div>
+        <div class="mh"><span class="kicker" title="Avec l'atelier embarqué, l'Arche fabrique les unités de combat à 60 %, payées par sa soute ; les chenillards viennent des ateliers">Atelier</span>{#if ark.queue.length}<span class="small">{d.units[ark.queue[0][0]].name}{#if ark.paused}<span class="held"> · en pause</span>{:else if !ark.paid}<span class="bad"> · attend ses composants</span>{/if}</span>{:else}<span class="dim small">file vide{#if ark.paused}<span class="held"> · en pause</span>{/if}</span>{/if}{#if shopAboard}<PauseButton paused={ark.paused} {...ARK_WORDS} />{/if}</div>
         <!-- barre toujours là (vide file vide) : le panneau ne bouge pas quand une unité commence -->
-        <div class="upbar"><span style:width={(ark.queue.length ? ark.prog / 10 : 0) + "%"}></span></div>
+        <div class="upbar" class:held={ark.paused}><span style:width={(ark.queue.length ? ark.prog / 10 : 0) + "%"}></span></div>
         {#if workTabs.length}
           <div class="shoptabs" role="tablist">
             {#each UNIT_TABS.filter((t) => workTabs.includes(t.key)) as t (t.key)}
@@ -383,6 +385,8 @@
   .crafts { display: flex; flex-wrap: wrap; gap: 3px; }
   .upbar { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
   .upbar span { display: block; height: 100%; background: #f5b342; }
+  .upbar.held span { background: #6b7782; }
+  .held { color: #9fc6ff; }
   .sub { display: flex; flex-direction: column; gap: 4px; padding-top: 5px; border-top: 1px solid var(--line); }
   .icon-btn.on { color: var(--accent); border-color: var(--accent); background: rgba(62, 240, 255, 0.12); }
   .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }

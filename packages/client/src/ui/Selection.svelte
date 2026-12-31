@@ -5,7 +5,7 @@
   import { UNIT_DESCS } from "../game/unitDescs.ts";
   import { BUILDING_DESCS } from "../game/buildingDescs.ts";
   import { client } from "../game/client.ts";
-  import { unitMatchup, BClass, Layer, RECIPE_NONE, ADN, SEVE, SELS, EAU, PACK1, HYDROCARBON, ENERGY_CELL, RACE_TRANSH, RACE_LEGAT, ANCHOR, TOURELLE_DEPLOY, TOURELLE_FOLD, LAST_RAW, pausableClass, recipeIn, carryOf } from "@supreme/shared";
+  import { unitMatchup, BClass, Layer, RECIPE_NONE, ADN, SEVE, SELS, EAU, PACK1, HYDROCARBON, ENERGY_CELL, RACE_TRANSH, RACE_LEGAT, ANCHOR, TOURELLE_DEPLOY, TOURELLE_FOLD, LAST_RAW, pausable, recipeIn, carryOf } from "@supreme/shared";
   import { mixedReplaced, recipeOfRace } from "../game/research.ts";
   import { GEYSER, gasOf, gasNetText, gasLost } from "../game/gas.ts";
   import { recipeSheet, type CrafterInfo } from "../game/recipeSheet.ts";
@@ -37,6 +37,8 @@
   import { padStock } from "../game/droneItems.ts";
   import { kindUpgradeOf, levelTitle, upgradeGain, wallUpgradeOf } from "../game/kindUpgrade.ts";
   import { PRIO_BUTTONS, priorityNote, prioritySummary } from "../game/priority.ts";
+  import PauseButton from "./PauseButton.svelte";
+  import { GROUP_WORDS, pauseWords } from "../game/pause.ts";
   import { SURPLUS_BUTTONS, SURPLUS_KEEPS, surplusKeepShown, surplusRule, surplusSame, surplusSummary } from "../game/surplus.ts";
   import { STANCES, STANCE_HOLD, stanceBuilding, stanceTitle, stanceUnit } from "../game/stances.ts";
   import { aboardCap, cargoGroups, cartJobText, cartsFullText, hitchTitle, rampButton } from "../game/soute.ts";
@@ -266,8 +268,8 @@
   /** atelier des Transhumants : onglet ouvert (production, épaves ramenées par le mécano) */
   let shopTab = $state<"prod" | "hulks">("prod");
   const abbrev = (n: string) => n.split(/[\s-]/).map((w) => w[0]).join("").slice(0, 3).toUpperCase();
-  /** machine ou usine terminée qu'on peut mettre en pause, et son état (enabled faux : en pause) */
-  const canPause = $derived(!!info && !!bdef && mine && info.build >= 65536 && pausableClass(bdef.cls));
+  /** bâtiment terminé qu'on peut mettre en pause (machine, usine, nid greffé, cocon), et son état (enabled faux : en pause) */
+  const canPause = $derived(!!info && !!bdef && mine && info.build >= 65536 && pausable(bdef));
   /** sélection de plusieurs bâtiments : nos machines et usines terminées, et leur état de pause */
   const pausables = $derived(client.pausableSelection());
   // murs et portails de la sélection à améliorer d'un coup
@@ -279,7 +281,7 @@
   const stanceOnlyFactories = $derived(!!d && stanceBs.length > 0 && stanceBs.every((b) => d.buildings[b.kind].cls === BClass.Factory && d.buildings[b.kind].weapon < 0));
   // Transhumants : nos modules sélectionnés qui se replient (dépend de ui.selBuildings)
   const foldables = $derived(ui.selBuildings.length ? client.foldableSelection() : []);
-  const paused = $derived(!!info && !!bdef && pausableClass(bdef.cls) && info.enabled === false);
+  const paused = $derived(!!info && !!bdef && pausable(bdef) && info.enabled === false);
   /** bâtiment consommateur à nous qui prend une priorité (sim priorite::settable) */
   const canPrio = $derived(!!info && mine && !!info.prioOk);
   /** sélection de plusieurs bâtiments : nos bâtiments consommateurs et leur priorité */
@@ -288,8 +290,12 @@
   const surplusArms = $derived(ui.selBuildings.length ? client.surplusSelection() : []);
   // diagnostic : ce qui bloque le bâtiment, en clair
   const baseStatus = $derived.by(() => {
-    // nid de la faune : son état (horde, risque d'attaque) a sa propre ligne
-    if (!info || !bdef || !d || bdef.cls === BClass.Nest) return { text: "", kind: "" };
+    if (!info || !bdef || !d) return { text: "", kind: "" };
+    if (bdef.cls === BClass.Nest) {
+      // nid greffé (apprivoisé par une Reine de la Souche) ; nid sauvage : son état (horde, risque d'attaque) a sa propre ligne
+      if ((info.nest as number[] | null)?.[0] !== -1) return { text: "", kind: "" };
+      return paused ? { text: pauseWords(bdef).status, kind: "paused" } : { text: "Nid greffé : pond des mordeurs. Clic droit au sol : ralliement", kind: "good" };
+    }
     if (info.build >= 65536 && info.souche?.soil?.spent) return { text: "Lente : l'herbe est loin, plantez-en au bord du terreau", kind: "warn" };
     if (info.build < 65536 && bdef.key === "borehole") return { text: `Creusage ${Math.floor((info.build / 65536) * 100)} % : un semeur ou la Reine doit y travailler`, kind: "build" };
     // chantier des Transhumants hors du camp : il se construit avec ce que les chariots lui apportent
@@ -297,7 +303,7 @@
     if (info.build < 65536) return { text: `En construction ${Math.floor((info.build / 65536) * 100)} %` + (info.stalled ? " · en attente de matériaux" : ""), kind: info.stalled ? "warn" : "build" };
     // touché il y a moins de 5 s : pas de réparation (sim buildings/pose.rs, REPAIR_LOCK)
     if ((info.repairIn ?? 0) > 0 && info.hp < bdef.hp) return { text: `Sous le feu : réparable ${Math.ceil(info.repairIn / 20)} s après le dernier coup reçu`, kind: "warn" };
-    if (paused) return { text: "En pause : ni énergie, ni ingrédients, ni production ; il reprendra là où il en était", kind: "paused" };
+    if (paused) return { text: pauseWords(bdef).status, kind: "paused" };
     if (info.upgrade > 0) return { text: `Amélioration en cours ${Math.floor(info.upgrade / 10)} % (${bdef.key === "main_generator" ? "toujours en service" : layer ? "elle pond toujours" : "arrêté"} pendant le chantier)`, kind: "build" };
     // un extracteur sur un gisement d'hydrocarbure n'a pas besoin d'électricité
     const powered = bdef.powerUse > 0 && !(bdef.cls === BClass.Extractor && (info.recipe === HYDROCARBON || info.recipe === GEYSER));
@@ -504,9 +510,7 @@
     {#if status.text || canPause}
       <div class="stline">
         {#if status.text}<div class="status {status.kind}" title={fixed ? status.text : null}><span class="led"></span><span class="sttext">{status.text}</span></div>{/if}
-        {#if canPause}
-          <button class="icon-btn pausebtn" class:resume={paused} title={paused ? "Relancer" : "Mettre en pause, contenu gardé"} onclick={() => client.togglePauseSelected()}><Icon name={paused ? "play" : "pause"} size={13} /> {paused ? "Reprendre" : "Pause"} {#if keyOf("pauseBuilding")}<span class="key">{keyOf("pauseBuilding")}</span>{/if}</button>
-        {/if}
+        {#if canPause}<PauseButton {paused} {...pauseWords(bdef)} />{/if}
       </div>
     {/if}
     {#if canPrio}
@@ -523,10 +527,9 @@
       {@const [, brood, cap, next, have, lim] = nest}
       <div class="sgrid small nest">
         <span class="dim">Mordeurs du nid</span><span class="num">{brood}</span>
-        <span class="dim">Prochaine portée</span><span class="num">{brood >= cap ? `aucune (${cap} mordeurs au plus, œufs compris)` : `3 œufs dans ${next} s`}</span>
+        <span class="dim">Prochaine portée</span><span class="num">{brood >= cap ? `aucune (${cap} mordeurs au plus, œufs compris)` : paused ? `3 œufs, ${next} s après la reprise` : `3 œufs dans ${next} s`}</span>
         <span class="dim">Nids greffés</span><span class="num">{have} / {lim}</span>
       </div>
-      <div class="status good"><span class="led"></span>Nid greffé : pond des mordeurs. Clic droit au sol : ralliement</div>
     {:else if nest && nest.length}
       {@const [home, max, need, age, evo, press, chance, tamer = -1, tame = 0] = nest}
       {#if tamer >= 0}
@@ -637,7 +640,7 @@
           <div class="row small" title="Clic droit avec des semeurs : ils s'y postent et l'aident. Chacun ajoute un peu moins que le précédent (25 %, 20 %, 17 %, 14 %…), {ai.max} au plus"><span class="kicker">Semeurs</span> <b class="num" class:good={ai.n > 0}>{ai.n}</b><span class="dim"> / {ai.max}</span>{#if ai.n}<span class="good">· +{Math.round(ai.bonus / 10)} %</span>{/if}{#if ai.next}<span class="dim">· le suivant +{Math.round(ai.next / 10)} %</span>{/if}</div>
         {/if}
         {#if sv.hatch >= 0}
-          <div class="row small"><span class="kicker">Éclosion</span> <b>Béhémoth</b> <span class="num">{sv.hatch > 0 ? `dans ${Math.ceil(sv.hatch / 20)} s` : "dès qu'il y a de la place sous la limite d'unités"}</span></div>
+          <div class="row small"><span class="kicker">Éclosion</span> <b>Béhémoth</b> <span class="num">{paused ? (sv.hatch > 0 ? `${Math.ceil(sv.hatch / 20)} s après la reprise` : "à la reprise") : sv.hatch > 0 ? `dans ${Math.ceil(sv.hatch / 20)} s` : "dès qu'il y a de la place sous la limite d'unités"}</span></div>
           <div class="upbar"><span style="width: {100 - sv.hatch / 4}%"></span></div>
         {/if}
         {#if info.adapt?.known}
@@ -1283,7 +1286,7 @@
       {@const np = pl.filter((b) => b.paused).length}
       <div class="stline">
         <div class="status {np ? 'paused' : 'idle'}"><span class="led"></span>{np ? `${np} machine${np > 1 ? "s" : ""} sur ${pl.length} en pause` : `${pl.length} machine${pl.length > 1 ? "s" : ""} ou usine${pl.length > 1 ? "s" : ""} de production`}</div>
-        <button class="icon-btn pausebtn" class:resume={all} title={all ? "Tout relancer" : "Tout mettre en pause, contenu gardé"} onclick={() => client.togglePauseSelected()}><Icon name={all ? "play" : "pause"} size={13} /> {all ? "Tout reprendre" : "Tout mettre en pause"} {#if keyOf("pauseBuilding")}<span class="key">{keyOf("pauseBuilding")}</span>{/if}</button>
+        <PauseButton paused={all} {...GROUP_WORDS} />
       </div>
     {/if}
     {#if prioritizable.length}
@@ -1841,8 +1844,6 @@
   .priobtn.on { opacity: 1; --b-line: rgba(255, 255, 255, 0.7); }
   .priobtn.on.hi { color: #ffd36b; --b-line: rgba(255, 211, 107, 0.8); }
   .priobtn.on.lo { color: #8fb3d9; --b-line: rgba(143, 179, 217, 0.8); }
-  .pausebtn { flex-shrink: 0; font-size: 11px; padding: 3px 8px; white-space: nowrap; }
-  .pausebtn.resume { color: #9fc6ff; --b-line: rgba(159, 198, 255, 0.6); }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .upgrade { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
   .brood { align-items: baseline; }

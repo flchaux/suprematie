@@ -81,7 +81,8 @@ pub const O_HITCH: i32 = 54;
 /// décharger), n, unités…] (voir chariots::haul_step).
 pub const O_HAUL: i32 = 55;
 /// Mettre en pause (1) ou relancer (0) des bâtiments de production : [pause, n, réf. de bâtiment…]
-/// (extracteurs, fabricants, usines d'unités terminés ; voir buildings::paused).
+/// (extracteurs, fabricants, producteurs d'unités terminés ; voir buildings::paused). L'identifiant d'une de nos Arches :
+/// son atelier embarqué (voir ameliorations::workshop_pause).
 pub const O_SET_PAUSE: i32 = 56;
 /// Souche : fixer dans l'espèce la résistance à une famille d'armes (Mémoire du sang) : [famille]
 /// (voir essaim::adapt).
@@ -1398,7 +1399,10 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
             let on = c.next() != 0;
             let n = c.next().clamp(0, 4096);
             for _ in 0..n {
-                if let Some(b) = own_building(w, p, c.next()) {
+                let id = c.next();
+                if let Some(s) = own_unit(w, p, id) {
+                    crate::ameliorations::workshop_pause(w, s, on);
+                } else if let Some(b) = own_building(w, p, id) {
                     if buildings::pausable(&w.buildings[b]) && w.buildings[b].enabled == on && (!on || w.buildings[b].complete()) {
                         w.buildings[b].enabled = !on;
                         w.buildings[b].wake = 0;

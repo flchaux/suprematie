@@ -188,7 +188,8 @@ fn demands(w: &World, k: usize, s: usize) -> ([i32; 4], i32) {
     let arms = ARM_E * guns;
     // (canon à longue portée : CANON_E E par seconde quand il a une cible)
     let arms = arms + batiments::CANON_E * batiments::canons_aiming(w, s);
-    let busy = w.building(w.cites[k].dock.0).is_some_and(|b| !w.buildings[b].queue.is_empty());
+    // (hangars en pause : ils ne demandent rien)
+    let busy = w.building(w.cites[k].dock.0).is_some_and(|b| !w.buildings[b].queue.is_empty() && !crate::buildings::paused(&w.buildings[b]));
     // (chaque chantier, évolution ou bâtiment de dalle, demande WORKS_E : plusieurs se partagent le poste)
     let works = if w.units.kind[s] == U_CITE { (c.mod_job != 0) as i32 + w.cites[k].jobs.len() as i32 } else { 0 };
     let repair = ((w.max_hp(s) - w.units.hp[s]).max(0) + REPAIR_HP - 1) / REPAIR_HP;

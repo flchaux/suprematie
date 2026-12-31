@@ -935,7 +935,8 @@ pub fn reserved_at(w: &World, st: Store) -> [u16; NUM_ITEMS] {
     }
     let r = NEAR_SUPPLY * TILE;
     for a in &w.arks {
-        let (Some(s), false, Some(&(kind, _))) = (w.unit(a.unit), a.paid, a.queue.first()) else { continue };
+        // (atelier embarqué en pause : rien à garder pour lui)
+        let (Some(s), false, Some(&(kind, _))) = (w.unit(a.unit), a.paid || a.paused, a.queue.first()) else { continue };
         if w.units.owner[s] == owner && dist2(cx, cy, w.units.x[s], w.units.y[s]) <= r as i64 * r as i64 {
             for &(it, n) in udef(kind).cost {
                 keep[it as usize] += n;

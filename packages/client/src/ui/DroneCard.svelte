@@ -7,8 +7,10 @@
   import { ui } from "../game/state.svelte.ts";
   import Icon from "./Icon.svelte";
   import Item from "./Item.svelte";
+  import PauseButton from "./PauseButton.svelte";
   import { droneSeconds } from "../game/cite.ts";
   import { BLOCK, droneFlow, droneProgress, droneStatus, type DroneForge } from "../game/citeDrones.ts";
+  import { DRONE_WORDS } from "../game/pause.ts";
 
   /** `f` : la fabrication ; `tip` : bulle du stock ; `onpause` : mettre en pause (vrai) ou relancer */
   let { f, tip, onpause, children }: { f: DroneForge; tip: string; onpause: (on: boolean) => void; children?: Snippet } = $props();
@@ -22,10 +24,7 @@
     <Icon name="target" size={15} />
     <span class="kicker">Drones</span>
     <span class="num" title={tip}><b>{f.drones}</b><span class="dim"> / {f.droneCap}</span></span>
-    <button class="icon-btn pause" class:on={f.dronePause} title={f.dronePause ? "Relancer la fabrication : le drone en cours reprend où il en était" : "Mettre la fabrication en pause : le drone en cours garde son avancement, rien n'est payé"} onclick={() => onpause(!f.dronePause)}>
-      <Icon name={f.dronePause ? "play" : "pause"} size={12} />
-      {f.dronePause ? "Relancer" : "Pause"}
-    </button>
+    <PauseButton paused={f.dronePause} {...DRONE_WORDS} onclick={() => onpause(!f.dronePause)} />
   </div>
   <div class="stock" title={tip}>
     {#each cells as full, i (i)}<span class:full></span>{/each}
@@ -63,11 +62,6 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 4px 6px;
-  }
-  .head .pause {
-    margin-left: auto;
-    font-size: 11px;
-    padding: 1px 6px;
   }
   .stock {
     display: flex;

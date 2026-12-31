@@ -232,6 +232,8 @@ pub fn uproot(w: &mut World, b: usize) -> Option<u32> {
     bb.charge = WITHER_TICKS;
     bb.queue.clear();
     bb.repeat = false;
+    // (la pause part avec la file : enracinée de nouveau au même endroit, elle pond)
+    bb.enabled = true;
     bb.working = false;
     bb.progress = 0;
     bb.wake = 0;

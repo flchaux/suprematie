@@ -70,7 +70,7 @@ Le jeu cible Chrome uniquement. Le rendu utilise Three.js avec son moteur WebGPU
   - `clientAmbience.ts` : ambiance sonore (relevé des moteurs, de la base et de la Souche près du point regardé, cinq fois par seconde) ; logique sans WebAudio dans `audio/ambience.ts`, synthèse dans `audio/ambienceAudio.ts` (voir Sons).
   - `clientPlacement.ts` : mode construction (fantôme, files de tapis, de rails et de murs, niveaux, jumelages, coût), pose des bâtiments, des modules de chenillard et des poteaux.
   - `clientRelai.ts` : pose d'un relai des Anciens par un collecteur (fantôme du relai, ordre `placeRelay` ; règles dans « Anciens » de [races.md](races.md)).
-  - `clientBuildings.ts` : ordres aux bâtiments sélectionnés (file des usines, recette, réglages, pause, rotation), recherche (et compte de nos laboratoires, `labCount`), démolition et recyclage en zone.
+  - `clientBuildings.ts` : ordres aux bâtiments sélectionnés (file des usines, recette, réglages, pause (`game/pause.ts`), rotation), recherche (et compte de nos laboratoires, `labCount`), démolition et recyclage en zone.
   - `clientDeposits.ts` : gisements épuisés (requête `ores` toutes les 2 s) appliqués au terrain (filon vidé) et au fond de la minicarte.
   - `clientMinimap.ts` : minicarte (clics, fond de carte, dessin), bâtiments vus sur toute la carte (`refreshMapSight`) et fantômes gris des bâtiments ennemis mémorisés (`syncGhosts`). Le fond est peint par `render/mapImage.ts` (`paintMap`), partagé avec l'aperçu du salon.
   - `fogMemory.ts` : mémoire des bâtiments ennemis (`BuildingMemory`) et règle de ce que la sélection perd (`selectionLosses`) ; voir Brouillard de guerre dans [jeu.md](jeu.md).

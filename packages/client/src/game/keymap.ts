@@ -70,7 +70,7 @@ export const ACTIONS: ActionDef[] = [
   { id: "selectFactories", label: "Usines : une seule, caméra centrée, la suivante à chaque appui (parmi celles à la file vide s'il y en a) ; deux fois de suite : toutes (barre en haut à droite)", group: "Sélection", ctx: "global" },
   { id: "idleEngineer", label: "Ouvrier inactif le plus proche de la vue (ingénieur, semeur, chariot, collecteur ou commandant, sans ordre), puis le suivant par distance à chaque appui ; Maj : précédent", group: "Sélection", ctx: "global", shiftFree: true },
   { id: "cancelBuilding", label: "Démolir le bâtiment sélectionné (chantier : annuler ; ingénieurs : recyclage en zone ; Transhumants : replier les modules)", group: "Sélection", ctx: "global" },
-  { id: "pauseBuilding", label: "Mettre en pause ou relancer les machines et usines sélectionnées", group: "Sélection", ctx: "global" },
+  { id: "pauseBuilding", label: "Mettre en pause ou relancer la production sélectionnée : machines, usines, hangars de la Cité, atelier de l'Arche", group: "Sélection", ctx: "global" },
   { id: "panUp", label: "Défiler vers le haut", group: "Caméra", ctx: "global", held: true, shiftFree: true },
   { id: "panDown", label: "Défiler vers le bas", group: "Caméra", ctx: "global", held: true, shiftFree: true },
   { id: "panLeft", label: "Défiler vers la gauche", group: "Caméra", ctx: "global", held: true, shiftFree: true },

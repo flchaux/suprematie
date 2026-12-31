@@ -302,12 +302,18 @@ fn sporangium_pays_sap_and_leaves_acid() {
     assert!(w.acid.is_empty(), "les flaques s'effacent");
 }
 
-#[test]
-fn cocoon_ripens_and_releases_a_behemoth() {
+/// Partie de la Souche avec un cocon tout juste poussé (son indice).
+pub fn with_cocoon() -> (World, usize) {
     let mut w = game();
     let (_, hx, hy) = base(&mut w, 14);
     tech(&mut w, T_S_BEHEMOTH);
     let c = put(&mut w, 0, B_COCOON, hx + 4, hy);
+    (w, c)
+}
+
+#[test]
+fn cocoon_ripens_and_releases_a_behemoth() {
+    let (mut w, c) = with_cocoon();
     steps(&mut w, 300);
     assert!(w.buildings[c].alive, "il mûrit encore");
     steps(&mut w, 200);

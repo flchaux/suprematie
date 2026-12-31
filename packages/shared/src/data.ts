@@ -112,10 +112,11 @@ export interface ModInfo {
   /** module posé sur la lave (écumoire, échangeur) : sa spécialité ne se change pas */
   lava?: boolean;
 }
-/** État d'une Arche : tourelles [type, type voulu, état, ticks, PV ‰, déployée, unité], file de l'atelier embarqué… */
+/** État d'une Arche : tourelles [type, type voulu, état, ticks, PV ‰, déployée, unité], file de l'atelier embarqué
+ * (avancement, unité en cours payée, en pause)… */
 export interface ArkInfo {
   turrets: [number, number, number, number, number, number, number][];
-  out: boolean; hold: boolean; queue: [number, number][]; prog: number; paid: boolean; boost: number; boostReady: number;
+  out: boolean; hold: boolean; queue: [number, number][]; prog: number; paid: boolean; paused: boolean; boost: number; boostReady: number;
   shieldR: number; shieldMax: number; dock: boolean; cap: number;
   /** remorques : [amélioration, état (CAR), ticks, PV ‰, unité (-1)] ; équipement payé de l'unité de l'atelier embarqué */
   cars: [number, number, number, number, number][]; kit: number;
@@ -227,9 +228,10 @@ export const BClass = {
   Turret: 11, Shield: 12, Transfer: 13, Gate: 14, Silo: 15, AntiMissile: 16, Beacon: 17, Orbital: 18,
   Warehouse: 19, Rail: 20, Station: 21, CargoPad: 22, Router: 23, Portal: 24, Roboport: 25, Nest: 26, Ruin: 27, Organ: 28, Relay: 29, Repair: 30, TacLauncher: 31, TacDefense: 32, Pipe: 33,
 } as const;
-/** Bâtiments qu'on peut mettre en pause (ordre SET_PAUSE) : extracteurs, fabricants, usines d'unités (comme buildings::pausable). */
-export function pausableClass(cls: number): boolean {
-  return cls === BClass.Extractor || cls === BClass.Crafter || cls === BClass.Factory;
+/** Bâtiment qu'on peut mettre en pause (ordre SET_PAUSE) : extracteurs, fabricants et tout ce qui produit des unités
+ * (usines, hangars de la Cité, nid greffé et cocon de la Souche), comme buildings::pausable. */
+export function pausable(def: Pick<BuildingDef, "cls" | "key">): boolean {
+  return def.cls === BClass.Extractor || def.cls === BClass.Crafter || def.cls === BClass.Factory || def.cls === BClass.Nest || def.key === "cocoon";
 }
 /** Priorités d'un bâtiment consommateur (ordre SET_PRIORITY ; sim/src/priorite.rs). */
 export const PRIO = { NORMAL: 0, HIGH: 1, LOW: 2 } as const;

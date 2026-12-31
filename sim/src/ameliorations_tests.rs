@@ -43,7 +43,7 @@ fn flatten(w: &mut World, x0: i32, y0: i32, x1: i32, y1: i32) {
 
 /// Partie d'un Transhumant (joueur 0) : son Arche seule sur un terrain plat au milieu de la carte, soute bien
 /// garnie, beaucoup de relevés, toutes les recherches de sa race si `techs`. Renvoie la case de l'Arche.
-fn ark_game(techs: bool) -> (World, usize) {
+pub fn ark_game(techs: bool) -> (World, usize) {
     let mut w = World::new(&params());
     flatten(&mut w, 200, 200, 310, 310);
     let s = w.unit(w.players[0].commander).unwrap();
@@ -75,7 +75,7 @@ fn id(w: &World, s: usize) -> i32 {
 }
 
 /// Installe une amélioration par l'ordre du joueur, jusqu'au bout.
-fn fit_now(w: &mut World, r: i32, m: u8) {
+pub fn fit_now(w: &mut World, r: i32, m: u8) {
     order(w, 0, O_MOD_INSTALL, &[m as i32, 1, r]);
     let t = install_ticks(w, 0, m) as u32;
     steps(w, t + 1);

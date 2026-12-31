@@ -57,7 +57,7 @@ export function pushSiteBar(e: Entities, n: number, sb: SiteBar, cx: number, y: 
 }
 
 /** Bâtiments qui affichent une icône de diagnostic. */
-export const DIAG_CLASSES = new Set<number>([BClass.Crafter, BClass.Extractor, BClass.Lab, BClass.Factory, BClass.Station, BClass.CargoPad, BClass.Turret, BClass.Radar, BClass.Shield, BClass.Organ]);
+export const DIAG_CLASSES = new Set<number>([BClass.Crafter, BClass.Extractor, BClass.Lab, BClass.Factory, BClass.Station, BClass.CargoPad, BClass.Turret, BClass.Radar, BClass.Shield, BClass.Organ, BClass.Nest]);
 
 /**
  * Atlas des icônes de diagnostic : sans énergie, entrée manquante, sortie bloquée, énergie faible, en pause, priorité

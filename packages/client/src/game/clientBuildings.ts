@@ -4,7 +4,7 @@
 // Méthodes de GameClient (client.ts) sorties en fonctions libres : le client est leur premier paramètre, `c`
 // (`gc` dans les fonctions qui ont déjà une variable `c`).
 import * as Ord from "@supreme/shared/orders.ts";
-import { UNIT_WORDS, BUILDING_WORDS, WRECK_WORDS, UF, BClass, pausableClass, prioritySettable } from "@supreme/shared";
+import { UNIT_WORDS, BUILDING_WORDS, WRECK_WORDS, UF, BClass, prioritySettable } from "@supreme/shared";
 import { groundHeight } from "../render/terrain.ts";
 import { ui, pushMessage, hasTechUI } from "./state.svelte.ts";
 import { sfx } from "../audio/sound.ts";
@@ -13,14 +13,21 @@ import { TILE, O } from "./clientConsts.ts";
 import { labKinds, labQuery, type LabCount } from "./labs.ts";
 import { withoutResearch } from "./research.ts";
 import { upgradePlan as kindUpgradePlan, type UpgradePlan } from "./kindUpgrade.ts";
+import { arkWithShop, pauseTargets, type PauseTarget } from "./pause.ts";
 
-/** Nos bâtiments de production terminés de la sélection, qu'on peut mettre en pause ou relancer. */
-export function pausableSelection(c: GameClient): { ref: number; paused: boolean }[] {
-  return ui.selBuildings.filter((b) => b.owner === ui.me && b.built && pausableClass(c.data?.buildings[b.kind]?.cls ?? -1)).map((b) => ({ ref: b.ref, paused: !!b.paused }));
+/** Atelier embarqué de l'Arche de la fiche ouverte (une Arche, ou la première de plusieurs). */
+const arkShown = (c: GameClient) => (c.data && ui.selForeign < 0 ? arkWithShop(c.data, ui.unitInfo?.mods ?? ui.groupMods?.info) : null);
+/** Ce qu'on peut mettre en pause ou relancer dans la sélection : nos bâtiments de production terminés, les hangars de la
+ * Cité, l'atelier embarqué des Arches. */
+export function pausableSelection(c: GameClient): PauseTarget[] {
+  const d = c.data;
+  if (!d) return [];
+  const arks = ui.selUnits.filter((g) => d.units[g.kind]?.key === "ark").flatMap((g) => g.ids);
+  return pauseTargets(d, { me: ui.me, buildings: ui.selBuildings, dock: ui.selForeign < 0 ? ui.citeDock : null, arks, ark: arkShown(c) });
 }
 /**
- * Bouton (ou raccourci) Pause : met en pause les bâtiments de production sélectionnés ; s'ils sont
- * tous déjà en pause, les relance. L'état affiché suit tout de suite, la simulation confirme ensuite.
+ * Bouton (ou raccourci) Pause : met en pause la production de la sélection ; si tout y est déjà en
+ * pause, la relance. L'état affiché suit tout de suite, la simulation confirme ensuite.
  */
 export function togglePauseSelected(c: GameClient): void {
   const l = c.pausableSelection();
@@ -30,6 +37,9 @@ export function togglePauseSelected(c: GameClient): void {
   const refs = new Set(l.map((b) => b.ref));
   ui.selBuildings = ui.selBuildings.map((b) => (refs.has(b.ref) ? { ...b, paused: on } : b));
   if (ui.buildingInfo && ui.selBuilding && refs.has(ui.selBuilding.ref)) ui.buildingInfo = { ...ui.buildingInfo, enabled: !on };
+  if (ui.citeDock?.info && refs.has(ui.citeDock.ref)) ui.citeDock = { ...ui.citeDock, info: { ...ui.citeDock.info, enabled: !on } };
+  const ark = arkShown(c);
+  if (ark) ark.paused = on;
   sfx.click();
 }
 

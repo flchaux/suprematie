@@ -194,6 +194,31 @@ fn uprooted_its_terreau_withers_in_two_minutes() {
     assert!(terreau(&w, hx + 41, hy - 3), "celui des racines reste");
 }
 
+/// Déracinée pendant une pause, puis enracinée de nouveau sur ce qu'elle avait laissé : elle n'est plus en pause (la pause
+/// est partie avec sa file).
+#[test]
+fn a_sylvan_back_on_its_stump_is_not_paused() {
+    let mut w = game();
+    let (_, hx, hy) = base(&mut w);
+    let id = sylvan(&mut w, hx + 40, hy + 1);
+    order(&mut w, O_DEPLOY, &[1, id as i32]);
+    steps(&mut w, ROOT_TICKS + 5);
+    let b = rooted(&w)[0];
+    let bref = w.building_ref(b) as i32;
+    order(&mut w, crate::orders::O_SET_PAUSE, &[1, 1, bref]);
+    assert!(crate::buildings::paused(&w.buildings[b]));
+    order(&mut w, O_PACK, &[1, bref]);
+    steps(&mut w, UPROOT_TICKS + 5);
+    let s = (0..w.units.alive.len()).find(|&u| w.units.alive[u] && w.units.kind[u] == U_SYLVAN).expect("la Sylve est ressortie");
+    let (cx, cy) = w.buildings[b].center();
+    (w.units.x[s], w.units.y[s]) = (cx, cy);
+    let id = w.unit_id(s) as i32;
+    order(&mut w, O_DEPLOY, &[1, id]);
+    steps(&mut w, ROOT_TICKS + 5);
+    assert_eq!(rooted(&w), vec![b], "au même endroit");
+    assert!(!sylve::withering(&w.buildings[b]) && !crate::buildings::paused(&w.buildings[b]));
+}
+
 /// Ni dans le désert, ni sur les terres volcaniques (sauf terraformés) : l'ordre est refusé et la Sylve reste en marche.
 #[test]
 fn a_sylvan_does_not_root_in_a_forbidden_biome() {

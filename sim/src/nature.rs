@@ -1167,6 +1167,10 @@ fn update_den(w: &mut World, k: usize) -> bool {
     let full = bdef(B_NEST).hp;
     let bb = &mut w.buildings[b];
     bb.hp = (bb.hp + NEST_REGEN).min(full);
+    // en pause (ordre `O_SET_PAUSE`) : il ne pond plus, le compte à rebours attend la reprise
+    if buildings::paused(bb) {
+        return true;
+    }
     let d = &mut w.nature.dens[k];
     d.spawn = d.spawn.saturating_sub(NEST_PERIOD);
     if d.spawn > 0 {
