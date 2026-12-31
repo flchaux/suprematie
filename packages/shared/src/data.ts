@@ -34,8 +34,9 @@ export interface BuildingDef {
   race: number;
   /** fabricant : multiplicateur des ressources brutes de ses recettes (fonderie et raffinerie nomades : 2 ; voir `recipeIn`) */
   rawMult?: number;
-  /** fabricant : multiplicateur de la durée de la recette d'engrenages (assembleur nomade : 3 ; voir `recipeIn`) */
-  gearTime?: number;
+  /** fabricant : recettes plus lentes, [objet produit, multiplicateur de la durée] (assembleur nomade : engrenages × 3,
+   *  câbles × 4 ; voir `recipeIn`, `slowOf`) */
+  craftSlow?: [number, number][];
 }
 /** Dégâts par coup de l'arme de base `dmg` tirée par une unité de puissance `power` (%), arrondis comme la simulation
  * (à l'entier le plus proche, une demie vers le haut). */
@@ -118,8 +119,9 @@ export interface ArkInfo {
   shieldR: number; shieldMax: number; dock: boolean; cap: number;
   /** remorques : [amélioration, état (CAR), ticks, PV ‰, unité (-1)] ; équipement payé de l'unité de l'atelier embarqué */
   cars: [number, number, number, number, number][]; kit: number;
-  /** chariots de convoi attelés à l'Arche, plafond, coût d'un de plus [objet, nombre] */
-  carts: number; cartsMax: number; cartCost: [number, number][];
+  /** chariots de convoi attelés à l'Arche, plafond (6, 9 ou 12 selon les recherches Attelages), prochaine recherche
+   * qui le relève (indice ; 0 : aucune), coût d'un de plus [objet, nombre] */
+  carts: number; cartsMax: number; cartsTech: number; cartCost: [number, number][];
   /** camp : modules à portée qu'elle replierait, chenillards repliés avec son camp (à redéployer) */
   campFold: number; campUnfold: number;
   /** déploiement (ANCHOR : en route, se déploie, déployée, se replie), ticks restants pour se déployer ou se replier,
@@ -288,8 +290,6 @@ export const PACK1 = 21;
 /** objets brûlés par les générateurs (identifiants de sim/src/data.rs) */
 export const HYDROCARBON = 4;
 export const FUEL_ITEM = 16;
-/** engrenage (sim : data::GEAR) */
-export const GEAR_ITEM = 10;
 export const ENERGY_CELL = 19;
 export const BUILD_FULL = 65536;
 /** dernière ressource brute (minerai de fer 1 … cristal 5) ; le minerai métallique (METAL_ORE) en est une aussi */
@@ -309,15 +309,21 @@ export function smeltRecipe(data: GameData, raw: number): number {
 }
 /**
  * Recette telle que la fait un bâtiment de type `kind` : chaque ressource brute multipliée par son `rawMult` (fonderie et
- * raffinerie nomades des Transhumants : une plaque de fer coûte deux minerais), la durée des engrenages par son `gearTime`
- * (assembleur nomade : 3 s au lieu de 1). Mêmes règles que `input_need` et `craft_time` (sim/src/data.rs).
+ * raffinerie nomades des Transhumants : une plaque de fer coûte deux minerais), la durée de certaines recettes par son
+ * `craftSlow` (assembleur nomade : engrenage en 3 s au lieu de 1, câbles en 2 s au lieu de 0,5). Mêmes règles que
+ * `input_need` et `craft_time` (sim/src/data.rs).
  */
 export function recipeIn<R extends { inputs: [number, number][]; output: [number, number]; time: number }>(data: GameData, kind: number, r: R): R {
   const m = data.buildings[kind]?.rawMult ?? 1;
-  const g = r.output[0] === GEAR_ITEM ? (data.buildings[kind]?.gearTime ?? 1) : 1;
+  const g = slowOf(data.buildings[kind]?.craftSlow, r.output[0]);
   if (m === 1 && g === 1) return r;
   const inputs = m === 1 ? r.inputs : r.inputs.map(([it, n]): [number, number] => [it, isRaw(it) ? n * m : n]);
   return { ...r, inputs, time: r.time * g };
+}
+/** Multiplicateur de la durée d'une recette qui produit `item` dans un fabricant de recettes lentes `slow` (1 : aucun).
+ *  Même règle que `craft_time` (sim/src/data.rs). */
+export function slowOf(slow: [number, number][] | undefined, item: number): number {
+  return slow?.find(([it]) => it === item)?.[1] ?? 1;
 }
 /** Durée d'un cycle de récolte du commandant (ticks) : 2 fois la recette de fonderie (sim : units::HARVEST_SLOWDOWN). */
 export const HARVEST_SLOWDOWN = 2;

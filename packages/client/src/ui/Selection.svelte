@@ -39,7 +39,7 @@
   import { PRIO_BUTTONS, priorityNote, prioritySummary } from "../game/priority.ts";
   import { SURPLUS_BUTTONS, SURPLUS_KEEPS, surplusKeepShown, surplusRule, surplusSame, surplusSummary } from "../game/surplus.ts";
   import { STANCES, STANCE_HOLD, stanceBuilding, stanceTitle, stanceUnit } from "../game/stances.ts";
-  import { aboardCap, cargoGroups, cartJobText, rampButton } from "../game/soute.ts";
+  import { aboardCap, cargoGroups, cartJobText, cartsFullText, hitchTitle, rampButton } from "../game/soute.ts";
   import { modeState } from "../render/unitMode.ts";
   import { droneCarriers, rackHeld, rackState } from "../game/citeDrones.ts";
   import OutpostPanel from "./OutpostPanel.svelte";
@@ -664,7 +664,7 @@
         {@const tc = info.transh}
         <div class="row small" title="Avec un chariot, clic droit sur un module : rapporter sa production ; Maj+clic droit sur un fabricant : le ravitailler ; clic droit sur une autre soute : lui porter ce que celle-ci a de plus.">
           <span class="kicker">Chariots</span> <b class="num">{tc.carts}</b><span class="dim"> / <span class="num">{tc.cartsMax}</span></span>
-          {#if tc.carts < tc.cartsMax}{@const poor = !!tc.mods && !canPay(tc.mods.reach, tc.cartCost)}<button class="icon-btn" disabled={!mine || poor} onclick={() => client.hitchCart()} title={poor ? "Il manque des composants dans les réserves à moins de 30 cases" : "Atteler un chariot de convoi, payé par cette soute, puis par les réserves à moins de 30 cases"}>Atteler un chariot {#each tc.cartCost as [it, n]}<Item id={it} n={n} size={14} />{/each}</button>{/if}
+          {#if tc.carts < tc.cartsMax}{@const poor = !!tc.mods && !canPay(tc.mods.reach, tc.cartCost)}<button class="icon-btn" disabled={!mine || poor} onclick={() => client.hitchCart()} title={poor ? "Il manque des composants dans les réserves à moins de 30 cases" : hitchTitle(tc.carts, tc.cartsMax, "cette soute")}>Atteler un chariot {#each tc.cartCost as [it, n]}<Item id={it} n={n} size={14} />{/each}</button>{:else}<span class="dim">· {cartsFullText(tc.carts, tc.cartsMax, (tc.cartsTech && d?.techs[tc.cartsTech]?.name) || "")}</span>{/if}
         </div>
       {/if}
       {#if info.transh?.poles}
@@ -1540,10 +1540,11 @@
         <div class="status build"><span class="led"></span>Livre {dv.item ? (d.items[dv.item]?.name.toLowerCase() ?? "un objet") : "sa soute"}{dv.x >= 0 ? ` au dépôt (${dv.x}, ${dv.y})` : ""}</div>
       {/if}
       {@const ud = d.units[ui.selUnits[0].kind]}
-      {#if aboardCap(ud.key, carryOf(ud)) > 0 && ui.unitInfo.cargoKinds && (ud.key !== "ark" || ui.unitInfo.cargoKinds.length > 0)}
+      {@const arkCarts = ui.unitInfo.mods?.ark?.cartsMax}
+      {#if aboardCap(ud.key, carryOf(ud), arkCarts) > 0 && ui.unitInfo.cargoKinds && (ud.key !== "ark" || ui.unitInfo.cargoKinds.length > 0)}
         <!-- transport : unités à bord, par type (soute.ts) ; Arche : ses chariots, embarqués au repli du camp -->
         {@const aboard = cargoGroups(ui.unitInfo.cargoKinds)}
-        <div class="row"><span class="kicker">{ud.key === "ark" ? "Chariots à bord" : "À bord"}</span><span class="num small">{ui.unitInfo.cargoKinds.length} / {aboardCap(ud.key, carryOf(ud))}</span>{#if !aboard.length}<span class="dim small">· soute vide</span>{/if}</div>
+        <div class="row"><span class="kicker">{ud.key === "ark" ? "Chariots à bord" : "À bord"}</span><span class="num small">{ui.unitInfo.cargoKinds.length} / {aboardCap(ud.key, carryOf(ud), arkCarts)}</span>{#if !aboard.length}<span class="dim small">· soute vide</span>{/if}</div>
         {#if aboard.length}
           <div class="groups">
             {#each aboard as a}

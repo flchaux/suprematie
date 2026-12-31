@@ -129,9 +129,9 @@ fn mine_pick(w: &World, s: usize, h: Store) -> Option<(i32, i32)> {
             if d > r * r || w.map.occ[w.map.idx(x, y)] != 0 || !w.map.passable(x, y, m) {
                 return None;
             }
-            let (raw, _, _) = crate::units::harvest_yield(w, owner, U_T_CART, x, y)?;
+            let (raw, out, _) = crate::units::harvest_yield(w, owner, U_T_CART, x, y)?;
             let ore = if raw == HYDROCARBON { NONE } else { i as u32 };
-            if crate::gisements::left(w, ore, owner) == 0 || h.room(w, raw) < cap {
+            if crate::gisements::left(w, ore, owner) == 0 || h.room(w, out) < cap {
                 return None;
             }
             Some(((count(i as u32), d, i), (x, y)))
