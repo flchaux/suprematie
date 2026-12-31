@@ -42,7 +42,7 @@
       </button>
     {/each}
     <span class="grow"></span>
-    <button class="icon-btn small" class:on={k.active === at + 1} disabled={emptyKit(set)} title="L'atelier sort ce type d'unité déjà équipé (payé au début, relevés compris)" onclick={() => client.kitActive(kind, k.active === at + 1 ? 0 : at + 1)}><Icon name="factory" size={13} /> {k.active === at + 1 ? "Produit ainsi" : "Produire ainsi"}</button>
+    <button class="icon-btn small" class:on={k.active === at + 1} disabled={emptyKit(set)} title="L'atelier sort ce type d'unité déjà équipé (payé au début)" onclick={() => client.kitActive(kind, k.active === at + 1 ? 0 : at + 1)}><Icon name="factory" size={13} /> {k.active === at + 1 ? "Produit ainsi" : "Produire ainsi"}</button>
   </div>
   {#each slotsOf(d, kind) as sl, si}
     <div class="kr">

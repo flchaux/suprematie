@@ -158,9 +158,9 @@ fn building(w: &World, b: usize, f: &mut Flux) {
     }
     match bb.kind {
         B_L_RELAI => {
-            // en service et qui relaie un collecteur : RELAI_E par seconde
-            if !bb.stalled && relaying(w, b) {
-                f.add(ENERGIE, 0, relai::RELAI_E as u64 * PER_S);
+            // en service et qui relaie un collecteur : son trait jusqu'à la Cité posée, une fois (relai::cost_pm)
+            if let (false, true, Some(c)) = (bb.stalled, relaying(w, b), landed_cite(w, p)) {
+                f.add(ENERGIE, 0, relai::cost_pm(w, b, c) as u64 * PER_S / 1000);
             }
         }
         B_L_GARDE => {

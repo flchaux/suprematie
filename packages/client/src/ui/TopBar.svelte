@@ -10,6 +10,7 @@
   import QuickBar from "./QuickBar.svelte";
   import { kb, keyOf } from "../game/keys.svelte.ts";
   import { flowText } from "../game/legatFlow.ts";
+  import { RELAI_STEP, milliEText } from "../game/cite.ts";
   const t = (label: string, id: string) => {
     const k = keyOf(id);
     return k ? `${label} (${k})` : label;
@@ -57,7 +58,7 @@
               <span class="meter"><span style:width={Math.min(100, (n / cap) * 100) + "%"}></span></span>
             </span>
             <span class="flow num" class:up={net > 0} class:down={net < 0}>{net < 0 ? "−" : net > 0 ? "+" : ""}{flowText(net)}<span class="faint">/s</span></span>
-            <span class="tt"><b>{ui.data?.items[id].name}</b><br />{id === MASSE ? "Tirée des gisements de fer, de cuivre et de silicium par les collecteurs." : "Produite par le cœur de la Cité, et tirée de l'hydrocarbure, du cristal et des geysers par les collecteurs."}<br />Compte de la Cité : <span class="num">{n}</span>, plafond <span class="num">{cap}</span>.<br /><br />Entrées : <span class="num good">+{flowText(gin)}</span> par seconde<br />Dépenses : <span class="num bad">−{flowText(gout)}</span> par seconde<br />Solde : <span class="num" class:good={net > 0} class:bad={net < 0}>{net < 0 ? "−" : net > 0 ? "+" : ""}{flowText(net)}</span> par seconde<br /><span class="dim">Moyenne des 10 dernières secondes, avant-postes compris. Compte plein : ce qui ne tient plus n'entre pas.</span>{#if id === ENERGIE && ui.legat[2]}<br /><br />Le cœur produit <span class="num">{ui.legat[3]}</span> par seconde. La Cité en dépense au plus <span class="num">{ui.legat[2]}</span> par seconde (son débit), partagés entre bouclier, armes, production et recherche.{/if}</span>
+            <span class="tt"><b>{ui.data?.items[id].name}</b><br />{id === MASSE ? "Tirée des gisements de fer, de cuivre et de silicium par les collecteurs." : "Produite par le cœur de la Cité, et tirée de l'hydrocarbure, du cristal et des geysers par les collecteurs."}<br />Compte de la Cité : <span class="num">{n}</span>, plafond <span class="num">{cap}</span>.<br /><br />Entrées : <span class="num good">+{flowText(gin)}</span> par seconde<br />Dépenses : <span class="num bad">−{flowText(gout)}</span> par seconde<br />Solde : <span class="num" class:good={net > 0} class:bad={net < 0}>{net < 0 ? "−" : net > 0 ? "+" : ""}{flowText(net)}</span> par seconde<br /><span class="dim">Moyenne des 10 dernières secondes, avant-postes compris. Compte plein : ce qui ne tient plus n'entre pas.</span>{#if id === ENERGIE && ui.legat[2]}<br /><br />Le cœur produit <span class="num">{ui.legat[3]}</span> par seconde. La Cité en dépense au plus <span class="num">{ui.legat[2]}</span> par seconde (son débit), partagés entre bouclier, armes, production et recherche.{/if}{#if id === ENERGIE && ui.legat[4] > 0}<br /><br />Relais des collecteurs : <span class="num bad">−{milliEText(ui.legat[4])}</span> la seconde passée (chacun paie une fois son trait jusqu'à la Cité, 1 par seconde tous les {RELAI_STEP} cases, quel que soit le nombre de collecteurs qu'il sert).{/if}</span>
           </span>
         {/each}
       {:else}

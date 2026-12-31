@@ -10,7 +10,7 @@
   import Item from "./Item.svelte";
   import { BUILDING_DESCS } from "../game/buildingDescs.ts";
   import { UNIT_DESCS } from "../game/unitDescs.ts";
-  import { ANCHOR, CAR, RACE_TRANSH, RECIPE_NONE, RELEVES, TU, type ModInfo } from "@supreme/shared";
+  import { ANCHOR, CAR, RACE_TRANSH, RECIPE_NONE, TU, type ModInfo } from "@supreme/shared";
   import { keyOf } from "../game/keys.svelte.ts";
   import { cartsFullText, hitchTitle } from "../game/soute.ts";
   import { sprite } from "./sprites.ts";
@@ -110,7 +110,7 @@
 {#if d && list.length}
   <div class="mods" class:wide={isArk}>
    <div class="col">
-    <div class="mh"><span class="kicker">{isCite ? "Évolutions de la Cité" : `Améliorations${isArk ? " de l'Arche" : ""}`}</span>{#if isArk}<span class="dim small" title="Relevés : gagnés en explorant et en détruisant des ennemis"><span class="num">{mi.reach[RELEVES] ?? 0}</span> relevés</span>{/if}{#if refs.length > 1}<span class="dim small">appliquées aux <span class="num">{refs.length}</span> sélectionnés, payées une à une</span>{/if}</div>
+    <div class="mh"><span class="kicker">{isCite ? "Évolutions de la Cité" : `Améliorations${isArk ? " de l'Arche" : ""}`}</span>{#if refs.length > 1}<span class="dim small">appliquées aux <span class="num">{refs.length}</span> sélectionnés, payées une à une</span>{/if}</div>
     {#each slots as sl, si}
       {@const cur = mods[mi.mods[si] ?? 0]}
       <!-- Cité : ses dalles de croissance (emplacement 3) se lancent depuis CitePanel.svelte -->
@@ -143,7 +143,7 @@
                   {#if s === "base"}<span class="bad">Demande d'abord : {mods[m.base].name}</span><br />{/if}
                   {#if s === "busy"}<span class="dim">Une installation est déjà en cours</span><br />{/if}
                   {#if s === "lava"}<span class="bad">Posé sur la lave : sa spécialité ne se change pas (repliez-le d'abord)</span><br />{/if}
-                  {#if s === "poor"}<span class="bad">Il manque des composants ou des relevés à portée (30 cases)</span><br />{/if}
+                  {#if s === "poor"}<span class="bad">Il manque des composants à portée (30 cases)</span><br />{/if}
                   {#if m.base && mi.mods[si] === m.base}<span class="dim">Remplace {mods[m.base].name} (palier suivant)</span>
                   {:else if mi.mods[si] && !reached(i)}<span class="dim">Remplace {cur.name}, moitié rendue</span>{/if}
                 {/if}
@@ -164,7 +164,7 @@
     {#if job}
       <div class="job">
         <span class="small"><Icon name={job.icon} size={13} /> Installation : <b>{job.name}</b> · <span class="num">{secs(mi.left)} s</span></span>
-        <button class="icon-btn danger small" title="Annuler : composants et relevés sont rendus en entier" onclick={() => client.cancelMod(refs)}><Icon name="close" size={12} /> Annuler</button>
+        <button class="icon-btn danger small" title="Annuler : les composants sont rendus en entier" onclick={() => client.cancelMod(refs)}><Icon name="close" size={12} /> Annuler</button>
         <div class="upbar"><span style:width={100 - (mi.left / Math.max(1, mi.total)) * 100 + "%"}></span></div>
       </div>
     {:else if reserve}
@@ -181,7 +181,7 @@
       <div class="row small" title={`Arrête les tirs ennemis venus du dehors. Pleine en ${secs(bfull)} s ; brisée, revient au quart après ${secs(bdown)} s.${bmirror ? ` Renvoie ${bmirror} % des coups arrêtés au tireur.` : ""}`}><span class="kicker">Bulle</span><span class="shb"><span style:width={(sh / Math.max(1, bmax)) * 100 + "%"}></span></span><span class="num">{sh} / {bmax}</span><span class="dim">· {br} cases</span></div>
     {/if}
     {#if pending.length}
-      <div class="row small"><Icon name="mod_fit" size={13} /><span class="dim">Gabarit : encore {pending.map((m) => mods[m].name).join(", ")}{mi.job ? "" : " (attend composants, relevés ou recherche)"}</span></div>
+      <div class="row small"><Icon name="mod_fit" size={13} /><span class="dim">Gabarit : encore {pending.map((m) => mods[m].name).join(", ")}{mi.job ? "" : " (attend composants ou recherche)"}</span></div>
     {/if}
     {#if d && hasKits(d, mi.host) && refs.length}
       <button class="icon-btn small kits" class:on={showKits} onclick={() => (showKits = !showKits)}><Icon name="blueprint" size={13} /> Gabarits {showKits ? "▴" : "▾"}</button>

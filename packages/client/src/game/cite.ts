@@ -460,8 +460,35 @@ export function recallList(units: readonly { key: string; race: number; layer: n
 
 // ---------- débit et coût total (paiement au fil du chantier, sim legataires/debit.rs) ----------
 
-/** Énergie qu'un relai coûte par seconde où il relaie (sim legataires/relai.rs, RELAI_E). */
-export const RELAI_E = 2;
+/** Un relai coûte 1 E par seconde où il relaie tous les RELAI_STEP cases entre lui et la Cité, une seule fois quel
+ * que soit le nombre de collecteurs qu'il sert (sim legataires/relai.rs, RELAI_STEP, `cost_pm`). */
+export const RELAI_STEP = 24;
+
+/** Fiche d'un relai fini (sim legataires/relai.rs, `info`) : prix par seconde où il relaie (millièmes d'E ; -1 : Cité
+ * en vol), distance à la Cité (1/256 de case ; -1), ce qu'a coûté la seconde passée (millièmes d'E), collecteurs servis. */
+export interface RelayInfo {
+  cost: number;
+  len: number;
+  last: number;
+  served: number;
+}
+
+/** Millièmes d'E par seconde en texte (« 2,3 E/s »). */
+export function milliEText(m: number): string {
+  return `${rateText(m, 1000)} E/s`;
+}
+
+/** Lignes de la fiche d'un relai : consommation, distance à la Cité, collecteurs servis. */
+export function relayLines(r: RelayInfo): { cost: string; dist: string; served: string; idle: string | null } {
+  if (r.len < 0) return { cost: "—", dist: "—", served: "aucun", idle: "La Cité est en vol : le relai ne renvoie rien" };
+  const cases = Math.round(r.len / 256);
+  return {
+    cost: milliEText(r.cost),
+    dist: `${cases} case${cases > 1 ? "s" : ""}`,
+    served: r.served > 0 ? `${r.served} collecteur${r.served > 1 ? "s" : ""}` : "aucun",
+    idle: r.served === 0 ? "Aucun collecteur ne lui envoie : il ne coûte rien" : null,
+  };
+}
 /** Durée du chantier d'un relai, en secondes (sim legataires/relai.rs, RELAI_SECS). */
 export const RELAI_SECS = 20;
 /** Chantier d'une tourelle de garde, en secondes (sim legataires/garde.rs, GARDE_SECS). */

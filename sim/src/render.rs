@@ -10,7 +10,7 @@ pub const HEADER: usize = 21;
 /// ... + plafond total des dépôts, fragments, EPPZ, race, recherches 64 à 127, réserves de la Souche, entretien en eau
 /// (besoin, apport, secondes de manque), recherches 128 à 255 (quatre mots de 32 bits), Anciens (plafonds de masse et
 /// d'énergie, débit, revenu du cœur ; quatre mots)
-pub const PLAYER_WORDS: usize = 13 + 4 * NUM_ITEMS + 13 + 2 * (TECH_WORDS - 2) + 4;
+pub const PLAYER_WORDS: usize = 13 + 4 * NUM_ITEMS + 13 + 2 * (TECH_WORDS - 2) + 5;
 pub const CARRIER_WORDS: usize = 5;
 /// Transhumants : améliorations d'une unité ou d'un module.
 pub const MOD_WORDS: usize = 3;
@@ -114,7 +114,8 @@ fn player_block(w: &World, out: &mut Vec<i32>) {
             out.push(x as u32 as i32);
             out.push((x >> 32) as u32 as i32);
         }
-        // Anciens : plafonds du compte de masse et d'énergie, débit de la Cité, revenu du cœur (0 pour les autres)
+        // Anciens : plafonds du compte de masse et d'énergie, débit de la Cité, revenu du cœur, énergie des relais la
+        // seconde passée (millièmes d'E par seconde ; legataires/relai.rs) (0 pour les autres)
         if p.race == crate::data::RACE_LEGAT {
             let i = i as u8;
             out.extend_from_slice(&[
@@ -122,9 +123,10 @@ fn player_block(w: &World, out: &mut Vec<i32>) {
                 crate::legataires::cap(w, i, crate::data::ENERGIE),
                 crate::legataires::energie::debit(w, i),
                 crate::legataires::core_e(w, i),
+                crate::legataires::relai::spent_of(w, i) as i32,
             ]);
         } else {
-            out.extend_from_slice(&[0; 4]);
+            out.extend_from_slice(&[0; 5]);
         }
     }
 }

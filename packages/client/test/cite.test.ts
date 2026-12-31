@@ -1,6 +1,6 @@
 // Curseurs d'énergie de la Cité des Anciens (game/cite.ts).
 import { describe, expect, it } from "vitest";
-import { convFlow, convRange, CITE_TABS, rateNum, citeStep, PH_DIVING, PH_IMMERSED, PH_RISING, SLOT_KINDS, citeGuns, collectLines, diveAction, divePhase, flowCost, hangarSecs, levelLock, moveCursor, rateText, presetOf, PRESETS, queueLock, slotLock, slotPlace, slotState } from "../src/game/cite.ts";
+import { convFlow, convRange, CITE_TABS, rateNum, citeStep, PH_DIVING, PH_IMMERSED, PH_RISING, SLOT_KINDS, citeGuns, collectLines, diveAction, divePhase, flowCost, hangarSecs, levelLock, moveCursor, rateText, presetOf, PRESETS, queueLock, relayLines, slotLock, slotPlace, slotState } from "../src/game/cite.ts";
 import * as Ord from "@supreme/shared/orders.ts";
 import { O, CITE_ACT, ENERGIE, MASSE } from "@supreme/shared";
 
@@ -208,6 +208,14 @@ describe("fiche du collecteur posé", () => {
     // rien ne part : en attente
     expect(collectLines({ flow: 0, cost: 0, len: -1, relay: 0, energy: 0 }).waiting).toMatch(/en vol/);
     expect(collectLines({ flow: 0, cost: 0, len: 40 * 256, relay: 0, energy: 0 }).waiting).toMatch(/énergie/);
+  });
+
+  it("dit ce que coûte un relai selon sa distance à la Cité, une fois pour tous ses collecteurs", () => {
+    // à 48 cases : 2 E par seconde, pour quatre collecteurs
+    expect(relayLines({ cost: 2000, len: 48 * 256, last: 2000, served: 4 })).toEqual({ cost: "2 E/s", dist: "48 cases", served: "4 collecteurs", idle: null });
+    expect(relayLines({ cost: 1666, len: 40 * 256, last: 0, served: 0 }).idle).toMatch(/ne coûte rien/);
+    expect(relayLines({ cost: 1666, len: 40 * 256, last: 0, served: 1 }).cost).toBe("1,7 E/s");
+    expect(relayLines({ cost: -1, len: -1, last: 0, served: 0 }).idle).toMatch(/en vol/);
   });
 });
 

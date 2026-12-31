@@ -116,8 +116,8 @@ export function updateUi(c: GameClient): void {
     ui.eauNeed = me.eauNeed ?? 0;
     ui.eauSupply = me.eauSupply ?? 0;
     ui.eauDry = me.eauDry ?? 0;
-    const lg = me.legat ?? [0, 0, 0, 0];
-    if (lg.some((v, k) => v !== ui.legat[k])) ui.legat = [lg[0], lg[1], lg[2], lg[3]];
+    const lg = me.legat ?? [0, 0, 0, 0, 0];
+    if (lg.some((v, k) => v !== ui.legat[k])) ui.legat = [lg[0], lg[1], lg[2], lg[3], lg[4]];
     if (me.race === RACE_LEGAT) {
       // un autre joueur suivi (démo, relecture) : ses relevés repartent de zéro
       if (legatFlowOf !== ui.me) {

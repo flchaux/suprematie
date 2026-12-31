@@ -13,7 +13,7 @@
   import Cost from "./Cost.svelte";
   import Upgrades from "./Upgrades.svelte";
   import CitePanel from "./CitePanel.svelte";
-  import { GARDE_SECS, LIFT_E, RELAI_E, RELAI_SECS, citeBubble, collectLines, queueLock, recallList, rateText } from "../game/cite.ts";
+  import { GARDE_SECS, LIFT_E, RELAI_SECS, RELAI_STEP, citeBubble, collectLines, milliEText, queueLock, recallList, rateText, relayLines } from "../game/cite.ts";
   import KitPanel from "./KitPanel.svelte";
   import Hulks from "./Hulks.svelte";
   import { hasKits, kitsOf } from "../game/kits.ts";
@@ -1141,6 +1141,12 @@
           {#if ui.logiNet.stores === 0}<span class="bad small">Aucun dépôt à moins de 25 cases.</span>{/if}
           {#if ui.logiNet?.bare}<span class="bad small"><b class="num">{ui.logiNet.bare}</b> {ui.logiNet.bare > 1 ? "bâtiments" : "bâtiment"} sans réseau logistique à portée (cadres rouges barrés)</span>{/if}
         {/if}
+      {:else if info.relai}
+        <!-- relai des Anciens : il paie une fois son trait jusqu'à la Cité, quel que soit le nombre de collecteurs (sim legataires/relai.rs) -->
+        {@const rl = relayLines(info.relai)}
+        <div class="row small" title={`Par seconde où il relaie : 1 énergie tous les ${RELAI_STEP} cases entre le relai et la Cité, une seule fois, quel que soit le nombre de collecteurs qu'il sert. Les collecteurs ne paient que leur trait jusqu'à lui (gratuit sur 12 cases).`}><span class="kicker">Consommation</span> <b class="num">{rl.cost}</b> <span class="dim">· à</span> <span class="num">{rl.dist}</span> <span class="dim">de la Cité</span></div>
+        <div class="row small"><span class="kicker">Sert</span> <span class="num">{rl.served}</span>{#if info.relai.last > 0}<span class="dim"> · seconde passée</span> <span class="num">−{milliEText(info.relai.last)}</span>{/if}</div>
+        {#if rl.idle}<span class="dim small">{rl.idle}</span>{/if}
       {:else if bdef.cls === BClass.Relay && info.relayNet}
         {@const [nRel, nSt] = info.relayNet}
         <span class="dim small">Portée <span class="num">{d.depot?.relayRange ?? 20}</span> cases · relié jusqu'à <span class="num">{d.depot?.relayLink ?? 40}</span> cases</span>
@@ -1495,7 +1501,7 @@
         {@const cl = collectLines(ui.unitInfo.collect)}
         <div class="harvest">
           <div class="row small"><span class="kicker">Transfert</span> <b class="num">{cl.flow}</b> <span class="dim">· trait de</span> <span class="num">{cl.beam}</span></div>
-          <div class="row small" title="Le transfert coûte de l'énergie au-delà de 12 cases de trait : 1 E par masse (ou par 5 E) tous les 12 cases ; un relai raccourcit le trait"><span class="kicker">Coût du trait</span> <b class="num">{cl.cost}</b></div>
+          <div class="row small" title="Le transfert coûte de l'énergie au-delà de 12 cases de trait : 1 E par masse (ou par 5 E) tous les 12 cases. Un relai raccourcit le trait : le collecteur ne paie plus que son trait jusqu'au relai, et le relai paie une fois le sien jusqu'à la Cité, pour tous les collecteurs qu'il sert"><span class="kicker">Coût du trait</span> <b class="num">{cl.cost}</b></div>
           {#if cl.waiting}<div class="status warn"><span class="led"></span>{cl.waiting}</div>{/if}
         </div>
       {/if}
@@ -1665,7 +1671,7 @@
         {#if d && kinds.some((k) => isMiner(d.units[k]))}<button class="cmd" onclick={() => client.setMode("harvest")} title="Récolter un gisement (le commandant fond le minerai, un ingénieur le garde brut ; un chariot de convoi, lentement, le rapporte à sa soute)"><Icon name="harvest" size={17} /><span class="key">{keyOf("harvest")}</span></button>{/if}
         {#if has("commander") && hasTechUI(35)}<button class="cmd" onclick={() => client.setMode("teleport")} title="Téléportation"><Icon name="teleport" size={17} /></button>{/if}
         {#if has("hyper_cruiser")}<button class="cmd" onclick={() => client.setMode("jump")} title="Saut hyperespace"><Icon name="jump" size={17} /></button>{/if}
-        {#if has("l_collector") && ui.race === RACE_LEGAT}<button class="cmd" onclick={() => client.startRelay()} title={`Poser un relai : le collecteur le plus proche va le poser, puis retourne à son gisement. Les collecteurs envoient au relai ou à la Cité, au plus près ; le relai renvoie tout à la Cité d'un coup, à toute distance. Chantier : ${relayCost}, payé au fil du chantier (${RELAI_SECS} s) ; en service : ${RELAI_E} énergie par seconde où il relaie`}><Icon name="mod_relay" size={17} /></button>
+        {#if has("l_collector") && ui.race === RACE_LEGAT}<button class="cmd" onclick={() => client.startRelay()} title={`Poser un relai : le collecteur le plus proche va le poser, puis retourne à son gisement. Les collecteurs envoient au relai ou à la Cité, au plus près ; le relai renvoie tout à la Cité d'un coup, à toute distance. Chantier : ${relayCost}, payé au fil du chantier (${RELAI_SECS} s) ; en service : 1 énergie par seconde où il relaie tous les ${RELAI_STEP} cases entre lui et la Cité, une seule fois quel que soit le nombre de collecteurs`}><Icon name="mod_relay" size={17} /></button>
           {#if guardOk}<button class="cmd" onclick={() => client.startRelay("l_garde")} title={`Poser une tourelle de garde : le collecteur le plus proche va la poser, puis retourne à son gisement. Elle tire sur ce qui approche, sous une petite bulle rechargée par l'énergie de la Cité. Chantier : ${guardCost}, payé au fil du chantier (${GARDE_SECS} s)`}><Icon name="defense" size={17} /></button>{/if}
         {/if}
         {#if has("l_colon") && ui.race === RACE_LEGAT}<button class="cmd" onclick={() => client.startRelay("l_avant_poste")} title="Fonder un avant-poste : le vaisseau de colonisation va au point choisi, s'y pose et devient l'avant-poste (chantier de 60 s, trois avant-postes au plus). L'avant-poste partage le compte de la Cité et en relève le plafond ; il a ses drones, son lien, et s'améliore"><Icon name="flag" size={17} /></button>{/if}

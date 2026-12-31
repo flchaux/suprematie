@@ -370,6 +370,9 @@ pub fn dock_info(w: &World, b: usize) -> String {
     if bb.kind == B_L_AVANT_POSTE {
         return avant_postes::info(w, b);
     }
+    if bb.kind == B_L_RELAI {
+        return relai::info(w, b);
+    }
     if bb.kind != B_CITE_DOCK {
         return String::new();
     }

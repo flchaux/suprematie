@@ -561,7 +561,7 @@ fn each_extension_adds_an_empty_slab() {
     assert_eq!(w.max_hp(cite), hp0 + 5 * 1500);
 }
 
-/// Le bloc de chaque joueur dans l'image fait bien PLAYER_WORDS mots (les quatre mots des Anciens compris) : les
+/// Le bloc de chaque joueur dans l'image fait bien PLAYER_WORDS mots (les cinq mots des Anciens compris) : les
 /// unités et les bâtiments se lisent à la bonne place.
 #[test]
 fn the_player_block_of_the_render_has_its_announced_size() {

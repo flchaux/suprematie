@@ -42,7 +42,7 @@ export function kitChoices(d: GameData, kind: number, slot: number): { m: ModDef
   return d.mods.map((m, i) => ({ m, i })).filter(({ m, i }) => i > 0 && m.host === kind && m.slot === slot);
 }
 
-/** Coût d'un gabarit (objets additionnés, relevés compris) et temps de fabrication en plus (s). */
+/** Coût d'un gabarit (objets additionnés ; pas de relevés) et temps de fabrication en plus (s). */
 export function kitCost(d: GameData, set: KitSet): { cost: [number, number][]; time: number } {
   const sum = new Map<number, number>();
   let time = 0;

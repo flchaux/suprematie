@@ -4,7 +4,7 @@
 //!   châssis, équipement ; épaules du Gardian). Un gabarit est un `u32` : un octet par emplacement (indice dans MODS,
 //!   0 : rien).
 //! - Gabarit de production : l'atelier (et l'atelier embarqué de l'Arche) sort ce type d'unité déjà équipé. Il paie
-//!   l'équipement au début de la fabrication, dans les réserves à portée, relevés compris, et met la moitié du temps
+//!   l'équipement au début de la fabrication, dans les réserves à portée, et met la moitié du temps
 //!   d'installation en plus. S'il ne peut pas tout payer, l'unité sort nue et s'équipe dès que possible.
 //! - Équipement voulu (`UnitCold::want`) : une unité installe une à une, dès que les réserves à portée le permettent,
 //!   les améliorations qui lui manquent. C'est ainsi qu'un groupe se rééquipe en un ordre. Installer ou annuler à la
@@ -105,21 +105,18 @@ fn list(set: u32) -> impl Iterator<Item = u8> {
     (0..KIT_SLOTS).map(move |k| at(set as u64, k)).filter(|&m| m != 0)
 }
 
-/// Composants d'un gabarit, additionnés, et relevés.
-fn cost(set: u32) -> (Vec<(u8, u16)>, i32) {
+/// Composants d'un gabarit, additionnés (les améliorations ne coûtent pas de relevés).
+fn cost(set: u32) -> Vec<(u8, u16)> {
     let mut v: Vec<(u8, u16)> = Vec::new();
-    let mut rel = 0;
     for m in list(set) {
-        let d = &MODS[m as usize];
-        rel += d.releves as i32;
-        for &(it, n) in d.cost {
+        for &(it, n) in MODS[m as usize].cost {
             match v.iter_mut().find(|c| c.0 == it) {
                 Some(c) => c.1 += n,
                 None => v.push((it, n)),
             }
         }
     }
-    (v, rel)
+    v
 }
 
 /// Temps de fabrication en plus (ticks) : la moitié des temps d'installation.
@@ -133,22 +130,17 @@ pub fn begin(w: &mut World, p: u8, x: i32, y: i32, kind: u16) -> u32 {
     if set == 0 {
         return 0;
     }
-    let (c, rel) = cost(set);
-    if w.players[p as usize].purse[RELEVES as usize] < rel || !pay(w, p, x, y, &c) {
+    if !pay(w, p, x, y, &cost(set)) {
         return 0;
     }
-    w.players[p as usize].purse[RELEVES as usize] -= rel;
-    w.players[p as usize].consumed[RELEVES as usize] += rel as u32;
     set
 }
 
 /// Fabrication abandonnée : l'équipement payé est rendu.
 pub fn refund(w: &mut World, p: u8, x: i32, y: i32, set: u32) {
-    let (c, rel) = cost(set);
-    for (it, n) in c {
+    for (it, n) in cost(set) {
         crate::drones::refund(w, p, x, y, it, n as u32);
     }
-    w.players[p as usize].purse[RELEVES as usize] += rel;
 }
 
 /// L'unité `s` sort de l'atelier avec l'équipement `paid` ; ce qui manque à son gabarit s'installera ensuite.

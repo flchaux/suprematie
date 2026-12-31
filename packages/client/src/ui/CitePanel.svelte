@@ -26,7 +26,7 @@
   import Upgrades from "./Upgrades.svelte";
   import CiteGuns from "./CiteGuns.svelte";
   import CiteDrones from "./CiteDrones.svelte";
-  import { CITE_TABS, POSTES, POSTE_TIPS, PRESETS, divePhase, moveCursor, presetOf, pct, served, stageMod, type CiteInfo } from "../game/cite.ts";
+  import { CITE_TABS, POSTES, POSTE_TIPS, PRESETS, divePhase, moveCursor, presetOf, pct, served, stageMod, milliEText, RELAI_STEP, type CiteInfo } from "../game/cite.ts";
 
   /** `mi` : fiche des évolutions de la Cité (chantier en cours, compte) ; `refs` : la Cité sélectionnée */
   let { ct, mine, mi = null, refs = [] }: { ct: CiteInfo; mine: boolean; mi?: ModInfo | null; refs?: number[] } = $props();
@@ -106,6 +106,7 @@
       <span class="num">{ct.energie}<span class="dim"> / {ct.capEnergie}</span></span>
       <span class="dim" title="Le cœur produit ce revenu. La Cité dépense au plus son débit chaque seconde.">· cœur <span class="num">+{ct.core}/s</span> · débit <span class="num">{ct.debit}/s</span></span>
       <span class="dim" title="Chaque seconde, avant tout le reste : 1 énergie pour 750 de prix de chaque unité en vie, 0,5 par dalle. La bulle levée coûte en plus 1 énergie par seconde pour 1 000 points (poste Bouclier).">· entretien <span class="num">−{((ct.upkeep ?? 0) / 1000).toFixed(1)}/s</span>{#if ct.bubbleUpkeep}<span class="num"> + bulle {ct.bubbleUpkeep}/s</span>{/if}</span>
+      {#if ui.legat[4] > 0}<span class="dim" title={`Relais des collecteurs, la seconde passée : chacun paie une fois son trait jusqu'à la Cité, 1 énergie par seconde tous les ${RELAI_STEP} cases, quel que soit le nombre de collecteurs qu'il sert.`}>· relais <span class="num">−{milliEText(ui.legat[4])}</span></span>{/if}
     </div>
     <div class="presets">
       {#each PRESETS as p, i (p.name)}

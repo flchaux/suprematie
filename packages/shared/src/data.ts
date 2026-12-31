@@ -86,8 +86,8 @@ export interface UnitDef {
   thirst?: number;
 }
 /** Amélioration des Transhumants (voir sim/src/ameliorations.rs) : `host` : unité qui la porte (pour un module, son
- * chenillard) ; `slot` : emplacement ; `rank`, `base` : palier et palier précédent exigé (0 : aucun) ; le coût compte
- * les relevés ; `time` en secondes. */
+ * chenillard) ; `slot` : emplacement ; `rank`, `base` : palier et palier précédent exigé (0 : aucun) ; le coût, des
+ * composants seulement (pas de relevés) ; `time` en secondes. */
 /** Emplacement d'amélioration. */
 export interface ModSlot { key: string; name: string; icon: string }
 export interface ModDef {
@@ -101,7 +101,7 @@ export interface ModDef {
   quick: boolean;
 }
 /** Fiche des améliorations d'une unité ou d'un module : installées (par emplacement), en cours (ticks restants, total),
- * disponible à portée pour payer (relevés compris), état de l'Arche. */
+ * disponible à portée pour payer (bourse du joueur comprise), état de l'Arche. */
 export interface ModInfo {
   host: number; mods: number[]; job: number; left: number; total: number; reach: number[]; ark: ArkInfo | null;
   /** gabarits du joueur : [type d'unité, gabarit de production (1 à 3, 0 : aucun), gabarits (un octet par emplacement)] ;
