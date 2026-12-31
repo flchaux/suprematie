@@ -939,12 +939,12 @@ Code : `legataires/flotte.rs`. Tests : `legataires_flotte_tests.rs`.
 
     | Adversaire | Nombre | Prix | Durée | Perdus |
     | --- | --- | --- | --- | --- |
-    | Cuirassé stellaire | 5 (4) | 26 100 | 185 s | 2 |
-    | Croiseur hyperespace | 12 (11) | 36 480 | 202 s | 5 |
+    | Cuirassé stellaire | 4 (4) | 20 880 | 242 s | 2 |
+    | Croiseur hyperespace | 12 (11) | 36 480 | 200 s | 6 |
+    | Mastodonte | 13 (12) | 40 430 | 225 s | 9 |
     | Gros Chinois | 13 (12) | 40 820 | 366 s | 9 |
-    | Mastodonte | 16 (16) | 49 760 | 259 s | 10 |
-    | Char Blatte | 17 (17) | 52 020 | 183 s | 7 |
-    | Araignée de siège | 21 (20) | 55 440 | 219 s | 11 |
+    | Char Blatte | 18 (17) | 55 080 | 226 s | 9 |
+    | Araignée de siège | 21 (19) | 55 440 | 220 s | 11 |
     | Béhémoth | 24 (21) | 58 800 | 123 s | 9 |
     | Croiseur antiaérien | 20 (9) | 5 160 | 153 s | 16 |
     | Tourelle antiaérienne niveau 2 | 56 (56) | 6 160 | 168 s | 46 |
@@ -955,7 +955,7 @@ Code : `legataires/flotte.rs`. Tests : `legataires_flotte_tests.rs`.
     | Porte-avions | 36 (32) | 17 280 | 114 s | 25 |
     | Croiseur lance-missiles | 34 (28) | 18 020 | 100 s | 23 |
     | Cuirassé à canons de rail | 28 (24) | 18 144 | 158 s | 26 |
-    | Frégate | 226 | 32 544 | 75 s | 155 |
+    | Frégate | 226 | 32 544 | 81 s | 152 |
     | Chasseur léger | 212 (149) | 33 920 | 30 s | 149 |
     | Matrone | 170 | 39 270 | 69 s | 120 |
     | Herse | 240 | 49 920 | 33 s | 190 |
@@ -966,6 +966,7 @@ Code : `legataires/flotte.rs`. Tests : `legataires_flotte_tests.rs`.
 
     - 240 ne suffisent pas : intercepteur, frelon, défense antiaérienne mobile, dard, lanceur de drones guidés. Tourelle antiaérienne de niveau 1, épine et glande à fiel portent moins loin que ses canons : sur 240, il en détruit 145 à 174 en 8 minutes sans être touché, mais y perd ses six vaisseaux d'attaque.
     - Aucune arme contre lui : les autres volants (canonnière, bombardiers, transports, éclaireurs, planeurs, raie, ichneumon, collecteur…) tombent à 20 en moins de 30 s ; vingt méduses célestes en 147 s ; de vingt vaisseaux-mères, il en détruit onze en 8 minutes.
+    - Remesurées le même jour après le correctif de l'approche (« Unités à plusieurs armes » dans [contenu.md](contenu.md)) : avant, avec l'ordre de l'attaquer, les unités dont la plus longue arme ne tire pas en l'air restaient trop loin, et il fallait cinq cuirassés stellaires ou seize Mastodontes.
     - Ses drones comptent surtout contre les groupes d'unités moyennes. Un drone inflige 1 200 dégâts en tout : contre un géant de 60 000 PV ou plus, il pèse peu. Comme ceux de la Cité, ils ne visent pas les bâtiments.
   - **Lien relayé** : à 24 cases autour de lui (`RELAY`), les unités de son joueur sont dans le lien comme près de la Cité (`lien::inside`, `relayed`) : bulle rechargée, réparation. Les drones, eux, ne se reprennent que près de la Cité, ou à bord pour les vaisseaux d'attaque (voir « Drones »). Lui-même ne se répare que dans le lien de la Cité.
   - Il vole au-dessus des autres : les petits appareils passent dessous sans être poussés, seuls les gros vaisseaux (rayon de plus de 500) s'en écartent (`small_ships_pass_under_it_without_being_pushed`). Une unité qui l'escorte se tient au-delà de son bord.
