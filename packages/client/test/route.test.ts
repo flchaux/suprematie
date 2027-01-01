@@ -134,4 +134,15 @@ describe("navigation", () => {
     expect([ui.screen, location.hash, c.ws === FakeSocket.all[1]]).toEqual(["lobby", "#escarmouche", true]);
     ui.lobbySaves = false;
   });
+
+  it("expulsé du salon : retour au menu avec le message, sans reconnexion", () => {
+    nav.startNav(c);
+    nav.go(c, "lobby");
+    const ws = FakeSocket.all[0];
+    ws.say({ t: "welcome", slot: 1, lobby: lobby() });
+    ws.say({ t: "kicked" });
+    expect([ui.screen, location.hash, ui.error, c.ws, ws.readyState]).toEqual(["menu", "", "Vous avez été expulsé du salon par l'hôte", null, 3]);
+    // la fermeture par le serveur, qui suit, ne relance pas la connexion
+    expect([ws.onclose, FakeSocket.all.length]).toEqual([null, 1]);
+  });
 });

@@ -11,7 +11,7 @@ import { kb } from "./keys.svelte.ts";
 import { plans } from "./plans.svelte.ts";
 import { menuPauses, type MenuRole } from "./gameMenu.ts";
 import type { GameClient } from "./client.ts";
-import { homeScreen, setAddress } from "./clientNav.ts";
+import { go, homeScreen, setAddress } from "./clientNav.ts";
 import { routeCampaign } from "./route.ts";
 import { showPing } from "./clientEvents.ts";
 
@@ -205,6 +205,11 @@ export function lobbyAction(c: GameClient, action: string, extra: Record<string,
   c.send({ t: "lobby", action, ...extra });
 }
 
+/** Hôte, au salon : expulse le joueur humain de cette place (le serveur vérifie les droits). */
+export function kickPlayer(c: GameClient, slot: number): void {
+  c.send({ t: "kick", slot });
+}
+
 export function chat(c: GameClient, text: string): void {
   if (text.trim()) c.send({ t: "chat", text });
 }
@@ -297,11 +302,23 @@ function onServer(gc: GameClient, m: ServerMsg): void {
     case "quit":
       leaveGame(gc);
       break;
+    case "kicked":
+      kicked(gc);
+      break;
     case "error":
       if (gc.wantMission) gc.disconnect();
       ui.error = m.message;
       break;
   }
+}
+
+export const KICKED_MESSAGE = "Vous avez été expulsé du salon par l'hôte";
+
+/** Expulsé du salon par l'hôte : sans reconnexion, retour au menu principal avec le message. */
+export function kicked(c: GameClient): void {
+  c.disconnect();
+  go(c, "menu");
+  ui.error = KICKED_MESSAGE;
 }
 
 /** Sauvegarde de la partie sur le serveur (reprise ensuite depuis le salon). */

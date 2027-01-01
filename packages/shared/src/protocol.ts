@@ -115,6 +115,7 @@ export type ClientMsg =
   | { t: "mark"; x: number; z: number } // ping sur la carte (cases), relayé à son équipe
   | { t: "speed"; speed: number } // 0 : pause (solo ou hôte) ; sinon reprise ou vitesse (solo)
   | { t: "quit" } // hôte : arrête la partie (sauvegarde automatique) et ramène tout le monde au salon
+  | { t: "kick"; slot: number } // hôte, au salon : expulse le joueur humain de cette place
   | { t: "ping"; time: number };
 
 export type ServerMsg =
@@ -133,6 +134,7 @@ export type ServerMsg =
   | { t: "pong"; time: number }
   | { t: "speed"; speed: number; by: string; resume?: number } // vitesse de jeu ; 0 : pause (`resume` : vitesse de reprise)
   | { t: "quit"; by: string } // partie arrêtée par l'hôte : retour au salon
+  | { t: "kicked" } // expulsé du salon par l'hôte (ou retour refusé juste après) : la connexion se ferme ensuite
   | { t: "error"; message: string };
 
 export const ORDER_DELAY = 3; // ticks

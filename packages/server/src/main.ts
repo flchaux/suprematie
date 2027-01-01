@@ -217,6 +217,52 @@ function freeLeaving(): void {
 }
 
 /**
+ * Joueurs expulsés du salon par l'hôte : jeton -> fin du refus (ms). Pendant KICK_BAN, une connexion avec ce jeton
+ * est refusée : ni la page rechargée ni la reconnexion automatique d'un ancien client ne ramènent le joueur aussitôt.
+ * Au-delà, il peut revenir comme un nouveau venu (une expulsion par erreur se répare en attendant une minute).
+ */
+const kicked = new Map<string, number>();
+const KICK_BAN = Number(process.env.SUPREME_KICK_BAN ?? 60000); // réglable pour les tests (ms)
+
+/**
+ * L'hôte expulse le joueur humain de la place `slot`, au salon seulement. Le joueur reçoit « kicked », sa connexion
+ * se ferme et sa place ne lui est pas gardée : elle disparaît et les suivantes remontent (dans une sauvegarde
+ * chargée, elle redevient une place libre). Rend le motif du refus, ou null.
+ */
+function kick(by: Client, slot: number): string | null {
+  if (lobby.running) return "On ne peut pas expulser un joueur pendant la partie";
+  if (by.slot < 0 || by.slot !== hostSlot()) return "Seul l'hôte peut expulser un joueur";
+  const target = Number.isInteger(slot) ? lobby.players[slot] : undefined;
+  if (!target || target.bot) return "Aucun joueur humain à cette place";
+  if (slot === by.slot) return "L'hôte ne peut pas s'expulser lui-même";
+  const tok = [...tokens].find(([, s]) => s === slot)?.[0];
+  if (!tok) return "Cette place est libre";
+  const now = Date.now();
+  for (const [k, until] of kicked) if (until <= now) kicked.delete(k);
+  kicked.set(tok, now + KICK_BAN);
+  // toutes ses connexions (plusieurs onglets) : retirées avant la fermeture, qui ne lui garde donc pas sa place
+  for (const c of [...clients]) {
+    if (c.token !== tok) continue;
+    c.send({ t: "kicked" });
+    clients.delete(c);
+    c.connected = false;
+    c.slot = -1;
+    c.ws.close();
+  }
+  if (lobby.save) {
+    const timer = leaving.get(tok);
+    if (timer) clearTimeout(timer);
+    leaving.delete(tok);
+    tokens.delete(tok);
+    if (target.savedName) target.name = target.savedName;
+  } else freeSlot(tok);
+  hostSlot();
+  sendLobby();
+  log("expulsé du salon", target.name, "par", by.name);
+  return null;
+}
+
+/**
  * Lance une mission de campagne : le seul humain connecté au salon y joue la race de cette campagne. Après une mission finie,
  * la suivante part sans attendre le retour au salon. `kept` : ce que le clan garde, relu et vérifié par la simulation.
  */
@@ -456,6 +502,12 @@ wss.on("connection", (ws, req) => {
       }
       client.name = String(msg.name || "Joueur").slice(0, 20).replace(/[<>]/g, "");
       client.token = /^[a-zA-Z0-9_-]{8,64}$/.test(msg.token) ? msg.token : randomBytes(12).toString("base64url");
+      // expulsé il y a moins de KICK_BAN : refusé
+      if ((kicked.get(client.token) ?? 0) > Date.now()) {
+        client.send({ t: "kicked" });
+        ws.close();
+        return;
+      }
       client.connected = true;
       // reconnexion à un emplacement existant
       const existing = tokens.get(client.token);
@@ -585,6 +637,11 @@ wss.on("connection", (ws, req) => {
           return;
         }
         sendLobby();
+        return;
+      }
+      case "kick": {
+        const refused = kick(client, msg.slot);
+        if (refused) client.send({ t: "error", message: refused });
         return;
       }
       case "cmd":

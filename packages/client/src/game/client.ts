@@ -299,6 +299,7 @@ export class GameClient {
   quitToLobby(load = false): void { Net.quitToLobby(this, load); }
   stepSpeed(delta: number): void { Net.stepSpeed(this, delta); }
   lobbyAction(action: string, extra: Record<string, unknown> = {}): void { Net.lobbyAction(this, action, extra); }
+  kick(slot: number): void { Net.kickPlayer(this, slot); }
   chat(text: string): void { Net.chat(this, text); }
   cmd(c: Ord.Cmd): void { Net.cmd(this, c); }
   saveGame(): void { Net.saveGame(this); }

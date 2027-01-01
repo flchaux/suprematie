@@ -203,6 +203,9 @@
                   {#if editable && p.bot}
                     <button class="ghost danger icon-btn" title="Retirer" onclick={() => client.lobbyAction("removeSlot", { slot: p.slot })}><Icon name="trash" size={15} /></button>
                   {/if}
+                  {#if isHost && !lobby.running && !p.bot && p.slot !== ui.slot && (p.connected || !loaded)}
+                    <button class="ghost danger icon-btn" title="Expulser ce joueur du salon" onclick={() => client.kick(p.slot)}><Icon name="close" size={13} /> Expulser</button>
+                  {/if}
                 </div>
               </div>
             {/each}
