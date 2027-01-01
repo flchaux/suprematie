@@ -637,8 +637,13 @@ pub struct UnitCold {
     /// fabrication en pause
     pub rack_work: u16,
     pub rack_pause: bool,
+    /// Anciens : composants du vaisseau amiral (legataires/composants.rs) : points de vie perdus par chacun (vide : tous
+    /// intacts), ceux qui sont détruits (un bit par rang), et ce que chaque joueur ennemi y désigne (joueur, AIM_…)
+    pub parts: Vec<i32>,
+    pub parts_down: u64,
+    pub marks: Vec<(u8, u8)>,
 }
-crate::ser_struct!(UnitCold { orders, turret, cooldown, wtarget, stun, shield, shield_down, goal, stuck, best_dist, carried_by, cargo, deployed, timer, parent, children, work, flags, salvo_left, ready_tick, noprog, xp, lvl, last_hit, reveal; since 2: warp; since 3: pack, pack_recipe, pack_fuel; since 4: hold, supply_at; since 5: calm; since 8: mods, mod_job, mod_left; since 11: want; since 12: aboard; since 19: camp; since 24: requests; since 29: stance, post, hit_by, hit_tick; since 30: mines, smoke_at; since 33: reload; since 35: parasite, parasite_by; since 39: spin; since 40: hurt_at; since 47: rack; since 51: flip; since 52: auto; since 59: sent; since 60: rack_hold; since 66: pack_set; since 67: aims, hangar; since 68: rack_work, rack_pause });
+crate::ser_struct!(UnitCold { orders, turret, cooldown, wtarget, stun, shield, shield_down, goal, stuck, best_dist, carried_by, cargo, deployed, timer, parent, children, work, flags, salvo_left, ready_tick, noprog, xp, lvl, last_hit, reveal; since 2: warp; since 3: pack, pack_recipe, pack_fuel; since 4: hold, supply_at; since 5: calm; since 8: mods, mod_job, mod_left; since 11: want; since 12: aboard; since 19: camp; since 24: requests; since 29: stance, post, hit_by, hit_tick; since 30: mines, smoke_at; since 33: reload; since 35: parasite, parasite_by; since 39: spin; since 40: hurt_at; since 47: rack; since 51: flip; since 52: auto; since 59: sent; since 60: rack_hold; since 66: pack_set; since 67: aims, hangar; since 68: rack_work, rack_pause; since 70: parts, parts_down, marks });
 
 /// Niveau de vétérance maximal ; chaque niveau : +10 % de points de vie, +5 % de dégâts.
 pub const MAX_LVL: u8 = 5;
@@ -850,8 +855,10 @@ pub struct Projectile {
     /// Drone des Anciens : points de vie qui lui restent (il en perd autant qu'il inflige à chaque contact, voir
     /// legataires/munitions.rs, `strike`) ; 0 pour tout autre projectile.
     pub hp: u16,
+    /// composant du vaisseau amiral des Anciens où va le tir (legataires/composants.rs, `aim`) ; 0 : une autre cible
+    pub part: u8,
 }
-crate::ser_struct!(Projectile { weapon, owner, x0, y0, tx, ty, target, t, total, dmg, aoe, special, src; since 25: h0, h1; since 33: gun, face; since 55: hp });
+crate::ser_struct!(Projectile { weapon, owner, x0, y0, tx, ty, target, t, total, dmg, aoe, special, src; since 25: h0, h1; since 33: gun, face; since 55: hp; since 70: part });
 
 #[derive(Clone, Copy, Default)]
 pub struct Wreck {
@@ -1033,6 +1040,13 @@ pub struct World {
     pub hit_from: (i32, i32),
     /// arme du tir en cours de résolution (réplicateurs : seules certaines armes les blessent) ; 255 : inconnue
     pub hit_weapon: u8,
+    /// composant du vaisseau amiral des Anciens que vise le tir en cours de résolution (`Projectile::part`), et souffle de
+    /// l'explosion en cours (x, y, rayon), pour répartir ses dégâts (legataires/composants.rs, `absorb`)
+    pub hit_part: u8,
+    pub hit_blast: Option<(i32, i32, i32)>,
+    /// vaisseaux amiraux des Anciens en vol, par indice croissant (dérivé, relevé à chaque tick par
+    /// combat::collect_shields) : une explosion les atteint loin de la case de leur centre (combat::area_damage)
+    pub flagships: Vec<u32>,
     /// prochain tick où un événement « attaque subie » peut être émis, par joueur, par type (commandant ou non) et
     /// par lieu (loin, chez lui) (sortie pour l'interface seulement : ni hachée ni sauvegardée)
     pub attack_ev: Vec<u32>,
@@ -1234,6 +1248,9 @@ impl World {
             shooter: NONE,
             hit_from: (i32::MIN, 0),
             hit_weapon: 255,
+            hit_part: 0,
+            hit_blast: None,
+            flagships: Vec::new(),
             attack_ev: Vec::new(),
             attack_scan: Vec::new(),
             nature,
@@ -1718,6 +1735,16 @@ impl World {
                 if u.cold[s].hangar != [0; 3] || (u.kind[s] == U_L_AMIRAL && !u.cold[s].cargo.is_empty()) {
                     let [k, left, prey] = u.cold[s].hangar;
                     h.add(k as u64 | (left as u64) << 8 | (u.cold[s].cargo.len() as u64) << 24 | (prey as u64) << 32);
+                }
+                // ses composants abîmés, et ce que ses ennemis y désignent (hash inchangé sans eux)
+                if !u.cold[s].parts.is_empty() {
+                    h.add(u.cold[s].parts_down | 1 << 62);
+                    for &lost in &u.cold[s].parts {
+                        h.add_i32(lost);
+                    }
+                }
+                for &(p, code) in &u.cold[s].marks {
+                    h.add(p as u64 | (code as u64) << 8 | 1 << 61);
                 }
             }
         }

@@ -52,6 +52,11 @@ export function hangarSelected(c: GameClient, mode: number): void {
   c.cmd(Ord.hangarMode(mode, ids));
   sfx.confirm();
 }
+/** Anciens : ce que visent nos tirs sur le vaisseau amiral ennemi `id` (`code` : orders.ts, `aimPart` ; sim legataires/composants.rs). */
+export function aimShipPart(c: GameClient, id: number, code: number): void {
+  c.cmd(Ord.aimPart(id, code));
+  sfx.confirm();
+}
 /** Le vaisseau amiral sous le curseur cache le bâtiment qui est derrière lui, sauf quand c'est lui qui reçoit l'ordre. */
 export function hidesGround(c: GameClient, unit: { id: number; kind: number } | null): boolean {
   return !!unit && c.data?.units[unit.kind]?.key === FLAGSHIP && !c.selected.has(unit.id);

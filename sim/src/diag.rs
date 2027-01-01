@@ -83,6 +83,7 @@ pub fn derived(w: &World) -> Vec<(String, u64)> {
     put("jams", h_debug(&w.jams));
     put("shooter", w.shooter as u64);
     put("hit", (w.hit_from.0 as u32 as u64) ^ (w.hit_from.1 as u32 as u64) << 32 ^ w.hit_weapon as u64);
+    put("flagships", h_u32(&w.flagships));
     put("terreau", h_u8(&w.terreau));
     put("eaters", h_u16(&w.eaters));
     // (semeurs comptés : seuls ceux du tick en cours servent)

@@ -371,6 +371,7 @@ export class GameClient {
   rackHoldSelected(on: boolean): void { Legat.rackHoldSelected(this, on); }
   rackPauseSelected(on: boolean): void { Legat.rackPauseSelected(this, on); }
   hangarSelected(mode: number): void { Legat.hangarSelected(this, mode); }
+  aimShipPart(id: number, code: number): void { Legat.aimShipPart(this, id, code); }
   unitModeSelected(fly: boolean): void { Legat.unitModeSelected(this, fly); }
   autoExploreSelected(on: boolean): void { Legat.autoExploreSelected(this, on); }
   arkAnchor(anchor: boolean): void { Orders.arkAnchor(this, anchor); }

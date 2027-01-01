@@ -1,5 +1,6 @@
 // Vaisseau amiral des Anciens à l'écran : ses hangars (render/hangars.ts) suivis avec la vraie simulation, sa silhouette
-// (render/silhouette.ts), son modèle (assets/models/legataires_amiral.ts), sa coque lâche et ses foyers (render/hullShell.ts).
+// (render/silhouette.ts), son modèle (assets/models/legataires_amiral.ts), sa coque lâche et ses foyers (render/hullShell.ts), la
+// place de ses composants (sim/src/legataires/composants.rs) sur ce modèle.
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import * as THREE from "three/webgpu";
@@ -12,6 +13,9 @@ import { exitPaths, unitYaw, type Boarding, type Emerging, type ExitPose } from 
 import { inBox, rayBox, rayMesh } from "../src/render/silhouette.ts";
 import { WIDE_GAP, hullShell, shellOf, topSpots } from "../src/render/hullShell.ts";
 import { TORN, wreckGeometry } from "../src/render/entities/wrecks.ts";
+import { partAt, partName, partPivot } from "../src/game/composants.ts";
+import { flagshipParts } from "../src/render/entities/porteur.ts";
+import type { Entities } from "../src/render/entities.ts";
 
 const TILE = 256;
 const ANG = (Math.PI * 2) / 65536;
@@ -201,6 +205,107 @@ describe("silhouette", () => {
     expect(inBox(h, built.box, 0, 20, 0, 0)).toBe(true);
     expect(inBox(h, built.box, 0, 40, 0, 0)).toBe(false);
     expect(inBox(h, built.box, 0, 17.5, 0, 1)).toBe(true);
+  });
+});
+
+describe("composants", () => {
+  const t = data.shipParts!;
+  const ranks = (key: string) => t.parts.map((_, k) => k).filter((k) => t.kinds[t.parts[k][0]].key === key);
+  /** Place d'un point du modèle, comme dans la table : vers l'avant, vers tribord, au-dessus de l'altitude (1/256 de case). */
+  const place = ([x, y, z]: readonly number[]) => [z, -x, y].map((v) => v * scale * TILE);
+  const gap = (k: number, p: readonly number[]) => Math.hypot(...p.map((v, i) => v - t.parts[k][i + 1]));
+  /** Hauteur de la surface du modèle au-dessus (ou au-dessous) du point (f, r) du vaisseau. */
+  const top = (f: number, r: number) => {
+    const body = built.bodyLo!.getAttribute("position").array;
+    const o = { x: -r / TILE, y: 60, z: f / TILE };
+    return (60 - rayMesh({ ...host(0, 0, 0, 0), yaw: 0 }, body, Uint32Array.from({ length: body.length / 3 }, (_, i) => i), o, { x: 0, y: -1, z: 0 })) * TILE;
+  };
+
+  it("chaque canon est à son affût, chaque batterie a sa tourelle", () => {
+    for (const [key, slot] of [["batterie", "1"], ["canon", "2"], ["tourelle", "3"]]) {
+      const guns = built.mounts![slot];
+      expect(ranks(key)).toHaveLength(guns.length);
+      ranks(key).forEach((k, i) => expect(gap(k, place(guns[i].at)), partName(t, k)).toBeLessThan(2));
+    }
+    // le rayon de proue, un peu en retrait de sa bouche
+    expect(gap(ranks("rayon")[0], place(built.muzzles!["0"][0]))).toBeLessThan(1.2 * TILE);
+    expect(built.pivots.map((p) => partPivot(p.name)).sort((a, b) => a - b)).toEqual(ranks("batterie"));
+    for (const p of built.pivots) expect(gap(partPivot(p.name), place(p.origin.toArray())), p.name).toBeLessThan(0.4 * TILE);
+  });
+
+  it("les hangars, la forge, le générateur, la passerelle et les propulseurs sont à leur place", () => {
+    ranks("hangar").forEach((k, side) => {
+      // milieu des six places de ce bord (les places paires : bâbord)
+      const at = built.exits!.filter((_, i) => i % 2 === side).map((path) => place(path[0]));
+      const mid = [0, 1, 2].map((i) => at.reduce((n, p) => n + p[i], 0) / at.length);
+      expect(gap(k, mid), partName(t, k)).toBeLessThan(0.3 * TILE);
+    });
+    const [forge, gen, bridge] = ["forge", "bouclier", "passerelle"].map((key) => t.parts[ranks(key)[0]]);
+    expect(Math.abs(top(forge[1], forge[2]) - forge[3])).toBeLessThan(0.1 * TILE);
+    // générateur : au pied de la flèche, le point le plus haut du vaisseau
+    expect(top(gen[1], gen[2])).toBeGreaterThan(built.box.max.y * scale * TILE * 0.98);
+    expect(top(gen[1], gen[2])).toBeGreaterThan(gen[3] + 3 * TILE);
+    expect(Math.abs(top(bridge[1], bridge[2]) - bridge[3])).toBeLessThan(0.5 * TILE);
+    // propulseurs : à la poupe, derrière les grandes tuyères
+    for (const k of ranks("propulseur")) expect(t.parts[k][1] / TILE / scale, partName(t, k)).toBeCloseTo(built.box.min.z, 0);
+  });
+
+  it("un clic sur un composant que rien ne cache le désigne, à tous les caps", () => {
+    const body = built.bodyLo!.getAttribute("position").array;
+    const all = Uint32Array.from({ length: body.length / 3 }, (_, i) => i);
+    const [pos, idx] = [shell.getAttribute("position").array, shell.index!.array];
+    const d = { x: 0, y: -Math.sin(0.95), z: -Math.cos(0.95) };
+    let seen = 0, found = 0;
+    for (const facing of [0.2, 1.3, 2.3, 3.3, 4.4, 5.4]) {
+      const h = host(facing, 0, 0, 0);
+      const c = Math.cos(facing), s = Math.sin(facing);
+      t.parts.forEach(([, f, r, up], k) => {
+        const o = { x: (f * c - r * s) / TILE - d.x * 60, y: (up + 60) / TILE - d.y * 60, z: (f * s + r * c) / TILE - d.z * 60 };
+        const wall = rayMesh(h, body, all, o, d);
+        if (wall >= 0 && wall < 60 - 0.5) return;
+        seen++;
+        const hit = rayMesh(h, pos, idx, o, d);
+        if (hit >= 0 && partAt(t, 0, facing, o, d, hit) === k) found++;
+      });
+    }
+    expect(seen).toBeGreaterThan(90);
+    expect(found / seen).toBeGreaterThan(0.9);
+  });
+
+  it("détruit, il brûle ou fume à sa place ; visé, un anneau l'entoure tant qu'il est en service", () => {
+    const h = host(0.8, 100, 18, 200);
+    const [battery, gun, gen] = [ranks("batterie")[2], ranks("canon")[5], ranks("bouclier")[0]];
+    const burnt: { at: THREE.Vector3; flames: boolean }[] = [];
+    const rings = new THREE.InstancedMesh(new THREE.BufferGeometry(), new THREE.Material(), 64);
+    rings.count = 0;
+    const view = { mods: [], job: 0, down: [battery, gun, gen].reduce((n, k) => n + 2 ** k, 0), aim: t.aimArms as number | undefined };
+    const e = {
+      data, hosts: new Map([[1, h]]), modViews: new Map([[1, view]]), subRings: rings,
+      effects: { wreckedPart: (x: number, y: number, z: number, _size: number, flames: boolean) => burnt.push({ at: new THREE.Vector3(x, y, z), flames }) },
+    } as unknown as Entities;
+    flagshipParts(e, 1, 1 / 30);
+    // (rang du composant, puis son affût sur le modèle ; le générateur : le pied de la flèche)
+    const at = [built.mounts!["1"][2].at, built.mounts!["2"][5].at, [0, 3.3, -3.04]];
+    expect(burnt.map((b) => b.flames)).toEqual([true, false, true]);
+    burnt.forEach((b, i) => {
+      const p = world(h, at[i][0], at[i][1], at[i][2]);
+      expect(Math.hypot(b.at.x - p.x, b.at.z - p.z)).toBeLessThan(0.05);
+      expect(b.at.y - p.y).toBeGreaterThan(-0.05);
+      expect(b.at.y - p.y).toBeLessThan(1);
+    });
+    // toutes les armes visées, sauf les deux détruites ; le premier anneau : le rayon de proue
+    expect(rings.count).toBe(t.arms - 2);
+    const m = new THREE.Matrix4();
+    rings.getMatrixAt(0, m);
+    const ray = world(h, 0, t.parts[0][3] / TILE / scale, t.parts[0][1] / TILE / scale);
+    expect(new THREE.Vector3().setFromMatrixPosition(m).distanceTo(ray)).toBeLessThan(0.05);
+    // intact et sans consigne : rien à dessiner
+    rings.count = 0;
+    burnt.length = 0;
+    view.down = 0;
+    view.aim = undefined;
+    flagshipParts(e, 1, 1 / 30);
+    expect([rings.count, burnt.length]).toEqual([0, 0]);
   });
 });
 

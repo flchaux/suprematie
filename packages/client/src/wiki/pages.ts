@@ -382,6 +382,11 @@ export function unitPage(d: GameData, s: WikiState, key: string): string {
   if (st.weapons.length) {
     out.push(`<section><h2>Armes</h2><div class="scroll"><table class="grid"><thead><tr><th>Arme</th><th class="r">Par tir</th><th class="r">Cadence</th><th class="r">DPS</th><th class="r">Portée</th><th>Cibles</th></tr></thead><tbody>${st.weapons.map((w) => `<tr><td>${esc(w.name ? `${w.name} (${w.fam.toLowerCase()})` : w.fam || "—")}${w.count > 1 ? ` ×${w.count}` : ""}</td><td class="r">${fmtStat(w.perShot)}</td><td class="r">${w.spin ? `${fmt(w.spin.from)} → ` : ""}${fmt(w.every)} s</td><td class="r">${fmtStat(w.dps)}</td><td class="r">${fmtRange(w.range, w.minRange)}</td><td>${esc(w.targets)}</td></tr>`).join("")}</tbody></table></div></section>`);
   }
+  const parts = key === "l_amiral" ? d.shipParts : undefined;
+  if (parts) {
+    const rows = parts.kinds.map((p, i) => ({ p, n: parts.parts.filter((x) => x[0] === i).length }));
+    out.push(`<section><h2>Composants</h2><p class="sub">Ses composants ont à eux tous ${fmtStat(rows.reduce((n, r) => n + r.n * r.p.hp, 0))} PV, en plus des ${fmtStat(st.hp)} de la coque. Une fois son bouclier percé, la moitié d'un coup va au composant touché, l'autre à la coque ; à zéro, le composant est détruit. Sur un vaisseau ennemi, un clic droit sur un composant ou un clic dans sa fiche y envoie tous vos tirs. Le lien de la Cité répare les composants comme la coque : détruits, ils reprennent du service à ${parts.back / 10} % de leurs points de vie.</p><div class="scroll"><table class="grid"><thead><tr><th>Composant</th><th class="r">Nombre</th><th class="r">PV de chacun</th><th>Détruit</th></tr></thead><tbody>${rows.map(({ p, n }) => `<tr><td>${esc(n > 1 ? p.plural : p.name)}</td><td class="r">${n}</td><td class="r">${fmtStat(p.hp)}</td><td>${esc(p.lost)}</td></tr>`).join("")}</tbody></table></div></section>`);
+  }
   const needs = unitNeeds(d, k);
   if (needs.length && MAKERS.includes(u.race) && !FAUNA.has(key)) {
     const race = u.race;

@@ -5,7 +5,7 @@
 // (`gc` dans les fonctions qui ont déjà une variable `c`).
 import { SLOT_KINDS } from "./cite.ts";
 import * as THREE from "three/webgpu";
-import { EV, BClass, Layer, RACE_SOUCHE, RACE_TRANSH, WORM_PHASE, INVASION_PHASE, ORE_LOW_FLAG, CHIMERA_PHASE, ATTACKED_COMMANDER, ATTACKED_HOME, CAMP_MODULES } from "@supreme/shared";
+import { EV, BClass, Layer, RACE_SOUCHE, RACE_TRANSH, WORM_PHASE, INVASION_PHASE, ORE_LOW_FLAG, CHIMERA_PHASE, ATTACKED_COMMANDER, ATTACKED_HOME, CAMP_MODULES, frameMods } from "@supreme/shared";
 import type { Frame } from "@supreme/shared";
 import { groundHeight } from "../render/terrain.ts";
 import { buildingDied, unitDied } from "../render/entities/deaths.ts";
@@ -24,6 +24,7 @@ import type { JEvent } from "./journal.ts";
 import { energyMessage } from "./energyAlerts.ts";
 import { linkFailText } from "./linkFail.ts";
 import { fuseRefusalText } from "./chimere.ts";
+import { aimCode, partNews } from "./composants.ts";
 import type { AlertKind } from "./alertPings.ts";
 import { PROJ_BITE } from "../render/meleeStrike.ts";
 import { shieldHit } from "../render/shieldImpacts.ts";
@@ -120,6 +121,7 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
   // événements des ticks joués sans image (rattrapage, vitesse accélérée), puis ceux de l'image
   const nExtra = extra ? (extra.length / 5) | 0 : 0;
   let noSkimShown = false;
+  let partShown = "";
   for (let i = 0, o = 0, n = nExtra + f.nEvents; i < n; i++, o += 5) {
     if (i === nExtra) o = f.eventOff;
     const src: ArrayLike<number> = i < nExtra ? extra! : b;
@@ -294,6 +296,23 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
           sfx.error();
         }
         break;
+      case EV.L_PART: {
+        // [vaisseau, composant | joueur << 8 | retour en service << 16, x, y] : composants d'un vaisseau amiral, le nôtre ou
+        // un vaisseau ennemi en vue ; un même texte une seule fois par image (plusieurs canons détruits d'un coup)
+        const t = gc.data!.shipParts;
+        const owner = (c >> 8) & 0xff;
+        const own = owner === ui.me;
+        if (!t || ui.me < 0 || (!own && (gc.teamOf(owner) === gc.teamOf(ui.me) || !seen(d / TILE, e / TILE)))) break;
+        const k = c & 0xff;
+        // (l'image porte l'état d'après ; ce que visaient nos tirs est encore dans la précédente)
+        const down = frameMods(f).get(a >>> 0)?.down ?? 0;
+        const text = partNews(t, k, down, c >> 16 === 1, own, sc.entities?.modViews.get(a >>> 0)?.aim === aimCode(t, k));
+        if (!text || text === partShown) break;
+        partShown = text;
+        pushMessage(text, own && c >> 16 !== 1 ? "alert" : "good", { x: d / TILE, z: e / TILE });
+        if (own && c >> 16 !== 1) sfx.error();
+        break;
+      }
       case EV.DEBRIS:
         // [joueur, x, y, secondes] : reconstruction refusée sur des décombres
         if (a === ui.me) {

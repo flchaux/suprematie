@@ -186,6 +186,9 @@ export const EV = {
   /** reconstruction refusée sur les décombres d'un bâtiment détruit (joueur, x, y, secondes restantes ; sim
    * buildings/pose.rs, DEBRIS_TICKS ; dalle de la Cité : legataires/batiments.rs) */
   DEBRIS: 137,
+  /** Anciens : composant d'un vaisseau amiral détruit, ou de retour en service (vaisseau, composant | joueur << 8 | 1 << 16 s'il
+   * reprend du service, x, y ; sim legataires/composants.rs, EV_PART) */
+  L_PART: 138,
   /** mine IEM qui saute (sim/src/mine.rs) : (x, y, rayon en cases, joueur de la mine) */
   EMP: 112,
   /** mine à charge creuse qui saute (sim/src/mine.rs) : (x, y, rayon en cases, joueur de la mine) ; l'explosion
@@ -514,6 +517,10 @@ export interface ModView {
   /** Vaisseau amiral des Anciens : vaisseaux d'attaque à bord (les premières places de ses hangars), charge de son bouclier (0 à 1) */
   aboard?: number;
   charge?: number;
+  /** Vaisseau amiral : ses composants détruits, un bit par rang (`partDown` ; 38 bits, plus qu'un masque de 32), et ce que visent nos
+   * tirs sur lui (code d'`aimPart`, orders.ts ; absent : rien en particulier) */
+  down?: number;
+  aim?: number;
 }
 /** Drapeau (troisième mot) d'une entrée de cocon ou de Chimère dans la liste des améliorations. */
 export const CHIMERA_VIEW_FLAG = 1 << 31;
@@ -534,6 +541,20 @@ export const CITE_VIEW_MODS = 1 << 9;
 /** Drapeau (troisième mot) d'une entrée de vaisseau amiral des Anciens (sim legataires::porteur::view_words) ; deuxième mot :
  * vaisseaux d'attaque à bord | charge du bouclier (‰) << 8. */
 export const CARRIER_VIEW_FLAG = 1 << 29;
+/** Sous CARRIER_VIEW_FLAG : composants du vaisseau amiral ; deuxième mot : rangs 0 à 31 des détruits ; troisième : rangs 32 et
+ * suivants (bits 0 à 7), ce que visent nos tirs + 1 (bits 9 à 15 ; 0 : rien) (sim legataires::porteur::VIEW_PARTS). */
+export const CARRIER_VIEW_PARTS = 1 << 8;
+/** Rang du hangar de bâbord du vaisseau amiral parmi ses composants ; celui de tribord suit (sim legataires::composants::HANGAR). */
+export const HANGAR_PART = 32;
+/** Le composant `k` d'un vaisseau amiral est-il détruit ? (`down` : ModView.down) */
+export const partDown = (down: number | undefined, k: number): boolean => down !== undefined && Math.floor(down / 2 ** k) % 2 === 1;
+/** Place du vaisseau d'attaque de rang `i` à bord d'un vaisseau amiral : sur un flanc puis sur l'autre, ou sur le seul flanc dont le
+ * hangar tient encore (sim legataires::porteur::slot_at). */
+export function berthSlot(down: number | undefined, i: number): number {
+  const port = partDown(down, HANGAR_PART);
+  if (port === partDown(down, HANGAR_PART + 1)) return i;
+  return port ? 2 * i + 1 : 2 * i;
+}
 /** Dalles de la Cité (sim legataires::croissance::STAGES). */
 export const CITE_SLOTS = 36;
 /**
@@ -570,7 +591,13 @@ export function frameMods(f: Frame): Map<number, ModView> {
       continue;
     }
     if (hi & CARRIER_VIEW_FLAG) {
-      m.set(f.buf[o] >>> 0, { mods: [], job: 0, aboard: lo & 0xff, charge: Math.min(1, ((lo >>> 8) & 0x7ff) / 1000) });
+      const ref = f.buf[o] >>> 0;
+      const v = m.get(ref);
+      // (ses composants suivent l'entrée du vaisseau)
+      if (hi & CARRIER_VIEW_PARTS && v) {
+        v.down = (lo >>> 0) + (hi & 0xff) * 2 ** 32;
+        if ((hi >> 9) & 0x7f) v.aim = ((hi >> 9) & 0x7f) - 1;
+      } else m.set(ref, { mods: [], job: 0, aboard: lo & 0xff, charge: Math.min(1, ((lo >>> 8) & 0x7ff) / 1000) });
       continue;
     }
     if (hi & CITE_VIEW_FLAG) {

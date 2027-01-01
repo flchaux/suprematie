@@ -777,6 +777,13 @@ export class Effects {
     if (lit > 0) this.fireGlow(x, y, z, r * 2.6 + 2.5, Math.min(0.85, 0.3 + lit * 0.18), dt);
   }
 
+  /** Composant détruit d'une très grande unité (par image), de taille `sz` (cases) : il brûle (`flames`), ou fume seulement. */
+  wreckedPart(x: number, y: number, z: number, sz: number, flames: boolean, dt: number): void {
+    if (dt <= 0 || !this.inView(x, z, 2)) return;
+    if (flames) this.hearth(x, y, z, sz, 0.55, 0.35, dt);
+    else this.wisp(x, y, z, sz, 0.6, dt);
+  }
+
   /**
    * Un foyer (par image), de taille `sz` (cases) et de force `q` (0 à 1) : langues de feu qui montent, lueur du
    * cœur, braises emportées par le vent, fumée éclairée par les flammes au départ, qui noircit et grossit en

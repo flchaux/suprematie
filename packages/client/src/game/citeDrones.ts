@@ -6,7 +6,7 @@ import { ENERGIE, MASSE } from "@supreme/shared";
 import { DRONE_E, DRONE_M, DRONE_WORK, type CiteInfo } from "./cite.ts";
 
 /** Ce qui arrête la fabrication (munitions::BLOCK_…). */
-export const BLOCK = { NONE: 0, TECH: 1, PAUSE: 2, FULL: 3, WATER: 4, MASSE: 5, ENERGIE: 6 } as const;
+export const BLOCK = { NONE: 0, TECH: 1, PAUSE: 2, FULL: 3, WATER: 4, MASSE: 5, ENERGIE: 6, BROKEN: 7 } as const;
 /** Usage du stock (munitions::USE_…). */
 export const DRONE_USE = { SHARED: 0, CITE: 1, SHIPS: 2 } as const;
 /** Réapprovisionnement d'un vaisseau (munitions::SHIP_…). */
@@ -63,6 +63,8 @@ export function droneStatus(ct: Pick<CiteInfo, "droneBlock" | "droneWork" | "dro
       return { text: `Drone prêt, il attend ${DRONE_M} masse pour être payé`, tone: "bad" };
     case BLOCK.ENERGIE:
       return { text: `Drone prêt, il attend ${DRONE_E} énergie pour être payé`, tone: "bad" };
+    case BLOCK.BROKEN:
+      return { text: "Forge détruite : le lien de la Cité la répare", tone: "bad" };
   }
   const eta = droneEta(ct);
   return { text: eta === Infinity ? "En fabrication" : `En fabrication · prêt dans ${eta} s`, tone: "good" };

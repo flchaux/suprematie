@@ -532,7 +532,7 @@ export class Entities {
     this.rings.frustumCulled = false;
     this.rings.setColorAt(0, new THREE.Color());
     this.group.add(this.rings);
-    this.subRings = new THREE.InstancedMesh(new THREE.RingGeometry(0.9, 1, 40).rotateX(-Math.PI / 2), basic({ color: 0xffc850, depthTest: false, transparent: true }), 4);
+    this.subRings = new THREE.InstancedMesh(new THREE.RingGeometry(0.9, 1, 40).rotateX(-Math.PI / 2), basic({ color: 0xffc850, depthTest: false, transparent: true }), 128);
     this.subRings.renderOrder = 5;
     this.subRings.count = 0;
     this.subRings.frustumCulled = false;

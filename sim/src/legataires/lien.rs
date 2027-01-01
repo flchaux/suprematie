@@ -53,7 +53,8 @@ pub fn inside(w: &World, s: usize) -> bool {
     dist2(w.units.x[s], w.units.y[s], w.units.x[c], w.units.y[c]) <= r * r || flotte::relayed(w, s, c) || avant_postes::in_link(w, s)
 }
 
-/// Une fois par seconde (décalée selon l'unité), une unité des Anciens dans le lien regagne HEAL_PM ‰ de ses PV.
+/// Une fois par seconde (décalée selon l'unité), une unité des Anciens dans le lien regagne HEAL_PM ‰ de ses PV ; le
+/// vaisseau amiral, ceux de ses composants aussi.
 pub fn heal(w: &mut World, s: usize) {
     if !(w.tick + s as u32).is_multiple_of(20) || is_cite(w.units.kind[s]) || !inside(w, s) {
         return;
@@ -61,5 +62,8 @@ pub fn heal(w: &mut World, s: usize) {
     let max = w.max_hp(s);
     if w.units.hp[s] < max {
         w.units.hp[s] = (w.units.hp[s] + (max * HEAL_PM / 1000).max(1)).min(max);
+    }
+    if !w.units.cold[s].parts.is_empty() {
+        composants::repair(w, s);
     }
 }

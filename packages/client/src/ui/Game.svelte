@@ -7,6 +7,7 @@
   import BuildBar from "./BuildBar.svelte";
   import Selection from "./Selection.svelte";
   import SubPanel from "./SubPanel.svelte";
+  import ShipParts from "./ShipParts.svelte";
   import Upgrades from "./Upgrades.svelte";
   import Research from "./Research.svelte";
   import Stats from "./Stats.svelte";
@@ -135,6 +136,8 @@
       <Selection />
       <!-- composant choisi de la sélection (dalle de la Cité…) : sa fiche, à droite de celle de l'hôte -->
       <SubPanel />
+      <!-- vaisseau amiral des Anciens, le nôtre ou un autre : ses composants -->
+      <ShipParts />
       <!-- Arche des Transhumants : ses améliorations à la place du menu de construction (la race ne construit pas) ;
            taille fixe, comme la fiche d'une usine (son atelier embarqué produit) : le contenu défile dedans -->
       {#if arkMods}<div class="panel arkpanel"><div class="arkscroll"><Upgrades mi={arkMods} refs={ui.selUnits[0].ids} reserve /></div></div>{:else if ui.canBuild}<BuildBar />{/if}
@@ -142,6 +145,10 @@
     {#if ui.mode}
       {@const m = MODE_LABEL[ui.mode]}
       <div class="mode panel"><Icon name={m?.[0] ?? "target"} size={15} /> {m?.[1] ?? ui.mode}{#if (ui.mode === "build" || ui.mode === "paste") && keyOf("rotate")}, {keyOf("rotate")} pour tourner{#if ui.mode === "build" && ui.data?.buildings[ui.buildKind]?.cls === BClass.Belt} (direction automatique ; {keyOf("rotate")} force la direction){/if}{/if}{#if ui.mode === "build" && ([BClass.Belt, BClass.Router, BClass.Inserter] as number[]).includes(ui.data?.buildings[ui.buildKind]?.cls ?? -1)}. Peut remplacer vos tapis{/if}{#if ui.mode === "build" && ui.grass}{@const gr = ui.grass}<b class="num nowrap" class:bad={gr.near < 0 || gr.tenths > 900}>· {#if gr.near < 0}{gr.total ? "plus d'herbe dans son périmètre" : "plus d'herbe"}{:else}{gr.total ? `herbe : ${gr.left} cases (≈ ${Math.max(1, Math.round(gr.all / 60))} min)` : `herbe à ${gr.near} cases`} · une case toutes les {Math.round(gr.tenths / 10)} s, ≈ {perMin(gr.sels > gr.seve ? gr.sels : gr.seve, gr.tenths)} {gr.sels > gr.seve ? "sels" : "sève"}/min{gr.share < 950 ? ` · part ${Math.round(gr.share / 10)} %` : ""}{/if}</b>{/if}{#if ui.mode === "build" && ui.lineCost}<b class="num nowrap linecost">· {ui.lineCost.n} {ui.data?.buildings[ui.buildKind]?.name.toLowerCase() ?? ""}{ui.lineCost.n > 1 ? "s" : ""} : {#each ui.lineCost.cost as [it, n]}<span class:bad={n > (it === SEVE ? ui.seve : ui.sels)}><Item id={it} {n} size={15} /></span>{/each}{#if ui.lineCost.pct}<span class="dim">(+{ui.lineCost.pct} %{ui.lineCost.n > 1 ? " au plus loin" : ""})</span>{/if}{#if ui.data?.buildings[ui.buildKind]?.key === "root"}{@const net = ui.lineCost.seve - (ui.lineCost.cost.find(([it]) => it === SEVE)?.[1] ?? 0)}<span class="dim">· herbe :</span> {ui.lineCost.grass} case{ui.lineCost.grass > 1 ? "s" : ""}, +{ui.lineCost.seve} sève <span class="dim">· bilan</span> <span class:good={net > 0} class:bad={net < 0}>{net > 0 ? "+" : ""}{net}</span>{/if}</b>{/if}{#if ui.mode === "build" && ui.placeWhy}<b class="nowrap bad">· {ui.placeWhy}</b>{/if}{#if plans.status && (ui.mode === "copy" || ui.mode === "paste")} <b class="num nowrap">· {plans.status}</b>{/if} <span class="key">Échap</span></div>
+    {/if}
+    {#if ui.partTip}
+      {@const t = ui.partTip}
+      <div class="bottletip panel" style:left={`${t.x + 18}px`} style:top={`${t.y + 18}px`}><b>{t.name}</b><span class="dim">Clic droit : viser ce composant</span></div>
     {/if}
     <div class="messages" class:narrow={msgPos.narrow} style:bottom={`${msgPos.bottom + (ui.chatOpen ? 44 : 0)}px`} style:width={`${msgPos.width}px`} style:max-height={`${Math.max(0, msgPos.maxH - (ui.chatOpen ? 44 : 0))}px`}>
       {#each ui.messages.filter((m) => now - m.time < 10000) as m (m.id)}

@@ -54,8 +54,10 @@ export function hangarCells(h: HangarInfo, aboard: number): ("in" | "out" | "")[
 
 /** Ce que font les vaisseaux d'attaque : texte et ton. */
 export function hangarState(h: HangarInfo, aboard: number): { text: string; tone: "good" | "warn" | "dim" } {
+  if (!h.places) return { text: "Les deux hangars sont détruits : rien ne monte à bord", tone: "warn" };
   if (!aboard && !h.out) return { text: "Aucun vaisseau d'attaque : la Cité en fabrique, un clic droit sur le vaisseau amiral les fait monter", tone: "dim" };
-  if (h.out && h.mode === HANGAR.IN) return { text: "Ils rentrent", tone: "warn" };
+  // (un hangar perdu : l'escorte peut dépasser les places qui restent)
+  if (h.out && h.mode === HANGAR.IN) return aboard < h.places ? { text: "Ils rentrent", tone: "warn" } : { text: "Plus de place à bord pour les autres", tone: "warn" };
   if (h.fight && h.mode !== HANGAR.IN) return { text: h.out ? "Au combat" : "Ennemi en vue", tone: "warn" };
   if (h.out) return { text: h.mode === HANGAR.OUT ? "En escorte" : "En vol, ils rentrent 10 s après le dernier ennemi", tone: "good" };
   return { text: "Tous à bord", tone: "good" };
