@@ -4,13 +4,15 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createServer } from "node:net";
-import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { execFile } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import WebSocket from "ws";
 import type { LobbyState, ServerMsg } from "@supreme/shared";
 
 const MAIN = new URL("../src/main.ts", import.meta.url).pathname;
+const TOOL = new URL("../../../tools/expulser.mjs", import.meta.url).pathname;
 const KEY = "cle-de-test";
 
 interface Server {
@@ -215,5 +217,59 @@ describe("expulsion du salon", () => {
     const again = await join_(s, "B", "jetonBBBBBBBB");
     await until("retour refusé", () => again.closed);
     expect(again.got("kicked")).toBe(true);
+  });
+});
+
+/** tools/expulser.mjs contre le serveur de test : [code de sortie, sortie]. */
+function tool(s: Server, ...args: string[]): Promise<[number, string]> {
+  return new Promise((res) => {
+    execFile(process.execPath, [TOOL, ...args, "--port", String(s.port)], { env: { ...process.env, SUPREME_DATA: join(s.dir, "data") } }, (err, out, errOut) =>
+      res([err ? Number(err.code ?? 1) : 0, out + errOut]),
+    );
+  });
+}
+
+describe("expulsion par l'administrateur du serveur", () => {
+  it("expulse l'hôte seul au salon (navigateur resté ouvert) ; son retour est refusé", async () => {
+    const s = await startServer();
+    const host = await join_(s, "Zoé", "jetonZOE00000");
+    const [code, out] = await tool(s, "zoé");
+    expect([code, out.trim()]).toEqual([0, "zoé expulsé ; retour refusé pendant 720 min. Salon : personne."]);
+    await until("prévenue et déconnectée", () => host.got("kicked") && host.closed);
+    const again = await join_(s, "Zoé", "jetonZOE00000");
+    expect(again.got("kicked") && again.closed).toBe(true);
+    // un autre joueur arrive : il est l'hôte du salon vide
+    const b = await join_(s, "B", "jetonBBBBBBBB");
+    expect(b.names()).toBe("0:B*");
+  });
+
+  it("expulse un invité : l'hôte reste, le refus suit la durée demandée", async () => {
+    const s = await startServer();
+    const { host, b } = await salon(s);
+    const [code] = await tool(s, "B", "--secondes", "1");
+    expect(code).toBe(0);
+    await until("B expulsé", () => b.closed && host.names() === "0:Hote* 1:IA 1 2:C");
+    await sleep(1100);
+    const back = await join_(s, "B", "jetonBBBBBBBB");
+    expect(back.slot).toBe(3);
+  });
+
+  it("refus : mauvaise clé, pseudo absent, IA, partie en cours", async () => {
+    const s = await startServer();
+    const r = await fetch(`http://127.0.0.1:${s.port}/api/admin/kick?nom=Hote`, { method: "POST", headers: { "x-admin-key": "mauvaise" } });
+    expect(r.status).toBe(403);
+    // le code d'invitation ne suffit pas
+    const r2 = await fetch(`http://127.0.0.1:${s.port}/api/admin/kick?nom=Hote&k=${KEY}`, { method: "POST", headers: { "x-admin-key": KEY } });
+    expect(r2.status).toBe(403);
+    expect(readFileSync(join(s.dir, "data", "admin-key.txt"), "utf8").trim()).not.toBe(KEY);
+    const { host } = await salon(s);
+    expect(await tool(s, "Personne")).toEqual([1, "Refusé (409) : Aucun joueur humain « personne » dans le salon\n"]);
+    expect((await tool(s, "IA 1"))[0]).toBe(1);
+    host.send({ t: "lobby", action: "removeSlot", slot: 1 });
+    host.send({ t: "lobby", action: "setMap", fauna: "none" });
+    host.send({ t: "lobby", action: "start" });
+    await until("partie lancée", () => host.got("start") && !!host.lobby?.running, 30000);
+    expect(await tool(s, "B")).toEqual([1, "Refusé (409) : On ne peut pas expulser un joueur pendant la partie\n"]);
+    expect(host.names()).toBe("0:Hote* 1:B 2:C");
   });
 });

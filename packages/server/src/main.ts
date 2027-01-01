@@ -23,6 +23,10 @@ mkdirSync(DATA, { recursive: true });
 const keyFile = join(DATA, "key.txt");
 if (!existsSync(keyFile)) writeFileSync(keyFile, randomBytes(9).toString("base64url") + "\n");
 const KEY = (process.env.SUPREME_KEY ?? readFileSync(keyFile, "utf8")).trim();
+// clé d'administration : seulement sur la machine (les joueurs ont le code d'invitation, pas celle-ci), lue par tools/expulser.mjs
+const adminFile = join(DATA, "admin-key.txt");
+if (!existsSync(adminFile)) writeFileSync(adminFile, randomBytes(18).toString("base64url") + "\n", { mode: 0o600 });
+const ADMIN_KEY = readFileSync(adminFile, "utf8").trim();
 const wasmPath = existsSync(join(DIST, "sim.wasm")) ? join(DIST, "sim.wasm") : join(ROOT, "packages/client/public/sim.wasm");
 
 const log = (...a: unknown[]) => console.log(new Date().toISOString(), ...a);
@@ -32,6 +36,12 @@ function keyOk(k: string | undefined | null): boolean {
   if (!k) return false;
   const a = Buffer.from(k);
   const b = Buffer.from(KEY);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+function adminOk(k: string | string[] | undefined): boolean {
+  if (typeof k !== "string" || !k) return false;
+  const a = Buffer.from(k);
+  const b = Buffer.from(ADMIN_KEY);
   return a.length === b.length && timingSafeEqual(a, b);
 }
 function cookieKey(req: IncomingMessage): string | undefined {
@@ -68,14 +78,29 @@ const server = createServer((req, res) => {
   } catch {
     return deny(res);
   }
-  // sans code : seulement le visualiseur de modèles et ce qu'il charge (public.ts)
-  if (!authed && !publicPath(path)) return deny(res);
   const headers: Record<string, string> = {
     "cross-origin-opener-policy": "same-origin",
     "cross-origin-embedder-policy": "require-corp",
     "x-content-type-options": "nosniff",
   };
   if (keyOk(qk)) headers["set-cookie"] = `sk=${encodeURIComponent(KEY)}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=31536000`;
+  if (path === "/api/admin/kick") {
+    // administrateur du serveur (tools/expulser.mjs) : expulse un joueur du salon par son pseudo, hôte compris
+    const ok = req.method === "POST" && adminOk(req.headers["x-admin-key"]);
+    const answer = (code: number, body: unknown) => {
+      res.writeHead(code, { "content-type": "application/json" });
+      res.end(JSON.stringify(body));
+    };
+    if (!ok) return answer(403, { error: "Clé d'administration invalide" });
+    const name = (url.searchParams.get("nom") ?? "").trim().toLowerCase();
+    const sec = Number(url.searchParams.get("secondes") ?? ADMIN_KICK_BAN / 1000);
+    const ban = Number.isFinite(sec) && sec > 0 ? Math.min(sec, 7 * 86400) * 1000 : ADMIN_KICK_BAN;
+    const target = lobby.players.find((p) => !p.bot && p.name.toLowerCase() === name);
+    const refused = target ? expel(target.slot, ban, "l'administrateur") : `Aucun joueur humain « ${name} » dans le salon`;
+    return answer(refused ? 409 : 200, refused ? { error: refused } : { ok: true, secondes: ban / 1000, lobby: publicLobby() });
+  }
+  // sans code : seulement le visualiseur de modèles et ce qu'il charge (public.ts)
+  if (!authed && !publicPath(path)) return deny(res);
   if (path === "/api/status") {
     res.writeHead(200, { ...headers, "content-type": "application/json" });
     res.end(JSON.stringify({ lobby: publicLobby(), game: game?.stats() ?? null }));
@@ -223,6 +248,11 @@ function freeLeaving(): void {
  */
 const kicked = new Map<string, number>();
 const KICK_BAN = Number(process.env.SUPREME_KICK_BAN ?? 60000); // réglable pour les tests (ms)
+/**
+ * Expulsion par l'administrateur : refus de 12 h par défaut. Elle sert surtout à retirer un navigateur resté ouvert ;
+ * un client d'avant l'expulsion s'y reconnecte toutes les 2 s, refusé à chaque fois, jusqu'à ce que la page soit rechargée.
+ */
+const ADMIN_KICK_BAN = 12 * 3600 * 1000;
 
 /**
  * L'hôte expulse le joueur humain de la place `slot`, au salon seulement. Le joueur reçoit « kicked », sa connexion
@@ -232,14 +262,23 @@ const KICK_BAN = Number(process.env.SUPREME_KICK_BAN ?? 60000); // réglable pou
 function kick(by: Client, slot: number): string | null {
   if (lobby.running) return "On ne peut pas expulser un joueur pendant la partie";
   if (by.slot < 0 || by.slot !== hostSlot()) return "Seul l'hôte peut expulser un joueur";
+  if (slot === by.slot && lobby.players[slot]) return "L'hôte ne peut pas s'expulser lui-même";
+  return expel(slot, KICK_BAN, by.name);
+}
+
+/**
+ * Expulse le joueur humain de la place `slot` (salon seulement) et refuse son jeton pendant `ban` ms. Sert à l'hôte
+ * (`kick`) et à l'administrateur du serveur (`/api/admin/kick`, qui peut expulser l'hôte lui-même).
+ */
+function expel(slot: number, ban: number, by: string): string | null {
+  if (lobby.running) return "On ne peut pas expulser un joueur pendant la partie";
   const target = Number.isInteger(slot) ? lobby.players[slot] : undefined;
   if (!target || target.bot) return "Aucun joueur humain à cette place";
-  if (slot === by.slot) return "L'hôte ne peut pas s'expulser lui-même";
   const tok = [...tokens].find(([, s]) => s === slot)?.[0];
   if (!tok) return "Cette place est libre";
   const now = Date.now();
   for (const [k, until] of kicked) if (until <= now) kicked.delete(k);
-  kicked.set(tok, now + KICK_BAN);
+  kicked.set(tok, Math.max(kicked.get(tok) ?? 0, now + ban));
   // toutes ses connexions (plusieurs onglets) : retirées avant la fermeture, qui ne lui garde donc pas sa place
   for (const c of [...clients]) {
     if (c.token !== tok) continue;
@@ -258,7 +297,7 @@ function kick(by: Client, slot: number): string | null {
   } else freeSlot(tok);
   hostSlot();
   sendLobby();
-  log("expulsé du salon", target.name, "par", by.name);
+  log("expulsé du salon", target.name, "par", by, "refusé", Math.round(ban / 1000), "s");
   return null;
 }
 
