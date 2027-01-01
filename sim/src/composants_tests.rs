@@ -494,12 +494,19 @@ fn whatever_repairs_a_giant_repairs_its_parts() {
     assert!(mended(&mut w, s, 60) > 0, "porte-avions");
     w.units.alive[ship] = false;
     w.units.alive[s] = false;
-    // gain de niveau : le quart de ses points de vie
+    // gain de niveau : le quart de ses points de vie, à l'ennemi qu'elle détruit
     let s = giant(&mut w, U_ROACH, x + 20, y + 30);
     w.hit_part = 1;
     damage_unit(&mut w, s, 4000, 1);
     w.hit_part = 0;
+    w.units.cold[s].xp = 2 * udef(U_ROACH).hp as u32;
+    w.units.cold[s].stance = crate::postures::STANCE_CEASE;
     let (hp, part) = (w.units.hp[s], life(&w, s, 0));
-    heal(&mut w, s, 500);
-    assert!(w.units.hp[s] == hp + 500 && life(&w, s, 0) > part);
+    let foe = unit(&mut w, U_LIGHT_TANK, 1, x + 20, y + 42);
+    w.shooter = w.unit_id(s);
+    damage_unit(&mut w, foe, 1_000_000, 0);
+    w.shooter = NONE;
+    steps(&mut w, 1);
+    assert_eq!(w.units.cold[s].lvl, 1);
+    assert!(w.units.hp[s] > hp && life(&w, s, 0) > part + 1000, "{} {}", life(&w, s, 0), part);
 }

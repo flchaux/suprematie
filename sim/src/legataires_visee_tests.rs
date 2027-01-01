@@ -39,7 +39,12 @@ fn cite(w: &World) -> usize {
 /// Partie à deux joueurs sans brouillard : le joueur 0 joue les Anciens, sa Cité posée au milieu d'un terrain plat et nu, avec
 /// ces bâtiments sur ses dalles, sans bulle ; elle ne tire pas et garde ses drones. Le joueur 1 joue les Industriels.
 fn game(slots: &[u8]) -> (World, usize) {
-    let mut w = World::new(&[4242, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100, 0, 1, RACE_LEGAT as i32, 0]);
+    versus(RACE_INDUS, slots)
+}
+
+/// La même partie contre un joueur 1 de cette race.
+fn versus(race: u8, slots: &[u8]) -> (World, usize) {
+    let mut w = World::new(&[4242, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100, 0, 1, RACE_LEGAT as i32, race as i32]);
     w.place_start_buildings();
     w.fog = false;
     let c = cite(&w);
@@ -142,11 +147,12 @@ fn blows_on_the_heart_are_shared() {
     w.hit_part = 0;
     let (hull, parts, _) = wounds(&w, c);
     assert_eq!((hull, parts.iter().sum::<i32>()), (400, 200));
-    // une explosion blesse les composants qu'elle couvre
+    // une explosion blesse les composants qu'elle couvre, et la coque autant (elle atteint la Cité et son emprise)
     let (x, y) = place(&w, c, EMETTEUR);
     area_damage(&mut w, x, y, 40, 100, 1, M_SURF, false);
-    let (_, parts, _) = wounds(&w, c);
-    assert!(parts[EMETTEUR] >= 50 && parts[MOTEURS] == 0, "{parts:?}");
+    let (after, hurt, _) = wounds(&w, c);
+    assert!(hurt[EMETTEUR] >= parts[EMETTEUR] + 50 && hurt[MOTEURS] == parts[MOTEURS], "{hurt:?}");
+    assert_eq!(after - hull, hurt.iter().sum::<i32>() - parts.iter().sum::<i32>());
 }
 
 /// Sans émetteur : plus de bulle, pas de surcharge, et la bulle ne revient qu'après sa réparation, avec le quart de ses points.
@@ -389,6 +395,71 @@ fn an_attacker_walks_to_the_building_it_is_shown() {
     }
     assert!(gap(&w) <= range, "{} > {range}", gap(&w));
     assert!(slab_unit(&w, c, far).is_none_or(|u| w.units.hp[u] < udef(U_L_DALLE).hp));
+}
+
+/// Tout ce que le joueur a d'armé suit sa désignation : une tourelle au sol, les tourelles de sa propre Cité, l'escadrille de son
+/// vaisseau amiral.
+#[test]
+fn turrets_and_wings_follow_the_designation_too() {
+    let (mut w, c) = versus(RACE_LEGAT, &[SAVOIR, HANGARS, SAVOIR, SAVOIR]);
+    let id = w.unit_id(c);
+    let lab = slab_unit(&w, c, 2).unwrap();
+    let (lab, (x, y)) = (w.unit_id(lab), slab_pos(&w, c, 2));
+    // tourelle au sol, toute proche : d'elle-même elle prend le plus proche
+    w.infinite_grid = true;
+    w.players[1].researched.0.fill(u64::MAX);
+    let t = (0..8).find_map(|d| crate::buildings::place_building(&mut w, 1, B_HEAVY_TURRET, x / TILE - 4 + d, y / TILE + 12, 0)).expect("pose");
+    crate::buildings::complete_building(&mut w, t);
+    // la Cité du joueur 1 en vol, deux tourelles sur ses dalles
+    let mine = w.unit(w.players[1].commander).unwrap();
+    set_slots(&mut w, mine, &[DEFENSE, DEFENSE]);
+    w.units.cold[mine].stance = crate::postures::STANCE_CEASE;
+    w.units.kind[mine] = U_CITE_VOL;
+    (w.units.x[mine], w.units.y[mine]) = (w.units.x[c] + 24 * TILE, w.units.y[c]);
+    let ship = slot_of(w.spawn_unit(U_L_AMIRAL, 1, w.units.x[c], w.units.y[c] - 34 * TILE));
+    w.units.cold[ship].stance = crate::postures::STANCE_CEASE;
+    steps(&mut w, 2);
+    w.players[1].purse[ENERGIE as usize] = 1_000_000;
+    attack(&mut w, &[mine, ship], id);
+    let look = |w: &World| {
+        let guns: Vec<u32> = (0..2).map(|j| kind_target(&w.units.cold[slab_unit(w, mine, j).unwrap()], 0)).collect();
+        (w.buildings[t].target, guns, w.units.cold[ship].hangar[2].wrapping_sub(1))
+    };
+    let run = |w: &mut World| for _ in 0..30 {
+        bare(w, c);
+        for j in 0..4 {
+            let u = slab_unit(w, c, j).unwrap();
+            w.units.hp[u] = udef(U_L_DALLE).hp;
+        }
+        steps(w, 1);
+    };
+    run(&mut w);
+    let (ground, guns, wing) = look(&w);
+    assert!(ground != NONE && ground != lab, "sans désignation, pas ce laboratoire");
+    assert_eq!((guns, wing), (vec![id, id], id));
+    order(&mut w, O_PART, 1, &[id as i32, AIM_SLAB + 2]);
+    run(&mut w);
+    assert_eq!(look(&w), (lab, vec![lab, lab], lab));
+}
+
+/// Un bâtiment désigné hors de portée n'empêche pas une unité sans ordre de tirer sur ce qu'elle atteint.
+#[test]
+fn a_designation_out_of_reach_holds_nobody_back() {
+    let (mut w, c) = game(&classic(18));
+    let far = (0..18).max_by_key(|&j| slab_pos(&w, c, j).0).unwrap();
+    let t = army(&mut w, "light_tank", 1, -22, 0)[0];
+    w.units.hp[t] = 1_000_000;
+    let shown = slab_unit(&w, c, far).unwrap();
+    let (id, shown) = (w.unit_id(c) as i32, w.unit_id(shown));
+    order(&mut w, O_PART, 1, &[id, AIM_SLAB + far as i32]);
+    for _ in 0..60 {
+        bare(&mut w, c);
+        steps(&mut w, 1);
+    }
+    let target = kind_target(&w.units.cold[t], 0);
+    assert!(target != NONE && target != shown);
+    let (hull, parts, slabs) = wounds(&w, c);
+    assert!(hull + parts.iter().sum::<i32>() + slabs.iter().sum::<i32>() > 0 && slabs[far] == 0);
 }
 
 /// Un ordre d'attaque sur un bâtiment de dalle passe avant la désignation ; une unité sans ordre suit la désignation, à sa portée.
