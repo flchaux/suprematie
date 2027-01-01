@@ -54,16 +54,12 @@ pub fn inside(w: &World, s: usize) -> bool {
 }
 
 /// Une fois par seconde (décalée selon l'unité), une unité des Anciens dans le lien regagne HEAL_PM ‰ de ses PV ; le
-/// vaisseau amiral, ceux de ses composants aussi.
+/// vaisseau amiral, de même pour ses composants (composants::heal).
 pub fn heal(w: &mut World, s: usize) {
     if !(w.tick + s as u32).is_multiple_of(20) || is_cite(w.units.kind[s]) || !inside(w, s) {
         return;
     }
-    let max = w.max_hp(s);
-    if w.units.hp[s] < max {
-        w.units.hp[s] = (w.units.hp[s] + (max * HEAL_PM / 1000).max(1)).min(max);
-    }
-    if !w.units.cold[s].parts.is_empty() {
-        composants::repair(w, s);
+    if composants::hurt(w, s) {
+        composants::heal(w, s, (w.max_hp(s) * HEAL_PM / 1000).max(1));
     }
 }

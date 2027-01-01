@@ -160,9 +160,9 @@ pub const O_DRONE_ITEM: i32 = 106;
 /// Anciens : hangars du vaisseau amiral (legataires/porteur.rs, `set`) : [réglage (0 automatique, 1 en vol, 2 à bord), n,
 /// unités…]
 pub const O_L_HANGAR: i32 = 107;
-/// Anciens : ce que visent les tirs du joueur sur un vaisseau amiral ennemi (legataires/composants.rs, `designate`) :
-/// [vaisseau, composant (0 à 37), 64 + sorte, 100 toutes les armes, 101 la coque seule, -1 rien en particulier]
-pub const O_L_PART: i32 = 108;
+/// Ce que visent les tirs du joueur sur une grande unité ennemie (composants.rs, `designate`) : [unité, rang d'un composant,
+/// 64 + sorte, 100 toutes les armes, 101 la coque seule, -1 rien en particulier]
+pub const O_PART: i32 = 108;
 /// Transhumants : lancer les fumigènes : [n, unités…] (celles qui en portent et dont la recharge est finie ; voir
 /// guerilla::smoke).
 pub const O_SMOKE: i32 = 88;
@@ -1228,9 +1228,9 @@ fn apply_one(w: &mut World, p: u8, t: i32, mut c: Cur) {
                 }
             }
         }
-        O_L_PART => {
-            let (ship, code) = (c.next() as u32, c.next());
-            crate::legataires::composants::designate(w, p, ship, code);
+        O_PART => {
+            let (unit, code) = (c.next() as u32, c.next());
+            crate::composants::designate(w, p, unit, code);
         }
         O_ARK_ANCHOR => {
             let anchor = c.next() == 1;

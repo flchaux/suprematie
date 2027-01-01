@@ -492,8 +492,8 @@ pub(crate) fn fire(w: &mut World, owner: u8, wi: usize, x: i32, y: i32, t: u32, 
         }
         None => (t, tx, ty),
     };
-    // vaisseau amiral des Anciens : le tir va à l'un de ses composants (legataires/composants.rs)
-    let (part, tx, ty) = crate::legataires::composants::aim(w, owner, src, wi, x, y, t).unwrap_or((0, tx, ty));
+    // grande unité : le tir va à l'un de ses composants (composants.rs)
+    let (part, tx, ty) = crate::composants::aim(w, owner, src, wi, x, y, t).unwrap_or((0, tx, ty));
     // onde du disrupteur des Anciens : elle part du tireur et ne touche que les réplicateurs et leurs ruches
     if wi == W_L_DISRUPT as usize {
         crate::legataires::disrupteur::pulse(w, owner, x, y, dmg, src);
@@ -516,7 +516,7 @@ pub(crate) fn fire(w: &mut World, owner: u8, wi: usize, x: i32, y: i32, t: u32, 
             special: SPECIAL_BEAM,
             src,
             h0: shot_height(w, src),
-            h1: shot_height(w, t) + crate::legataires::composants::height(part),
+            h1: shot_height(w, t) + crate::composants::height(w, t, part),
             gun: 0,
             face: 0,
             hp: 0,
@@ -580,7 +580,7 @@ pub(crate) fn fire(w: &mut World, owner: u8, wi: usize, x: i32, y: i32, t: u32, 
     let homing = (wd.proj == crate::data::Proj::Missile || wd.proj == crate::data::Proj::Torpedo) && wd.spread == 0;
     // visée anticipée : un projectile non guidé vise l'endroit où sera une unité en mouvement à son arrivée
     let (tx, ty) = if homing { (tx, ty) } else { lead_point(w, t, x, y, tx, ty, per_tick) };
-    let (h0, h1) = (shot_height(w, src), shot_height(w, t) + crate::legataires::composants::height(part));
+    let (h0, h1) = (shot_height(w, src), shot_height(w, t) + crate::composants::height(w, t, part));
     for k in 0..wd.salvo.max(1) {
         let (mut ax, mut ay) = (tx, ty);
         if wd.spread > 0 {
@@ -778,7 +778,7 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
     let gun_mods = if cite_gun { crate::legataires::gun_mods(w, s) } else { 0 };
     let cadence = cite_gun && crate::ameliorations::has_rank(gun_mods, crate::ameliorations::M_CITE_ARMES2);
     let canons = cite_gun && crate::ameliorations::has_rank(gun_mods, crate::ameliorations::M_CITE_ARMES1);
-    // (canons détruits du vaisseau amiral des Anciens : un bit par canon, legataires/composants.rs)
+    // (canons détruits d'une grande unité : un bit par canon, composants.rs)
     let down = w.units.cold[s].parts_down;
     // canons de la sorte d'arme en cours : [first, end)
     let mut end = 0;
@@ -1050,16 +1050,16 @@ pub fn building_weapon(w: &mut World, b: usize) {
     }
 }
 
-/// Boucliers actifs de ce tick, et vaisseaux amiraux des Anciens (`World::flagships`).
+/// Boucliers actifs de ce tick, et unités qui ont des composants (`World::giants`).
 pub fn collect_shields(w: &mut World) {
     w.shields.clear();
-    w.flagships.clear();
+    w.giants.clear();
     for s in 0..w.units.alive.len() {
         if !w.units.alive[s] || w.units.cold[s].carried_by != NONE {
             continue;
         }
-        if w.units.kind[s] == U_L_AMIRAL {
-            w.flagships.push(s as u32);
+        if crate::composants::plan_of(w, s).is_some() {
+            w.giants.push(s as u32);
         }
         let d = udef(w.units.kind[s]);
         // droïde roulant : bouclier seulement une fois déployé
@@ -1235,10 +1235,8 @@ pub fn damage_unit(w: &mut World, s: usize, dmg: i32, attacker: u8) {
     if udef(w.units.kind[s]).bio {
         dmg = crate::essaim::adapt_damage(w, w.units.owner[s], attacker, dmg);
     }
-    // vaisseau amiral des Anciens : ses composants prennent leur part
-    if w.units.kind[s] == U_L_AMIRAL {
-        dmg = crate::legataires::composants::absorb(w, s, dmg);
-    }
+    // grande unité : ses composants prennent leur part
+    dmg = crate::composants::absorb(w, s, dmg);
     w.units.hp[s] -= dmg;
     if raw > 0 {
         crate::postures::note_unit_hit(w, s);
@@ -1379,29 +1377,25 @@ pub fn area_damage_with(w: &mut World, x: i32, y: i32, r: i32, dmg: i32, owner: 
     let team = w.team_of(owner);
     let r = r.max(32);
     let r2 = (r as i64) * (r as i64);
+    // unité que cette zone peut blesser, la distance mise à part
+    let open = |units: &Units, players: &[Player], o: usize| {
+        if !units.alive[o] || units.cold[o].carried_by != NONE || (!all && players[units.owner[o] as usize].team == team) {
+            return false;
+        }
+        // bête calmée par une Reine de l'équipe (nid qu'elle apprivoise) : épargnée
+        let calm = units.cold[o].calm;
+        if !all && calm != 0 && players.get(calm as usize - 1).is_some_and(|p| p.team == team) {
+            return false;
+        }
+        if crate::units::layer_of(units, o) == Layer::Air { mask & M_AIR != 0 || all } else { mask & (M_SURF | M_SUB) != 0 }
+    };
     let mut hits: Vec<(usize, i32)> = Vec::new();
     {
         let units = &w.units;
         let players = &w.players;
         w.grid.fine.query(x, y, r + 320, |o| {
-            // (vaisseau amiral des Anciens : plus bas)
-            if !units.alive[o] || units.cold[o].carried_by != NONE || units.kind[o] == U_L_AMIRAL {
-                return;
-            }
-            let ot = players[units.owner[o] as usize].team;
-            if !all && ot == team {
-                return;
-            }
-            // bête calmée par une Reine de l'équipe (nid qu'elle apprivoise) : épargnée
-            let calm = units.cold[o].calm;
-            if !all && calm != 0 && players.get(calm as usize - 1).is_some_and(|p| p.team == team) {
-                return;
-            }
-            let air = crate::units::layer_of(units, o) == Layer::Air;
-            if air && mask & M_AIR == 0 && !all {
-                return;
-            }
-            if !air && mask & (M_SURF | M_SUB) == 0 {
+            // (grandes unités à composants : plus bas)
+            if crate::composants::plan(units.kind[o]).is_some() || !open(units, players, o) {
                 return;
             }
             let rr = r + crate::ameliorations::radius(units, o);
@@ -1415,14 +1409,13 @@ pub fn area_damage_with(w: &mut World, x: i32, y: i32, r: i32, dmg: i32, owner: 
     for (o, d) in hits {
         damage_unit(w, o, d, owner);
     }
-    // vaisseaux amiraux des Anciens : touchés dès que le souffle atteint leur coque, loin de la case de leur centre où la
-    // grille les range
-    for k in 0..w.flagships.len() {
-        let o = w.flagships[k] as usize;
-        if !w.units.alive[o] || w.units.kind[o] != U_L_AMIRAL || (!all && (w.team_of(w.units.owner[o]) == team || mask & M_AIR == 0)) {
+    // grandes unités : touchées dès que le souffle atteint leur coque, loin de la case de leur centre où la grille les range
+    for k in 0..w.giants.len() {
+        let o = w.giants[k] as usize;
+        if !crate::composants::near(w, o, x, y, r) || !open(&w.units, &w.players, o) {
             continue;
         }
-        let d2 = crate::legataires::composants::gap2(w, o, x, y);
+        let d2 = crate::composants::gap2(w, o, x, y);
         if d2 <= r2 {
             let d = if falloff { (dmg as i64 * (2 * r2 - d2) / (2 * r2)) as i32 } else { dmg };
             w.hit_blast = Some((x, y, r));
@@ -1502,7 +1495,7 @@ pub fn update_projectiles(w: &mut World) {
         let homing = p.special == 0 && matches!(WEAPONS[p.weapon as usize].proj, Proj::Missile | Proj::Rocket | Proj::Torpedo);
         // (un tir au sol garde son point : sa référence n'est ni une unité ni un bâtiment)
         if homing && p.target & GROUND_TARGET == 0 {
-            if let Some((tx, ty)) = crate::legataires::composants::point(w, p.target, p.part).or_else(|| w.ref_pos(p.target)) {
+            if let Some((tx, ty)) = crate::composants::point(w, p.target, p.part).or_else(|| w.ref_pos(p.target)) {
                 p.tx = tx;
                 p.ty = ty;
             } else if p.weapon as usize == W_DRONE && p.target != NONE {
@@ -1571,9 +1564,9 @@ fn beam_tick(w: &mut World, p: &mut Projectile) -> bool {
     let (sx, sy) = (p.x0, p.y0);
     let in_reach = |w: &World, t: u32, part: u8| {
         let (tx, ty) = target_point(w, t)?;
-        // (vaisseau amiral des Anciens : la portée compte jusqu'à sa coque, et le rayon suit le composant visé)
-        let hull = crate::legataires::composants::point(w, t, part);
-        let reach = if hull.is_some() { reach + udef(U_L_AMIRAL).radius as i64 } else { reach };
+        // (grande unité : la portée compte jusqu'à sa coque, et le rayon suit le composant visé)
+        let hull = crate::composants::point(w, t, part);
+        let reach = reach + hull.and_then(|_| w.unit(t)).map_or(0, |u| udef(w.units.kind[u]).radius as i64);
         (dome == Some(t) || dist2(sx, sy, tx, ty) <= reach * reach).then(|| hull.unwrap_or((tx, ty)))
     };
     let pos = match in_reach(w, p.target, p.part) {
@@ -1584,11 +1577,11 @@ fn beam_tick(w: &mut World, p: &mut Projectile) -> bool {
                 return false;
             }
             let t = find_target(w, team, p.weapon as usize, p.x0, p.y0);
-            let part = crate::legataires::composants::aim(w, p.owner, p.src, p.weapon as usize, p.x0, p.y0, t).map_or(0, |a| a.0);
+            let part = crate::composants::aim(w, p.owner, p.src, p.weapon as usize, p.x0, p.y0, t).map_or(0, |a| a.0);
             let Some(q) = in_reach(w, t, part) else { return false };
             p.target = t;
             p.part = part;
-            p.h1 = shot_height(w, t) + crate::legataires::composants::height(part);
+            p.h1 = shot_height(w, t) + crate::composants::height(w, t, part);
             q
         }
     };
@@ -1628,10 +1621,12 @@ fn stun_area(w: &mut World, owner: u8, wi: usize, x: i32, y: i32) {
     let mut stun_u = Vec::new();
     let units = &w.units;
     w.grid.fine.query(x, y, wd.aoe + 320, |o| {
-        if units.alive[o] && dist2(x, y, units.x[o], units.y[o]) <= r2 {
+        if units.alive[o] && crate::composants::plan(units.kind[o]).is_none() && dist2(x, y, units.x[o], units.y[o]) <= r2 {
             stun_u.push(o);
         }
     });
+    // (grandes unités : dès que l'onde atteint leur coque)
+    stun_u.extend(w.giants.iter().map(|&o| o as usize).filter(|&o| crate::composants::near(w, o, x, y, wd.aoe) && crate::composants::gap2(w, o, x, y) <= r2));
     for o in stun_u {
         // (l'arc paralysant du Berger ne paralyse pas un géant)
         if wi == W_SHEPHERD_ARC as usize && udef(w.units.kind[o]).tier == 6 {
@@ -1652,8 +1647,8 @@ fn stun_area(w: &mut World, owner: u8, wi: usize, x: i32, y: i32) {
 
 /// Un coup direct arrivé en (x, y) touche-t-il l'unité `u` ? À 96 sous-unités près, l'écart des tirs d'une salve.
 pub(crate) fn on_target(w: &World, u: usize, x: i32, y: i32) -> bool {
-    if w.units.kind[u] == U_L_AMIRAL {
-        return crate::legataires::composants::gap2(w, u, x, y) <= 96 * 96;
+    if crate::composants::plan_of(w, u).is_some() {
+        return crate::composants::gap2(w, u, x, y) <= 96 * 96;
     }
     let r = crate::ameliorations::radius(&w.units, u) + 96;
     dist2(w.units.x[u], w.units.y[u], x, y) <= (r as i64) * (r as i64)

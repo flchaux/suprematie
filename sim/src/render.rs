@@ -704,8 +704,10 @@ pub fn render_pinned(w: &World, x0: i32, y0: i32, x1: i32, y1: i32, detail: i32,
     nm += crate::chimere::view_words(w, &mut out);
     // Anciens : bâtiments des dalles de la Cité (pièces de son modèle), dans la même liste (batiments::view_words)
     nm += crate::legataires::batiments::view_words(w, &mut out);
-    // Anciens : vaisseaux d'attaque à bord du vaisseau amiral, charge de son bouclier, composants (porteur::view_words)
-    nm += crate::legataires::porteur::view_words(w, player, &mut out);
+    // Anciens : vaisseaux d'attaque à bord du vaisseau amiral, charge de son bouclier (porteur::view_words)
+    nm += crate::legataires::porteur::view_words(w, &mut out);
+    // grandes unités : composants détruits, et ce que le joueur y vise (composants::view_words)
+    nm += crate::composants::view_words(w, player, &mut out);
     out[15] = nm;
     // Transhumants : nuages de fumigènes (tous : la fumée se voit ; le client les montre là où il voit)
     for c in &w.smokes {
@@ -1194,8 +1196,8 @@ pub fn info_unit(w: &World, id: u32) -> String {
         crate::legataires::porteur::info(w, s),
         // Anciens : drones que le vaisseau amiral fabrique à bord, ou null
         crate::legataires::munitions::forge_info(w, s),
-        // Anciens : composants du vaisseau amiral (points de vie, détruits, désignés), ou null
-        crate::legataires::composants::info(w, s)
+        // grande unité : ses composants (points de vie, détruits, désignés), ou null
+        crate::composants::info(w, s)
     )
 }
 

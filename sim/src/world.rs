@@ -637,8 +637,8 @@ pub struct UnitCold {
     /// fabrication en pause
     pub rack_work: u16,
     pub rack_pause: bool,
-    /// Anciens : composants du vaisseau amiral (legataires/composants.rs) : points de vie perdus par chacun (vide : tous
-    /// intacts), ceux qui sont détruits (un bit par rang), et ce que chaque joueur ennemi y désigne (joueur, AIM_…)
+    /// grande unité : ses composants (composants.rs) : points de vie perdus par chacun (vide : tous intacts), ceux qui sont
+    /// détruits (un bit par rang), et ce que chaque joueur ennemi y désigne (joueur, AIM_…)
     pub parts: Vec<i32>,
     pub parts_down: u64,
     pub marks: Vec<(u8, u8)>,
@@ -855,7 +855,7 @@ pub struct Projectile {
     /// Drone des Anciens : points de vie qui lui restent (il en perd autant qu'il inflige à chaque contact, voir
     /// legataires/munitions.rs, `strike`) ; 0 pour tout autre projectile.
     pub hp: u16,
-    /// composant du vaisseau amiral des Anciens où va le tir (legataires/composants.rs, `aim`) ; 0 : une autre cible
+    /// composant de la grande unité où va le tir (composants.rs, `aim`) ; 0 : la cible n'en a pas
     pub part: u8,
 }
 crate::ser_struct!(Projectile { weapon, owner, x0, y0, tx, ty, target, t, total, dmg, aoe, special, src; since 25: h0, h1; since 33: gun, face; since 55: hp; since 70: part });
@@ -1040,13 +1040,13 @@ pub struct World {
     pub hit_from: (i32, i32),
     /// arme du tir en cours de résolution (réplicateurs : seules certaines armes les blessent) ; 255 : inconnue
     pub hit_weapon: u8,
-    /// composant du vaisseau amiral des Anciens que vise le tir en cours de résolution (`Projectile::part`), et souffle de
-    /// l'explosion en cours (x, y, rayon), pour répartir ses dégâts (legataires/composants.rs, `absorb`)
+    /// composant que vise le tir en cours de résolution (`Projectile::part`), et souffle de l'explosion en cours (x, y, rayon),
+    /// pour répartir ses dégâts sur une grande unité (composants.rs, `absorb`)
     pub hit_part: u8,
     pub hit_blast: Option<(i32, i32, i32)>,
-    /// vaisseaux amiraux des Anciens en vol, par indice croissant (dérivé, relevé à chaque tick par
-    /// combat::collect_shields) : une explosion les atteint loin de la case de leur centre (combat::area_damage)
-    pub flagships: Vec<u32>,
+    /// unités à composants (composants.rs), par indice croissant (dérivé, relevé à chaque tick par combat::collect_shields) :
+    /// une explosion les atteint loin de la case de leur centre (combat::area_damage)
+    pub giants: Vec<u32>,
     /// prochain tick où un événement « attaque subie » peut être émis, par joueur, par type (commandant ou non) et
     /// par lieu (loin, chez lui) (sortie pour l'interface seulement : ni hachée ni sauvegardée)
     pub attack_ev: Vec<u32>,
@@ -1250,7 +1250,7 @@ impl World {
             hit_weapon: 255,
             hit_part: 0,
             hit_blast: None,
-            flagships: Vec::new(),
+            giants: Vec::new(),
             attack_ev: Vec::new(),
             attack_scan: Vec::new(),
             nature,
@@ -1736,7 +1736,7 @@ impl World {
                     let [k, left, prey] = u.cold[s].hangar;
                     h.add(k as u64 | (left as u64) << 8 | (u.cold[s].cargo.len() as u64) << 24 | (prey as u64) << 32);
                 }
-                // ses composants abîmés, et ce que ses ennemis y désignent (hash inchangé sans eux)
+                // grande unité : ses composants abîmés, et ce que ses ennemis y désignent (hash inchangé sans eux)
                 if !u.cold[s].parts.is_empty() {
                     h.add(u.cold[s].parts_down | 1 << 62);
                     for &lost in &u.cold[s].parts {

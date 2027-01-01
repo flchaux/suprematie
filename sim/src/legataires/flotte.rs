@@ -44,7 +44,7 @@ pub fn second(w: &mut World, k: usize, s: usize) {
 pub fn relayed(w: &World, s: usize, c: usize) -> bool {
     let Some(k) = cite_of(w, c) else { return false };
     let Some(a) = amiral(w, k) else { return false };
-    if a == s || composants::down(w, a, composants::PASSERELLE) {
+    if a == s || composants::lost(w, a, Role::Radar) {
         return false;
     }
     let r = (RELAY * TILE) as i64;

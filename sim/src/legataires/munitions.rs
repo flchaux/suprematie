@@ -234,7 +234,7 @@ pub fn block(w: &World, k: usize, s: usize) -> u8 {
 pub fn ship_block(w: &World, s: usize) -> u8 {
     let p = w.units.owner[s];
     let c = &w.units.cold[s];
-    if composants::down(w, s, composants::FORGE) {
+    if composants::lost(w, s, Role::Forge) {
         BLOCK_BROKEN
     } else if c.rack_pause {
         BLOCK_PAUSE
@@ -417,7 +417,7 @@ fn relaunch(w: &World, p: &mut Projectile, o: usize) {
     p.target = w.unit_id(o);
     p.tx = nx;
     p.ty = ny;
-    p.h1 = crate::combat::shot_height(w, p.target) + composants::height(p.part);
+    p.h1 = crate::combat::shot_height(w, p.target) + composants::height(w, p.target, p.part);
     p.gun = GUN_BOUNCE;
 }
 
@@ -462,8 +462,8 @@ pub fn strike(w: &mut World, p: &mut Projectile) -> bool {
         spent = dmg;
     } else if let Some(u) = w.unit(p.target).filter(|&u| w.units.hp[u] > 0) {
         if crate::combat::on_target(w, u, p.tx, p.ty) {
-            // (vaisseau amiral : ses composants ont leurs points de vie)
-            let parts = |w: &World| if w.units.kind[u] == U_L_AMIRAL { composants::total(w, u) } else { 0 };
+            // (grande unité : ses composants ont leurs points de vie)
+            let parts = |w: &World| composants::total(w, u);
             let life = |w: &World| if w.units.alive[u] && w.units.hp[u] > 0 { w.units.hp[u] + w.units.cold[u].shield + parts(w) } else { 0 };
             let before = life(w);
             crate::combat::damage_unit(w, u, dmg, p.owner);

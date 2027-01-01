@@ -23,6 +23,7 @@
 //!   vol, ils se joignent à l'escorte. Débarquer (O_UNLOAD) : réglage HG_OUT.
 
 use super::*;
+use crate::composants::{beside, plans::AMIRAL_HANGAR, VIEW_FLAG};
 use crate::fixed::{dist, turn_towards};
 
 /// Places des hangars, et vaisseaux d'attaque compris dans le prix.
@@ -57,15 +58,6 @@ const FILE: i32 = 7 * TILE / 2;
 /// Distance au bord des hangars (sous-unités) où un vaisseau d'attaque monte à bord.
 const DOOR: i32 = 3 * TILE / 2;
 
-/// Point à (`f` vers l'avant, `r` sur le côté) du vaisseau amiral `a`, en sous-unités, dans la carte.
-pub(super) fn beside(w: &World, a: usize, f: i32, r: i32) -> (i32, i32) {
-    let (c, s) = (w.trig.cos(w.units.facing[a]) as i64, w.trig.sin(w.units.facing[a]) as i64);
-    let (f, r) = (f as i64, r as i64);
-    let x = w.units.x[a] + ((f * c - r * s) / 16384) as i32;
-    let y = w.units.y[a] + ((f * s + r * c) / 16384) as i32;
-    (x.clamp(0, w.map.w * TILE - 1), y.clamp(0, w.map.h * TILE - 1))
-}
-
 /// Flanc (`r` de `beside`) d'une place des hangars : les places paires sont d'un côté, les impaires de l'autre. Le modèle
 /// du client range ses places de même (assets/models/legataires_amiral.ts, `exits` : les places paires du côté +x).
 fn side(slot: usize) -> i32 {
@@ -74,7 +66,7 @@ fn side(slot: usize) -> i32 {
 
 /// Le hangar de la place `slot` est-il détruit (`down` : `UnitCold::parts_down`) ?
 fn lost(down: u64, slot: usize) -> bool {
-    down >> (composants::HANGAR + slot % 2) & 1 != 0
+    down >> (AMIRAL_HANGAR + slot % 2) & 1 != 0
 }
 
 /// Place du vaisseau de rang `i` à bord (`UnitCold::cargo`), les composants `down` étant détruits : elles se remplissent d'un
@@ -361,16 +353,9 @@ pub fn crew(w: &mut World, a: usize) {
     }
 }
 
-/// Marque d'une entrée de vaisseau amiral dans la liste des améliorations de l'image, sur le troisième mot (`CARRIER_VIEW_FLAG`
-/// de packages/shared/src/render.ts).
-pub const VIEW_FLAG: u32 = 1 << 29;
-/// Sous VIEW_FLAG : entrée de ses composants (`CARRIER_VIEW_PARTS` de packages/shared/src/render.ts).
-pub const VIEW_PARTS: u32 = 1 << 8;
-
-/// Vaisseaux amiraux de l'image : [identifiant, vaisseaux d'attaque à bord | charge du bouclier (‰) << 8, VIEW_FLAG], puis, s'il a
-/// des composants détruits ou si le joueur `player` en vise (-1 : image sans joueur), [identifiant, rangs 0 à 31 des détruits,
-/// VIEW_FLAG | VIEW_PARTS | rangs 32 et suivants (bits 0-7) | (désignation du joueur + 1) << 9] ; renvoie le nombre d'entrées.
-pub fn view_words(w: &World, player: i32, out: &mut Vec<i32>) -> i32 {
+/// Vaisseaux amiraux de l'image : [identifiant, vaisseaux d'attaque à bord | charge du bouclier (‰) << 8, composants::VIEW_FLAG] ;
+/// renvoie le nombre d'entrées.
+pub fn view_words(w: &World, out: &mut Vec<i32>) -> i32 {
     let mut n = 0;
     for a in 0..w.units.alive.len() {
         if w.units.alive[a] && w.units.kind[a] == U_L_AMIRAL && w.units.cold[a].carried_by == NONE {
@@ -378,12 +363,6 @@ pub fn view_words(w: &World, player: i32, out: &mut Vec<i32>) -> i32 {
             let charge = (w.units.cold[a].shield as i64 * 1000 / full as i64).clamp(0, 1000) as i32;
             out.extend_from_slice(&[w.unit_id(a) as i32, w.units.cold[a].cargo.len() as i32 | charge << 8, VIEW_FLAG as i32]);
             n += 1;
-            let down = w.units.cold[a].parts_down;
-            let aim = w.units.cold[a].marks.iter().find(|m| m.0 as i32 == player).map_or(0, |m| m.1 as i32 + 1);
-            if down != 0 || aim != 0 {
-                out.extend_from_slice(&[w.unit_id(a) as i32, down as i32, (VIEW_FLAG | VIEW_PARTS) as i32 | (down >> 32) as i32 | aim << 9]);
-                n += 1;
-            }
         }
     }
     n

@@ -18,6 +18,7 @@ pub mod camp;
 pub mod campagne;
 pub mod chariots;
 pub mod combat;
+pub mod composants;
 pub mod convoi;
 pub mod data;
 pub mod drones;

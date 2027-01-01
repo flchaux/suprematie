@@ -1,17 +1,33 @@
 //! Anciens : les composants du vaisseau amiral, leurs points de vie, les dégâts localisés et ce que le vaisseau perd avec
-//! chacun (voir legataires/composants.rs).
+//! chacun (voir composants.rs ; les autres grandes unités : composants_tests.rs).
 
 use crate::ameliorations::{attack_range, speed, unit_radar, unit_shield};
 use crate::combat::{area_damage, damage_unit, kind_target};
 use crate::data::*;
 use crate::fixed::{dist, TILE};
-use crate::legataires::composants::*;
+use crate::composants::*;
 use crate::legataires::porteur::{places, HG_IN, HG_OUT, PLACES};
 use crate::legataires::*;
 use crate::orders::*;
 use crate::sorties::{EV_UNIT_IN, EV_UNIT_OUT};
 use crate::units::{can_load, load_unit};
 use crate::world::*;
+
+/// Composants du vaisseau amiral : combien, et rang des premiers de chaque sorte après ses 31 canons.
+const N: usize = 38;
+const ARMS: usize = 32;
+const FORGE: usize = 31;
+const HANGAR: usize = plans::AMIRAL_HANGAR;
+const BOUCLIER: usize = 34;
+const PROPULSEUR: usize = 35;
+const PASSERELLE: usize = 37;
+/// Sortes désignées par les tests.
+const K_TOURELLE: u8 = 3;
+const K_PROPULSEUR: u8 = 7;
+
+fn layout() -> &'static Plan {
+    plan(U_L_AMIRAL).unwrap()
+}
 
 fn order(w: &mut World, code: i32, player: i32, args: &[i32]) {
     let mut o = vec![0, code, player];
@@ -102,16 +118,17 @@ fn gun(key: &str, rank: usize) -> usize {
 /// La table suit les armes du vaisseau, et les composants valent à eux tous autant que la coque.
 #[test]
 fn the_table_follows_the_guns_and_weighs_as_much_as_the_hull() {
-    let d = udef(U_L_AMIRAL);
-    assert_eq!(d.weapons.len(), FORGE, "un composant par canon, puis la forge à drones");
+    let (d, p) = (udef(U_L_AMIRAL), layout());
+    assert_eq!((p.parts.len(), p.arms, d.weapons.len()), (N, ARMS, FORGE), "un composant par canon, puis la forge à drones");
     for k in 1..FORGE {
-        assert_eq!(d.weapons[k] == d.weapons[k - 1], PARTS[k].kind == PARTS[k - 1].kind, "canon {k} : même arme, même sorte");
+        assert_eq!(d.weapons[k] == d.weapons[k - 1], p.parts[k].kind == p.parts[k - 1].kind, "canon {k} : même arme, même sorte");
     }
-    let kinds: Vec<u8> = PARTS[FORGE..].iter().map(|p| p.kind).collect();
-    assert_eq!(kinds, [K_FORGE, K_HANGAR, K_HANGAR, K_BOUCLIER, K_PROPULSEUR, K_PROPULSEUR, K_PASSERELLE]);
-    assert_eq!([PARTS[HANGAR].kind, PARTS[BOUCLIER].kind, PARTS[PROPULSEUR].kind, PARTS[PASSERELLE].kind], [K_HANGAR, K_BOUCLIER, K_PROPULSEUR, K_PASSERELLE]);
-    assert!(PARTS[HANGAR].r < 0 && PARTS[PROPULSEUR].r < 0, "bâbord d'abord");
-    assert_eq!(PARTS.iter().map(|p| KINDS[p.kind as usize].hp).sum::<i32>(), d.hp);
+    assert!((0..FORGE).all(|k| p.role(k) == Role::Gun));
+    let roles: Vec<Role> = (FORGE..N).map(|k| p.role(k)).collect();
+    assert_eq!(roles, [Role::Forge, Role::Hangar, Role::Hangar, Role::Shield, Role::Drive, Role::Drive, Role::Radar]);
+    assert_eq!([HANGAR, BOUCLIER, PROPULSEUR, PASSERELLE].map(|k| p.role(k)), [Role::Hangar, Role::Shield, Role::Drive, Role::Radar]);
+    assert!(p.parts[HANGAR].r < 0 && p.parts[PROPULSEUR].r < 0, "bâbord d'abord");
+    assert_eq!(p.parts.iter().map(|q| p.kinds[q.kind as usize].hp).sum::<i32>(), d.hp);
     let mut w = game();
     let a = ship(&mut w, 90);
     for k in 0..N {
@@ -178,7 +195,7 @@ fn a_shot_lands_on_the_side_it_comes_from() {
         let on = touched(&w, a);
         assert!(on.len() >= 15, "{name} : {on:?}");
         for k in on {
-            let p = &PARTS[k];
+            let p = &layout().parts[k];
             assert!(p.f * dx.signum() + p.r * dy.signum() >= -3 * TILE, "{name} : composant {k}");
         }
     }
@@ -209,32 +226,32 @@ fn shots_go_where_the_player_sends_them() {
         touched(w, a)
     };
     // un composant de l'autre flanc
-    order(&mut w, O_L_PART, 1, &[id, 9]);
+    order(&mut w, O_PART, 1, &[id, 9]);
     assert_eq!(w.units.cold[a].marks, [(1, 9)]);
     assert_eq!(salvo(&mut w, 20), [9]);
     // tous ceux d'une sorte, le plus proche d'abord
-    order(&mut w, O_L_PART, 1, &[id, AIM_KIND + K_TOURELLE as i32]);
+    order(&mut w, O_PART, 1, &[id, AIM_KIND + K_TOURELLE as i32]);
     let on = salvo(&mut w, 20);
-    assert!(on.len() == 1 && PARTS[on[0]].kind == K_TOURELLE && PARTS[on[0]].r > 0, "{on:?}");
+    assert!(on.len() == 1 && layout().parts[on[0]].kind == K_TOURELLE && layout().parts[on[0]].r > 0, "{on:?}");
     wreck(&mut w, a, on[0]);
     let next = salvo(&mut w, 20);
-    assert!(next.len() == 1 && PARTS[next[0]].kind == K_TOURELLE && next != on, "{next:?}");
+    assert!(next.len() == 1 && layout().parts[next[0]].kind == K_TOURELLE && next != on, "{next:?}");
     // toutes les armes, puis la coque seule
-    order(&mut w, O_L_PART, 1, &[id, AIM_ARMS]);
+    order(&mut w, O_PART, 1, &[id, AIM_ARMS]);
     assert!(salvo(&mut w, 20).iter().all(|&k| k < ARMS));
-    order(&mut w, O_L_PART, 1, &[id, AIM_HULL]);
+    order(&mut w, O_PART, 1, &[id, AIM_HULL]);
     let hp = w.units.hp[a];
     assert_eq!(salvo(&mut w, 20), [0usize; 0]);
     assert_eq!(w.units.hp[a], hp - 20 * dealt(wi));
     // plus rien en particulier
-    order(&mut w, O_L_PART, 1, &[id, -1]);
+    order(&mut w, O_PART, 1, &[id, -1]);
     assert!(w.units.cold[a].marks.is_empty());
     assert!(salvo(&mut w, 60).len() > 5);
     // la désignation s'efface avec ce qu'elle couvre ; une autre, qui couvre encore quelque chose, reste
-    order(&mut w, O_L_PART, 1, &[id, PASSERELLE as i32]);
+    order(&mut w, O_PART, 1, &[id, PASSERELLE as i32]);
     wreck(&mut w, a, PASSERELLE);
     assert!(w.units.cold[a].marks.is_empty());
-    order(&mut w, O_L_PART, 1, &[id, AIM_KIND + K_PROPULSEUR as i32]);
+    order(&mut w, O_PART, 1, &[id, AIM_KIND + K_PROPULSEUR as i32]);
     wreck(&mut w, a, PROPULSEUR);
     assert_eq!(w.units.cold[a].marks.len(), 1, "il reste un propulseur");
     wreck(&mut w, a, PROPULSEUR + 1);
@@ -248,19 +265,19 @@ fn only_a_visible_enemy_ship_can_be_targeted_by_part() {
     let a = ship(&mut w, 90);
     let (id, tank) = (w.unit_id(a) as i32, put(&mut w, U_LIGHT_TANK, 1, 200, 0));
     let tank = w.unit_id(tank) as i32;
-    order(&mut w, O_L_PART, 0, &[id, 1]);
-    order(&mut w, O_L_PART, 1, &[id, 38]);
-    order(&mut w, O_L_PART, 1, &[id, 99]);
-    order(&mut w, O_L_PART, 1, &[id, i32::MAX]);
-    order(&mut w, O_L_PART, 1, &[tank, 1]);
+    order(&mut w, O_PART, 0, &[id, 1]);
+    order(&mut w, O_PART, 1, &[id, 38]);
+    order(&mut w, O_PART, 1, &[id, 99]);
+    order(&mut w, O_PART, 1, &[id, i32::MAX]);
+    order(&mut w, O_PART, 1, &[tank, 1]);
     wreck(&mut w, a, 1);
-    order(&mut w, O_L_PART, 1, &[id, 1]);
+    order(&mut w, O_PART, 1, &[id, 1]);
     w.fog = true;
     steps(&mut w, 40);
-    order(&mut w, O_L_PART, 1, &[id, 2]);
+    order(&mut w, O_PART, 1, &[id, 2]);
     assert!(w.units.cold[a].marks.is_empty(), "{:?}", w.units.cold[a].marks);
     w.fog = false;
-    order(&mut w, O_L_PART, 1, &[id, 2]);
+    order(&mut w, O_PART, 1, &[id, 2]);
     assert_eq!(w.units.cold[a].marks, [(1, 2)]);
 }
 
@@ -496,7 +513,7 @@ fn the_link_repairs_the_parts() {
     let mut back = false;
     for _ in 0..20 * 25 {
         w.step(&[]);
-        back |= w.events.chunks_exact(5).any(|e| e[0] == EV_PART && e[1] == w.unit_id(near) as i32 && e[2] == (1 | 1 << 16));
+        back |= w.events.chunks_exact(5).any(|e| e[0] == EV_PART && e[1] == w.unit_id(near) as i32 && e[2] == (1 | 1 << 16 | (U_L_AMIRAL as i32) << 17));
     }
     assert!(back && !down(&w, near, 1) && life(&w, near, 1) < max(&w, near, 1), "de retour avant d'être comme neuf");
     assert_eq!(guns(&w, near), 31);
@@ -531,9 +548,9 @@ fn a_wrecked_part_is_announced() {
     wreck(&mut w, a, 1);
     let (x, y) = place(&w, a, 1);
     let ev: Vec<Vec<i32>> = w.events.chunks_exact(5).map(|e| e.to_vec()).collect();
-    assert!(ev.contains(&vec![EV_PART, w.unit_id(a) as i32, 1, x, y]), "{ev:?}");
+    assert!(ev.contains(&vec![EV_PART, w.unit_id(a) as i32, 1 | (U_L_AMIRAL as i32) << 17, x, y]), "{ev:?}");
     let boom = ev.iter().find(|e| e[0] == EV_EXPLOSION).unwrap();
-    assert_eq!((boom[1], boom[2], boom[3] >> 16), (x, y, udef(U_L_AMIRAL).altitude + PARTS[1].h));
+    assert_eq!((boom[1], boom[2], boom[3] >> 16), (x, y, udef(U_L_AMIRAL).altitude + layout().parts[1].h));
 }
 
 /// L'image porte les composants détruits, et ce que vise le joueur qui la regarde : pas ce que visent les autres.
@@ -544,13 +561,13 @@ fn the_view_tells_what_is_wrecked_and_what_the_viewer_aims_at() {
     let id = w.unit_id(a) as i32;
     let view = |w: &World, player: i32| {
         let mut out = Vec::new();
-        let n = porteur::view_words(w, player, &mut out) as usize;
-        assert_eq!((out.len(), out[0], out[2]), (3 * n, id, porteur::VIEW_FLAG as i32));
-        out.split_off(3)
+        let n = view_words(w, player, &mut out) as usize;
+        assert_eq!(out.len(), 3 * n);
+        out
     };
-    assert!(view(&w, 1).is_empty(), "intact, personne ne le vise : une seule entrée");
-    let parts = (porteur::VIEW_FLAG | porteur::VIEW_PARTS) as i32;
-    order(&mut w, O_L_PART, 1, &[id, AIM_HULL]);
+    assert!(view(&w, 1).is_empty(), "intact, personne ne le vise");
+    let parts = (VIEW_FLAG | VIEW_PARTS) as i32;
+    order(&mut w, O_PART, 1, &[id, AIM_HULL]);
     assert_eq!(view(&w, 1), [id, 0, parts | (AIM_HULL + 1) << 9]);
     assert!(view(&w, 0).is_empty() && view(&w, -1).is_empty());
     for k in [0, 31, 32, PASSERELLE] {
@@ -604,7 +621,7 @@ fn an_army_can_disarm_it() {
     let id = w.unit_id(a);
     let (x, y) = (w.units.x[a], w.units.y[a]);
     let foes: Vec<u32> = (0..6).map(|i| w.spawn_unit(U_STAR_CRUISER, 1, x + 30 * TILE, y + (i - 3) * 10 * TILE)).collect();
-    order(&mut w, O_L_PART, 1, &[id as i32, AIM_ARMS]);
+    order(&mut w, O_PART, 1, &[id as i32, AIM_ARMS]);
     for &f in &foes {
         let s = slot_of(f);
         w.units.cold[s].orders = vec![Order::Attack { target: id }];

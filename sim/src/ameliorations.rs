@@ -158,8 +158,8 @@ pub fn weapons_of(w: &World, s: usize) -> ([u8; MAX_GUNS], usize) {
     (v, n)
 }
 
-/// Canons de l'unité `s` en état de tirer, et leur nombre : ceux de `weapons_of`, sans ceux que le vaisseau amiral des
-/// Anciens a perdus (legataires/composants.rs).
+/// Canons de l'unité `s` en état de tirer, et leur nombre : ceux de `weapons_of`, sans ceux qu'une grande unité a perdus
+/// (composants.rs).
 pub fn live_weapons(w: &World, s: usize) -> ([u8; MAX_GUNS], usize) {
     let (mut v, n) = weapons_of(w, s);
     let down = w.units.cold[s].parts_down;
@@ -268,8 +268,8 @@ pub fn speed(w: &World, s: usize) -> i32 {
     let base = if w.units.kind[s] == U_ARK { base * crate::convoi::tow_pct(w, s) / 100 } else { base };
     // Chimère : crocs
     let base = if w.units.kind[s] == U_CHIMERA { crate::chimere::speed(w, s, base) } else { base };
-    // vaisseau amiral des Anciens : ses propulseurs
-    let base = if w.units.kind[s] == U_L_AMIRAL { base * crate::legataires::composants::speed_pct(w, s) / 100 } else { base };
+    // grande unité : ses propulseurs ou ses pattes
+    let base = base * crate::composants::speed_pct(w, s) / 100;
     // sous le champ de stase d'une Cité ennemie : ralentie
     let base = if w.cites.is_empty() { base } else { crate::legataires::bulle::stasis(w, s, base) };
     // Cité des Anciens : Moteurs renforcés
@@ -340,8 +340,8 @@ pub fn unit_shield(w: &World, s: usize) -> (i32, i32) {
     if w.units.kind[s] == U_SHIELD_CART {
         return crate::bouclier::bubble(mods);
     }
-    // vaisseau amiral des Anciens : rien sans son générateur
-    if w.units.kind[s] == U_L_AMIRAL && crate::legataires::composants::down(w, s, crate::legataires::composants::BOUCLIER) {
+    // grande unité : rien sans son générateur
+    if crate::composants::lost(w, s, crate::composants::Role::Shield) {
         return (0, 0);
     }
     // Cité (posée ou en vol) : bulle de ses évolutions (celles de la Cité posée), plus ses dalles de défense
@@ -364,8 +364,8 @@ pub fn unit_radar(w: &World, s: usize) -> i32 {
     let base = udef(w.units.kind[s]).radar;
     let mods = w.units.cold[s].mods;
     match w.units.kind[s] {
-        // (le radar du vaisseau amiral des Anciens est à sa passerelle)
-        U_L_AMIRAL if crate::legataires::composants::down(w, s, crate::legataires::composants::PASSERELLE) => 0,
+        // (grande unité : son radar est un de ses composants)
+        _ if crate::composants::lost(w, s, crate::composants::Role::Radar) => 0,
         _ if mods == 0 => base,
         U_ARK if has(mods, M_RADAR) && crate::convoi::in_service(w, s, SLOT_SUPPORT) => ARK_RADAR,
         U_ARK | U_CH_HOLD => base,

@@ -147,7 +147,7 @@ const MAGIC: u32 = 0x5355_5032; // "SUP2"
 /// - 69 : Transhumants : atelier embarqué de l'Arche en pause (`Ark::paused`, à la fin ; voir
 ///   ameliorations::workshop_pause) ; en marche dans une sauvegarde plus ancienne.
 /// - 70 : Anciens : composants du vaisseau amiral (`UnitCold::parts`, `parts_down`, `marks`, à la fin ; voir
-///   legataires/composants.rs) et composant où va un tir (`Projectile::part`, à la fin) ; dans une sauvegarde plus ancienne, ils
+///   composants.rs) et composant où va un tir (`Projectile::part`, à la fin) ; dans une sauvegarde plus ancienne, ils
 ///   sont tous intacts et personne n'en désigne.
 pub const VERSION: u32 = 70;
 

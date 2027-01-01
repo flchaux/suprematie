@@ -2617,7 +2617,7 @@ pub fn data_json() -> String {
         prod_json(),
         crate::chimere::data_json(),
         crate::legataires::batiments::guns_json(),
-        crate::legataires::composants::data_json()
+        crate::composants::data_json()
     ));
     s
 }
