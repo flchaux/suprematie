@@ -1,6 +1,6 @@
 // Vaisseau amiral des Anciens : hauteurs des ponts, contours et outils de pose partagés par ses parties (proue.ts,
 // coque.ts, cite.ts, hangars.ts, armes.ts, poupe.ts). Repère : +x à droite, +y en haut, +z vers l'avant ; 12 unités de
-// long, soit 23,4 cases en jeu (1,95 case par unité).
+// long, soit 16,4 cases en jeu (1,36 case par unité).
 //
 // Méthode : chaque pont est un contour vu de dessus (`Contour`), épaissi en dalle ou en coque à flancs inclinés, de
 // couleur sombre ; des plaques claires découpées à son contour le recouvrent (`plaquer`), et le sombre qui reste entre
@@ -22,11 +22,13 @@ export const PONT = 1.7;
 /** Dessus de la terrasse des batteries et du socle de la cité. */
 export const TERRASSE = 1.96;
 export const SOCLE = 2.2;
-/** Hangars latéraux : axe (les places de la simulation sont à 7 cases de l'axe du vaisseau), pont d'envol. */
+/** Hangars latéraux : axe de leur carène ; place d'un vaisseau garé (à 5,25 cases de l'axe du vaisseau : `DECK` de la
+ * simulation) ; pont d'envol. */
 export const HANGAR_X = 3.596;
+export const GARE_X = 3.85;
 export const ENVOL = 1.42;
 /** Rangs de places d'un hangar (z), de l'avant vers l'arrière : tous les deux cases (sim/src/legataires/porteur.rs). */
-export const RANGS = [2.055, 1.027, 0, -1.027, -2.055, -3.082];
+export const RANGS = [1.833, 0.367, -1.1, -2.567];
 
 // ---- contours et dalles ----
 /** Contour symétrique en x, donné par sa moitié droite (x ≥ 0), de la poupe vers la proue. */

@@ -1,4 +1,4 @@
-// l_amiral : vaisseau amiral des Anciens, unique et énorme (23,4 cases de long en jeu). Croisement des grands vaisseaux
+// l_amiral : vaisseau amiral des Anciens, unique et énorme (16,4 cases de long en jeu). Croisement des grands vaisseaux
 // de Stargate : la coque en fer de lance et la proue fourchue des vaisseaux de ligne anciens, les hangars latéraux des
 // croiseurs terriens, la cité étagée à flèche d'une cité volante, et sur l'avant-pont un anneau à neuf chevrons.
 //
@@ -6,7 +6,7 @@
 //   coque.ts    coque centrale bardée de plaques, ponts en gradins, sabords des drones, antigravité
 //   proue.ts    mandibules, lentille du rayon lourd, anneau de l'avant-pont
 //   cite.ts     pyramide habitée, passerelle, flèche, tours, dôme
-//   hangars.ts  deux ponts d'envol de six places, galeries, tours de contrôle, bras ; chemins de sortie
+//   hangars.ts  deux ponts d'envol de quatre places, galeries, tours de contrôle, bras ; chemins de sortie
 //   armes.ts    huit batteries jumelées pivotantes, dix canons de flanc, douze tourelles antiaériennes ; affûts
 //   poupe.ts    tuyères, radiateurs, dérives
 //   commun.ts   hauteurs des ponts, contours, pans, plaques, fenêtres, semis de petites installations

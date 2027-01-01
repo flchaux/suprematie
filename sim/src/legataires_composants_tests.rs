@@ -376,7 +376,7 @@ fn each_lost_system_costs_the_ship() {
     assert!(unit_radar(&w, a) == 0 && !lien::inside(&w, lame));
 }
 
-/// Un hangar détruit perd ses six places ; ses vaisseaux décollent, ceux de l'autre hangar restent à bord à leur place.
+/// Un hangar détruit perd ses quatre places ; ses vaisseaux décollent, ceux de l'autre hangar restent à bord à leur place.
 #[test]
 fn a_wrecked_hangar_empties_its_places() {
     let mut w = game();
@@ -399,7 +399,7 @@ fn a_wrecked_hangar_empties_its_places() {
         assert!(w.units.cold[t].carried_by == NONE && w.units.y[t] < w.units.y[a], "parti par bâbord");
         assert!(porteur::escorts(&w, t, a), "il se joint à l'escorte");
     }
-    // ils montent par le flanc du hangar qui reste, aux places de ce flanc, jusqu'à six
+    // ils montent par le flanc du hangar qui reste, aux places de ce flanc, jusqu'à quatre
     let mut docked = Vec::new();
     for _ in 0..400 {
         let before: Vec<i32> = ids.iter().map(|&id| w.units.y[slot_of(id)]).collect();
@@ -409,11 +409,9 @@ fn a_wrecked_hangar_empties_its_places() {
             docked.push(place);
         }
     }
-    assert_eq!((w.units.cold[a].cargo.len(), docked), (5, vec![6, 8, 10]));
-    let (x, y) = (w.units.x[a], w.units.y[a]);
-    let more: Vec<usize> = (0..2).map(|_| slot_of(w.spawn_unit(U_L_LAME, 0, x, y))).collect();
-    load_unit(&mut w, a, more[0]);
-    assert!(w.units.cold[a].cargo.len() == 6 && !can_load(&w, a, more[1]), "plein à six");
+    assert_eq!((w.units.cold[a].cargo.len(), docked), (4, vec![6, 8]));
+    let out = slot_of(*ids.iter().find(|&&id| w.units.cold[slot_of(id)].carried_by == NONE).unwrap());
+    assert!(!can_load(&w, a, out) && porteur::escorts(&w, out, a), "plein à quatre : le cinquième reste dans l'escorte");
     // un départ vide la dernière place
     w.units.cold[a].hangar[0] = HG_OUT as u32;
     let mut left = Vec::new();
@@ -421,12 +419,12 @@ fn a_wrecked_hangar_empties_its_places() {
         w.step(&[]);
         left.extend(berths(&w, EV_UNIT_OUT).iter().map(|b| b.1));
     }
-    assert!(left.len() >= 2 && left.iter().zip([12, 10, 8, 6, 4, 2]).all(|(&l, n)| l == n), "{left:?}");
+    assert!(left.len() >= 2 && left.iter().zip([8, 6, 4, 2]).all(|(&l, n)| l == n), "{left:?}");
     w.units.cold[a].hangar[0] = HG_IN as u32;
     // l'autre : tous dehors, aucun ne remonte
     wreck(&mut w, a, HANGAR + 1);
     steps(&mut w, 200);
-    assert_eq!((w.units.cold[a].cargo.len(), places(&w, a), porteur::escort_size(&w, a)), (0, 0, 6));
+    assert_eq!((w.units.cold[a].cargo.len(), places(&w, a), porteur::escort_size(&w, a)), (0, 0, 5));
 }
 
 /// Une explosion loin du centre du vaisseau le touche, et partage sa moitié entre les composants qu'elle couvre.
@@ -437,12 +435,12 @@ fn a_blast_wounds_the_parts_it_covers() {
     steps(&mut w, 1);
     let hp = w.units.hp[a];
     let (x, y) = (w.units.x[a], w.units.y[a]);
-    // entre les deux propulseurs, à dix cases du centre
-    area_damage(&mut w, x - 2900, y, 400, 1000, 1, M_AIR, false);
+    // entre les deux propulseurs, à huit cases du centre
+    area_damage(&mut w, x - 2030, y, 400, 1000, 1, M_AIR, false);
     assert_eq!((hp - w.units.hp[a], touched(&w, a)), (500, vec![PROPULSEUR, PROPULSEUR + 1]));
     assert_eq!(lost(&w, a)[PROPULSEUR], 250);
     // au-delà de la poupe, et pour une arme qui ne touche que le sol : rien
-    area_damage(&mut w, x - 2990 - 500, y, 400, 1000, 1, M_AIR, false);
+    area_damage(&mut w, x - layout().half_l - 500, y, 400, 1000, 1, M_AIR, false);
     area_damage(&mut w, x, y, 400, 1000, 1, M_LAND, false);
     // un allié n'y touche pas
     area_damage(&mut w, x, y, 400, 1000, 0, M_AIR, false);

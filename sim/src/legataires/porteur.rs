@@ -27,7 +27,7 @@ use crate::composants::{beside, plans::AMIRAL_HANGAR, VIEW_FLAG};
 use crate::fixed::{dist, turn_towards};
 
 /// Places des hangars, et vaisseaux d'attaque compris dans le prix.
-pub const PLACES: usize = 12;
+pub const PLACES: usize = 8;
 pub const CREW: usize = 6;
 
 /// Réglages des hangars (`UnitCold::hangar[0]`).
@@ -36,7 +36,7 @@ pub const HG_OUT: i32 = 1;
 pub const HG_IN: i32 = 2;
 
 /// Distance au vaisseau amiral (cases) où ses drones et ses vaisseaux d'attaque vont combattre, et secondes sans ennemi avant
-/// le retour de ceux-ci. Plus loin que ses canons : sa coque de 10 cases de rayon se touche de loin, de 50 cases par un
+/// le retour de ceux-ci. Plus loin que ses canons : sa coque de 7 cases de rayon se touche de loin, de 47 cases par un
 /// croiseur antiaérien.
 pub const GUARD: i32 = 52;
 pub const CALM: u32 = 10;
@@ -51,8 +51,8 @@ pub const SHIELD_PM: i32 = 100;
 
 /// Hangars : distance de leur bord à l'axe du vaisseau amiral, d'où partent et où rentrent ses vaisseaux d'attaque ; place de
 /// l'escorte, plus au large.
-const DECK: i32 = 7 * TILE;
-const FLANK: i32 = 10 * TILE;
+const DECK: i32 = 21 * TILE / 4;
+const FLANK: i32 = 15 * TILE / 2;
 /// Écart entre deux vaisseaux de l'escorte le long du vaisseau amiral.
 const FILE: i32 = 7 * TILE / 2;
 /// Distance au bord des hangars (sous-unités) où un vaisseau d'attaque monte à bord.
@@ -85,16 +85,17 @@ pub fn places(w: &World, a: usize) -> usize {
     (0..2).filter(|&side| !lost(down, side)).count() * PLACES / 2
 }
 
-/// Bord des hangars devant la place `slot` : les places vont de l'avant vers l'arrière, deux par rang.
+/// Bord des hangars devant la place `slot` : les places vont de l'avant vers l'arrière, deux par rang, un rang toutes les deux
+/// cases (modèle : `RANGS`, assets/models/amiral/commun.ts).
 fn berth(w: &World, a: usize, slot: usize) -> (i32, i32) {
     let row = (slot / 2) as i32;
-    beside(w, a, 4 * TILE - row * 2 * TILE, side(slot) * DECK)
+    beside(w, a, 5 * TILE / 2 - row * 2 * TILE, side(slot) * DECK)
 }
 
 /// Place du vaisseau de rang `k` dans l'escorte : deux files, une par flanc, de l'avant vers l'arrière.
 fn post(w: &World, a: usize, k: usize) -> (i32, i32) {
     let row = (k / 2) as i32;
-    beside(w, a, 8 * TILE - row * FILE, side(k) * FLANK)
+    beside(w, a, 11 * TILE / 2 - row * FILE, side(k) * FLANK)
 }
 
 /// Les vaisseaux d'attaque du vaisseau amiral `a` doivent-ils être dehors ?
@@ -295,7 +296,7 @@ pub fn dock(w: &mut World, s: usize, a: usize) -> bool {
     let ahead = ((dx * c + dy * n) / 16384) as i32;
     let aside = dy * c - dx * n;
     let right = (aside >= 0) != lost(w.units.cold[a].parts_down, (aside >= 0) as usize);
-    let (x, y) = beside(w, a, ahead.clamp(-4 * TILE, 4 * TILE), if right { DECK } else { -DECK });
+    let (x, y) = beside(w, a, ahead.clamp(-3 * TILE, 3 * TILE), if right { DECK } else { -DECK });
     if dist(w.units.x[s], w.units.y[s], x, y) > DOOR {
         crate::units::steer(w, s, x, y, x, y, TILE / 2);
         w.units.cold[s].stuck = 0;

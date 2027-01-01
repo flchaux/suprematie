@@ -635,8 +635,12 @@ pub fn showcase_demo() -> World {
     }
     let uy = y0 + rows * STEP + 4;
     for k in 0..UNITS.len() as i32 {
-        // (vaisseau amiral des Anciens : à côté des rangées, ses 23 cases de long en cacheraient plusieurs)
-        let col = if k as u16 == crate::data::U_L_AMIRAL { -3 } else { k % 12 };
+        // (les deux vaisseaux de 16 cases et plus : de part et d'autre des rangées, dont ils cacheraient plusieurs unités)
+        let col = match k as u16 {
+            crate::data::U_L_AMIRAL => -3,
+            U_STAR_CRUISER => 14,
+            _ => k % 12,
+        };
         let (x, y) = (x0 + col * 5, uy + (k / 12) * 6);
         // le bâtiment de dalle n'existe que posé par une Cité, sur sa dalle
         if k as u16 == crate::data::U_L_DALLE {

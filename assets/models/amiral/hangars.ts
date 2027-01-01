@@ -1,5 +1,5 @@
 // Vaisseau amiral des Anciens : les deux hangars latéraux, un de chaque bord, reliés à la coque par trois bras. Chacun
-// porte six vaisseaux d'attaque garés le nez vers le large sur un pont d'envol à ciel ouvert (balisage, catapultes,
+// porte quatre vaisseaux d'attaque garés le nez vers le large sur un pont d'envol à ciel ouvert (balisage, catapultes,
 // numéros), entre des arceaux ; un mur intérieur à fenêtres et sa tour de contrôle les séparent de la coque ; dessous,
 // une galerie de portes éclairées, puis une carène à sa quille et sa tuyère.
 //
@@ -7,7 +7,7 @@
 // l'arrière, place paire à droite (+x), impaire à gauche.
 import type { Part, Vec3 } from "../types.ts";
 import { aeration, antenne, cable, caisse, chevrons, echappement, faisceau, numero } from "../details.ts";
-import { anneau, bloc, boite, carre, coque, cotes, dalle, dessus, ENVOL, fenetres, fin, flancs, galerie, HANGAR_X as X, miroir, pan, plaquer, plat, poser, q, RANGS, semer, zoneDe, type Contour, type XZ } from "./commun.ts";
+import { anneau, bloc, boite, carre, coque, cotes, dalle, dessus, ENVOL, fenetres, fin, flancs, galerie, GARE_X, HANGAR_X as X, miroir, pan, plaquer, plat, poser, q, RANGS, semer, zoneDe, type Contour, type XZ } from "./commun.ts";
 
 /** Contour d'un hangar vu de dessus : bord extérieur de la poupe à la proue, puis bord intérieur en retour. */
 const EXT: Contour = [[3.42, -4.72], [3.92, -4.62], [4.22, -4.2], [4.3, -3.7], [4.3, 2.55], [4.14, 3.2], [3.8, 3.86], [3.52, 4.06]];
@@ -17,7 +17,7 @@ const contour = (r: number): Contour => [...EXT, ...INT].map(([x, z]): XZ => [q(
 /** Hauteurs : quille, carène, galerie, dalle du pont d'envol. */
 const H0 = 0.52, H1 = 0.94, H2 = 1.2;
 /** Séparations entre les places, et bouts du pont. */
-const TRAVEES = [2.57, 1.541, 0.514, -0.514, -1.541, -2.57, -3.6];
+const TRAVEES = [2.567, 1.1, -0.367, -1.833, -3.3];
 /** Face extérieure du mur intérieur. */
 const MUR = 3.0;
 
@@ -37,35 +37,35 @@ function arceau(z: number, w: number): Part[] {
 /** Une place du pont d'envol, au rang `z` : dalle d'appontage, balisage, catapulte, sabots, porte du mur, bras de ravitaillement. */
 function place(z: number, rang: number): Part[] {
   const y = ENVOL;
-  const oct: Contour = [[3.1, z - 0.24], [3.24, z - 0.4], [4.02, z - 0.4], [4.18, z - 0.28], [4.18, z + 0.28], [4.02, z + 0.4], [3.24, z + 0.4], [3.1, z + 0.24]];
-  const petit: Contour = oct.map(([x, zz]): XZ => [q(3.64 + (x - 3.64) * 0.9), q(z + (zz - z) * 0.88)]);
+  const oct: Contour = [[3.1, z - 0.4], [3.26, z - 0.58], [4.0, z - 0.58], [4.18, z - 0.44], [4.18, z + 0.44], [4.0, z + 0.58], [3.26, z + 0.58], [3.1, z + 0.4]];
+  const petit: Contour = oct.map(([x, zz]): XZ => [q(3.64 + (x - 3.64) * 0.9), q(z + (zz - z) * 0.92)]);
   const plat90: Vec3 = [-90, 0, 0];
   return [
     dalle(oct, y, y + 0.012, "light", 0, miroir),
     dalle(petit, y + 0.004, y + 0.018, "rubber", 0, miroir),
     // catapulte : rainure, rail d'acier et filet lumineux jusqu'au bord
-    boite(3.72, y + 0.019, z, 0.98, 0.008, 0.12, "black", miroir),
-    boite(3.72, y + 0.024, z, 0.98, 0.01, 0.03, "steel", miroir),
-    boite(3.76, y + 0.024, z + 0.052, 0.9, 0.008, 0.012, "glow", { ...miroir, ...fin }),
-    boite(3.76, y + 0.024, z - 0.052, 0.9, 0.008, 0.012, "glow", { ...miroir, ...fin }),
+    boite(3.72, y + 0.019, z, 0.98, 0.008, 0.16, "black", miroir),
+    boite(3.72, y + 0.024, z, 0.98, 0.01, 0.04, "steel", miroir),
+    boite(3.76, y + 0.024, z + 0.07, 0.9, 0.008, 0.012, "glow", { ...miroir, ...fin }),
+    boite(3.76, y + 0.024, z - 0.07, 0.9, 0.008, 0.012, "glow", { ...miroir, ...fin }),
     // feux de guidage et bande de danger au bord du vide
-    boite(3.2, y + 0.024, z + 0.35, 0.026, 0.016, 0.026, "glow", { ...miroir, ...fin, repeat: { count: 9, step: [0.105, 0, 0] } }),
-    boite(3.2, y + 0.024, z - 0.35, 0.026, 0.016, 0.026, "glow", { ...miroir, ...fin, repeat: { count: 9, step: [0.105, 0, 0] } }),
-    ...chevrons([4.235, y + 0.004, z], 0.7, 0.06, 0.07, [-90, 0, 90], ["hazard", "black"], miroir),
+    boite(3.2, y + 0.024, z + 0.525, 0.03, 0.016, 0.03, "glow", { ...miroir, ...fin, repeat: { count: 9, step: [0.105, 0, 0] } }),
+    boite(3.2, y + 0.024, z - 0.525, 0.03, 0.016, 0.03, "glow", { ...miroir, ...fin, repeat: { count: 9, step: [0.105, 0, 0] } }),
+    ...chevrons([4.235, y + 0.004, z], 1.05, 0.06, 0.07, [-90, 0, 90], ["hazard", "black"], miroir),
     // sabots qui tiennent le vaisseau, chariot derrière lui
-    ...[0.36, -0.36].map((d): Part => bloc(3.48, y + 0.05, z + d, 0.2, 0.08, 0.05, "steel", 0.012, { ...miroir, ...fin })),
-    ...[0.36, -0.36].map((d): Part => boite(3.48, y + 0.095, z + d * 0.93, 0.16, 0.012, 0.03, "hazard", { ...miroir, ...fin })),
+    ...[0.49, -0.49].map((d): Part => bloc(GARE_X - 0.1, y + 0.05, z + d, 0.28, 0.08, 0.06, "steel", 0.012, { ...miroir, ...fin })),
+    ...[0.49, -0.49].map((d): Part => boite(GARE_X - 0.1, y + 0.095, z + d * 0.95, 0.22, 0.012, 0.035, "hazard", { ...miroir, ...fin })),
     // porte dans le mur : cadre, sas sombre, vitre, feu, bras de ravitaillement
-    bloc(MUR + 0.012, y + 0.17, z, 0.04, 0.34, 0.46, "steel", 0.012, miroir),
-    boite(MUR + 0.03, y + 0.15, z, 0.02, 0.28, 0.36, "black", miroir),
-    boite(MUR + 0.036, y + 0.25, z, 0.02, 0.05, 0.3, "vitre", { ...miroir, ...fin }),
-    boite(MUR + 0.036, y + 0.02, z, 0.05, 0.02, 0.34, "hazard", { ...miroir, ...fin }),
-    boite(MUR + 0.042, y + 0.316, z, 0.02, 0.022, 0.24, rang % 2 ? "amber" : "glow", { ...miroir, ...fin }),
-    { shape: "tube", radius: 0.016, sides: 6, path: [[MUR, y + 0.34, z + 0.26], [MUR + 0.14, y + 0.36, z + 0.24], [MUR + 0.2, y + 0.2, z + 0.16]], color: "copper", ...miroir, ...fin },
-    bloc(MUR + 0.03, y + 0.34, z + 0.26, 0.07, 0.08, 0.08, "steel", 0.012, { ...miroir, ...fin }),
+    bloc(MUR + 0.012, y + 0.18, z, 0.04, 0.36, 0.62, "steel", 0.012, miroir),
+    boite(MUR + 0.03, y + 0.16, z, 0.02, 0.3, 0.52, "black", miroir),
+    boite(MUR + 0.036, y + 0.26, z, 0.02, 0.05, 0.44, "vitre", { ...miroir, ...fin }),
+    boite(MUR + 0.036, y + 0.02, z, 0.05, 0.02, 0.5, "hazard", { ...miroir, ...fin }),
+    boite(MUR + 0.042, y + 0.334, z, 0.02, 0.022, 0.36, rang % 2 ? "amber" : "glow", { ...miroir, ...fin }),
+    { shape: "tube", radius: 0.016, sides: 6, path: [[MUR, y + 0.34, z + 0.36], [MUR + 0.14, y + 0.36, z + 0.34], [MUR + 0.2, y + 0.2, z + 0.24]], color: "copper", ...miroir, ...fin },
+    bloc(MUR + 0.03, y + 0.34, z + 0.36, 0.07, 0.08, 0.08, "steel", 0.012, { ...miroir, ...fin }),
     // numéro de la place, lu du large (pas de copie miroir : les chiffres seraient à l'envers)
-    ...numero([3.17, y + 0.021, q(z + 0.225)], 0.12, String(2 * rang + 1), [plat90[0], 0, 90], "light"),
-    ...numero([-3.17, y + 0.021, q(z - 0.225)], 0.12, String(2 * rang + 2), [plat90[0], 0, -90], "light"),
+    ...numero([3.2, y + 0.021, q(z + 0.34)], 0.17, String(2 * rang + 1), [plat90[0], 0, 90], "light"),
+    ...numero([-3.2, y + 0.021, q(z - 0.34)], 0.17, String(2 * rang + 2), [plat90[0], 0, -90], "light"),
   ];
 }
 
@@ -79,7 +79,7 @@ function pontDEnvol(): Part[] {
     // plaques entre les places et sur les plages avant et arrière
     ...TRAVEES.slice(1, -1).flatMap((z, i) => plaquer(dessus(y), carre(3.06, z - 0.09, 4.22, z + 0.09), { cote: 0.34, graine: 700 + i, couleurs: ["steel", "metal", "copper"], part: 0.6, e: [0.008, 0.014], extra: miroir })),
     ...plaquer(dessus(y), plat([[3.0, 2.62], [4.2, 2.62], [4.06, 3.2], [3.76, 3.76], [3.53, 3.92], [3.3, 3.62], [3.06, 3.04]]), { cote: 0.3, graine: 720, couleurs: ["light", "steel", "metal"], part: 0.6, extra: miroir }),
-    ...plaquer(dessus(y), plat([[3.44, -4.6], [3.88, -4.52], [4.14, -4.16], [4.2, -3.68], [3.0, -3.68], [3.08, -4.2]]), { cote: 0.3, graine: 730, couleurs: ["light", "steel", "metal"], part: 0.6, extra: miroir }),
+    ...plaquer(dessus(y), plat([[3.44, -4.6], [3.88, -4.52], [4.14, -4.16], [4.2, -3.38], [3.0, -3.38], [3.08, -4.2]]), { cote: 0.3, graine: 730, couleurs: ["light", "steel", "metal"], part: 0.6, extra: miroir }),
     // feux sous la bordure, tout le long du bord extérieur
     boite(4.31, y - 0.13, -3.62, 0.016, 0.026, 0.07, "glow", { ...miroir, repeat: { count: 48, step: [0, 0, 0.13] } }),
     ...TRAVEES.flatMap((z, i) => arceau(z, i === 0 || i === TRAVEES.length - 1 ? 0.1 : 0.06)),
@@ -92,7 +92,7 @@ function mur(): Part[] {
   const y = ENVOL;
   // face tournée vers la coque (normale vers −x), de l'arrière vers l'avant
   const dos = pan([2.84, -3.6], [2.84, 2.55], y - 0.02, y + 0.46);
-  const tz = -0.514;
+  const tz = TRAVEES[2];
   return [
     boite(2.92, y + 0.21, -0.52, 0.16, 0.46, 6.15, "dark", miroir),
     bloc(2.91, y + 0.46, -0.52, 0.24, 0.06, 6.24, "light", 0.018, miroir),
@@ -113,9 +113,9 @@ function mur(): Part[] {
     ...antenne([2.82, y + 1.05, tz - 0.12], 0.34, "amber", miroir),
     { shape: "lathe", sides: 12, pos: [2.98, y + 1.07, tz + 0.06], color: "light", profile: [[0.055, 0], [0.05, 0.025], [0.03, 0.05], [0, 0.058]], ...miroir },
     // cabine de l'officier d'appontage à l'avant, réservoirs à l'arrière
-    bloc(2.93, y + 0.56, 1.541, 0.2, 0.14, 0.26, "steel", 0.02, miroir),
-    boite(3.03, y + 0.57, 1.541, 0.02, 0.06, 0.2, "vitre", { ...miroir, ...fin }),
-    ...[-2.3, -2.57, -2.84].map((z): Part => ({ shape: "capsule", radius: 0.07, height: 0.24, pos: [2.91, y + 0.58, z], rot: [0, 0, 90], color: "copper", ...miroir, ...fin })),
+    bloc(2.93, y + 0.56, TRAVEES[1], 0.2, 0.14, 0.26, "steel", 0.02, miroir),
+    boite(3.03, y + 0.57, TRAVEES[1], 0.02, 0.06, 0.2, "vitre", { ...miroir, ...fin }),
+    ...[-1.563, -1.833, -2.103].map((z): Part => ({ shape: "capsule", radius: 0.07, height: 0.24, pos: [2.91, y + 0.58, z], rot: [0, 0, 90], color: "copper", ...miroir, ...fin })),
   ];
 }
 
@@ -125,11 +125,11 @@ function basse(): Part[] {
   const out: Part[] = [dalle(contour(0.12), H1 - 0.02, H2 + 0.02, "dark", 0, miroir)];
   for (const z of RANGS) {
     out.push(
-      boite(4.19, m, z, 0.02, h * 0.8, 0.56, "steel", miroir),
-      boite(4.2, m - 0.012, z, 0.02, h * 0.62, 0.48, "black", miroir),
-      boite(4.206, H2 - 0.055, z, 0.02, 0.03, 0.46, "amber", miroir),
-      boite(4.206, m - 0.03, z, 0.018, 0.012, 0.48, "steel", { ...miroir, ...fin, repeat: { count: 3, step: [0, 0.04, 0] } }),
-      boite(4.24, H1 + 0.012, z, 0.12, 0.02, 0.5, "hazard", { ...miroir, ...fin }),
+      boite(4.19, m, z, 0.02, h * 0.8, 0.84, "steel", miroir),
+      boite(4.2, m - 0.012, z, 0.02, h * 0.62, 0.74, "black", miroir),
+      boite(4.206, H2 - 0.055, z, 0.02, 0.03, 0.7, "amber", miroir),
+      boite(4.206, m - 0.03, z, 0.018, 0.012, 0.74, "steel", { ...miroir, ...fin, repeat: { count: 3, step: [0, 0.04, 0] } }),
+      boite(4.24, H1 + 0.012, z, 0.12, 0.02, 0.76, "hazard", { ...miroir, ...fin }),
     );
   }
   for (const z of TRAVEES) out.push(bloc(4.22, m, z, 0.12, h + 0.02, 0.16, "light", 0.02, miroir), boite(4.283, m, z, 0.01, h * 0.6, 0.03, "glow", { ...miroir, ...fin }));
@@ -177,7 +177,7 @@ function carene(): Part[] {
     ...aeration([3.86, ENVOL + 0.024, -4.0], [0.3, 0.24, 0.02], 5, [-90, 0, 0], "steel", { ...miroir, ...fin }),
     ...caisse([3.2, ENVOL + 0.06, 2.86], [0.12, 0.09, 0.16], "steel", miroir),
     ...semer(dessus(ENVOL + 0.025), plat([[3.04, 2.68], [4.18, 2.68], [4.04, 3.2], [3.74, 3.72], [3.53, 3.88], [3.32, 3.6], [3.08, 3.04]]), { n: 22, graine: 21, taille: 0.72, trous: [[3.4, -3.2, 3.84, -2.76], [3.34, -3.68, 3.7, -3.32], [3.1, -3.0, 3.3, -2.74]], extra: miroir }),
-    ...semer(dessus(ENVOL + 0.025), plat([[3.44, -4.56], [3.88, -4.48], [4.12, -4.14], [4.18, -3.72], [3.02, -3.72], [3.1, -4.2]]), { n: 20, graine: 22, taille: 0.72, trous: [[3.4, 3.8, 3.84, 4.24], [3.7, 3.86, 4.02, 4.14], [3.2, 3.84, 3.4, 4.3]], extra: miroir }),
+    ...semer(dessus(ENVOL + 0.025), plat([[3.44, -4.56], [3.88, -4.48], [4.12, -4.14], [4.18, -3.42], [3.02, -3.42], [3.1, -4.2]]), { n: 20, graine: 22, taille: 0.72, trous: [[3.4, 3.8, 3.84, 4.24], [3.7, 3.86, 4.02, 4.14], [3.2, 3.84, 3.4, 4.3]], extra: miroir }),
   ];
 }
 
@@ -222,8 +222,8 @@ export const hangars = (): Part[] => [...carene(), ...basse(), ...pontDEnvol(), 
 const POSE = q(ENVOL - 0.06);
 /** Chemins de sortie, place par place : la place, le bord du pont, le large. */
 export const SORTIES: Vec3[][] = RANGS.flatMap((z) => [1, -1].map((c): Vec3[] => [
-  [q(c * X), POSE, z],
-  [q(c * (X + 0.2)), q(POSE + 0.14), z],
-  [q(c * 4.75), q(POSE + 0.16), z],
-  [q(c * 5.6), q(POSE + 0.06), q(z + 0.35)],
+  [q(c * GARE_X), POSE, z],
+  [q(c * (GARE_X + 0.2)), q(POSE + 0.14), z],
+  [q(c * 4.95), q(POSE + 0.16), z],
+  [q(c * 5.85), q(POSE + 0.06), q(z + 0.35)],
 ]));

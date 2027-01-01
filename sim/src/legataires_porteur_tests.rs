@@ -78,19 +78,22 @@ fn apart(w: &World, a: usize, b: usize) -> i32 {
 fn the_flagship_is_enormous_and_costs_a_fortune() {
     let d = udef(U_L_AMIRAL);
     let prisme = udef(U_L_PRISME);
-    // le plus gros vaisseau volant du jeu, et le plus solide
+    // le plus solide des vaisseaux volants et celui qui vole le plus haut ; seul le cuirassé stellaire est plus long (tailles
+    // choisies par l'utilisateur)
     for (k, u) in UNITS.iter().enumerate() {
         if k as u16 != U_L_AMIRAL && !u.commander && u.layer == Layer::Air {
-            assert!(d.radius > u.radius && d.hp > u.hp && d.altitude > u.altitude, "{} (rayon {}, {} PV, à {}) fait de l'ombre au vaisseau amiral (rayon {}, {} PV, à {})", u.key, u.radius, u.hp, u.altitude, d.radius, d.hp, d.altitude);
+            assert!(d.hp > u.hp && d.altitude > u.altitude, "{} ({} PV, à {}) fait de l'ombre au vaisseau amiral ({} PV, à {})", u.key, u.hp, u.altitude, d.hp, d.altitude);
+            assert!(d.radius > u.radius || k as u16 == U_STAR_CRUISER, "{} (rayon {}) est plus gros que le vaisseau amiral (rayon {})", u.key, u.radius, d.radius);
         }
     }
+    assert_eq!((d.radius, udef(U_STAR_CRUISER).radius), (2600 * 7 / 10, 1300 * 3 / 2));
     let price = |c: &[(u8, u16)]| c.iter().map(|&(_, n)| n as i32).sum::<i32>();
     assert!(price(d.cost) >= 6 * price(prisme.cost), "au moins six croiseurs : {}", price(d.cost));
     assert!(d.build >= 3 * prisme.build);
     assert_eq!(energie::unit_upkeep_pm(U_L_AMIRAL), 48_000, "48 E par seconde d'entretien");
 }
 
-/// La portée d'un tir compte la taille de la cible : sa coque de 10 cases de rayon se touche de loin. Il voit pourtant tout
+/// La portée d'un tir compte la taille de la cible : sa coque de 7 cases de rayon se touche de loin. Il voit pourtant tout
 /// ce qui se déplace et peut le toucher, et ses drones l'atteignent (avant, un croiseur antiaérien le détruisait hors de sa
 /// vue, sans rien craindre).
 #[test]

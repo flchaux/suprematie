@@ -189,6 +189,14 @@ pub fn legged(kind: u16) -> bool {
     )
 }
 
+/// Vaisseau colossal (cuirassé stellaire, vaisseau amiral des Anciens : 16 cases de long et plus). Il vole au-dessus des autres :
+/// les petits volants passent dessous sans s'écarter, seuls les gros vaisseaux gardent leurs distances avec lui.
+#[inline]
+pub fn colossal(kind: u16) -> bool {
+    let d = udef(kind);
+    d.layer == Layer::Air && d.radius > 1500
+}
+
 #[inline]
 pub fn turn_rate(kind: u16) -> i32 {
     let d = udef(kind);
@@ -197,9 +205,9 @@ pub fn turn_rate(kind: u16) -> i32 {
     } else if legged(kind) {
         // des jambes tournent vite : un demi-tour en 8 ticks
         4096
-    } else if kind == U_L_AMIRAL {
-        // (23 cases de long : un demi-tour en 10 s)
-        160
+    } else if colossal(kind) {
+        // (un demi-tour en 7,5 s)
+        220
     } else if d.radius > 500 {
         500
     } else if d.radius > 280 {
@@ -840,7 +848,8 @@ pub fn update_units(w: &mut World) {
         let mut px = 0i64;
         let mut py = 0i64;
         let units = &w.units;
-        w.grid.fine.query(x, y, r + 200, |o| {
+        let wide = colossal(k);
+        let mut apart = |o: usize| {
             // (bâtiment de dalle des Anciens : une cible posée sur la Cité, personne ne s'en écarte)
             if o == s || units.kind[o] == U_L_DALLE || ((crate::essaim::burrows(units.kind[o]) || units.kind[o] == U_CHIMERA) && units.cold[o].deployed) || (crate::mine::is_mine(units.kind[o]) && units.cold[o].reveal == 0) {
                 return;
@@ -853,8 +862,7 @@ pub fn update_units(w: &mut World) {
             if (layer_of(units, o) == Layer::Air) != air {
                 return;
             }
-            // vaisseau amiral des Anciens : il vole au-dessus des autres, seuls les gros vaisseaux s'en écartent
-            if k == U_L_AMIRAL && od.radius <= 500 {
+            if wide && od.radius <= 500 {
                 return;
             }
             let ro = if units.kind[o] == U_ARK { crate::ameliorations::ark_radius(units.cold[o].mods) } else { od.radius };
@@ -896,10 +904,16 @@ pub fn update_units(w: &mut World) {
             };
             px += ux * overlap * f / (64 * 8);
             py += uy * overlap * f / (64 * 8);
-        });
+        };
+        if wide {
+            // (les autres gros vaisseaux, qu'il touche de loin)
+            w.giants.iter().for_each(|&o| apart(o as usize));
+        } else {
+            w.grid.fine.query(x, y, r + 200, apart);
+        }
         push[s].0 += px as i32;
         push[s].1 += py as i32;
-        if big && k != U_L_AMIRAL {
+        if big && !wide {
             let units = &w.units;
             let mut extra: Vec<(usize, i32, i32)> = Vec::new();
             w.grid.fine.query(x, y, r + 320, |o| {
@@ -1157,7 +1171,8 @@ fn run_order(w: &mut World, s: usize) -> u32 {
             // en formation, chacun va jusqu'à sa place (le groupe garde sa forme), quitte à attendre
             // qu'un voisin qui croise son chemin se dégage ; sinon on s'arrête dès qu'on touche sa
             // place, et on renonce vite si la foule bloque, pour ne pas se bousculer autour d'un but commun
-            let (stop, patience) = if pace != 0 { (TILE / 4, 100) } else { (def.radius + TILE / 2, 20) };
+            // (un géant ne s'arrête pas à plus de quatre cases et demie de là où on l'envoie)
+            let (stop, patience) = if pace != 0 { (TILE / 4, 100) } else { (def.radius.min(4 * TILE) + TILE / 2, 20) };
             if steer_paced(w, s, x, y, gx, gy, stop, cap, patience, pace != 0) && !crate::formation::hold(w, s) {
                 pop_order(w, s);
             }
@@ -1167,7 +1182,7 @@ fn run_order(w: &mut World, s: usize) -> u32 {
             if has_target_in_range(w, s) && !fixed_wing(kind) {
                 return NONE;
             }
-            if steer(w, s, x, y, x, y, def.radius + TILE) {
+            if steer(w, s, x, y, x, y, def.radius.min(4 * TILE) + TILE) {
                 clear_goal(w, s);
                 let c = &mut w.units.cold[s];
                 c.orders[0] = Order::Patrol { x: ox, y: oy, ox: x, oy: y };
@@ -1366,10 +1381,10 @@ fn run_order(w: &mut World, s: usize) -> u32 {
                 if crate::legataires::porteur::escorts(w, s, t) {
                     return crate::legataires::porteur::escort(w, s, t);
                 }
-                // escorte (autour du vaisseau amiral, qui fait 23 cases de long : au-delà de son bord)
+                // escorte (autour d'un vaisseau colossal : au-delà de son bord)
                 let (tx, ty) = (w.units.x[t], w.units.y[t]);
                 let d = dist(w.units.x[s], w.units.y[s], tx, ty);
-                let edge = if w.units.kind[t] == U_L_AMIRAL { udef(U_L_AMIRAL).radius } else { 0 };
+                let edge = if colossal(w.units.kind[t]) { udef(w.units.kind[t]).radius } else { 0 };
                 if d > 7 * TILE + edge {
                     let g = w.units.cold[s].goal;
                     if g != 0 {

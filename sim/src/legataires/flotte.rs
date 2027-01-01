@@ -1,7 +1,7 @@
 //! Anciens : le vaisseau amiral et le rappel (docs/spec/races.md, « Flotte »).
 //! - Vaisseau amiral (U_L_AMIRAL, recherche Vaisseau amiral) : un seul par joueur, en jeu ou dans la file des hangars
-//!   (`planned`). C'est le plus gros vaisseau du jeu : 31 canons de quatre sortes (data.rs), un bouclier à son propre
-//!   générateur (lien::AMIRAL_SHIELD_TICKS), des drones (munitions::rack) et douze vaisseaux d'attaque dans ses hangars
+//!   (`planned`). C'est le vaisseau le plus solide du jeu : 31 canons de quatre sortes (data.rs), un bouclier à son propre
+//!   générateur (lien::AMIRAL_SHIELD_TICKS), des drones (munitions::rack) et huit vaisseaux d'attaque dans ses hangars
 //!   (porteur.rs). Autour de lui, à RELAY cases, les unités de son joueur sont dans le lien comme près de la Cité
 //!   (lien::inside) : bouclier rechargé, réparation (pas les drones : ils ne se reprennent que près de la Cité,
 //!   munitions::DOCK), tant que sa passerelle est en service (composants.rs). Lui-même ne se répare que dans le lien de la
