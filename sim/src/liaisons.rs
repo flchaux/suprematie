@@ -24,7 +24,8 @@ pub const EV_LINK_FAILED: i32 = 102;
 /// - non alimenté (détail : 1 le départ, 2 l'arrivée) ;
 /// - anneaux déjà en marche (détail : 1 le départ, 2 l'arrivée) ;
 /// - trop loin (détail : distance en cases | portée en cases << 16) ;
-/// - la destination n'existe plus (balise détruite pendant la charge d'un saut).
+/// - la destination n'existe plus (balise détruite pendant la charge d'un saut) ;
+/// - ce qui fait la liaison est détruit (moteur hyperespace d'un vaisseau, composants.rs).
 pub const R_NOT_TARGET: i32 = 0;
 pub const R_SRC_BUILDING: i32 = 1;
 pub const R_DST_BUILDING: i32 = 2;
@@ -38,6 +39,7 @@ pub const R_UNPOWERED: i32 = 9;
 pub const R_BUSY: i32 = 10;
 pub const R_TOO_FAR: i32 = 11;
 pub const R_GONE: i32 = 12;
+pub const R_BROKEN: i32 = 13;
 
 /// Détails de R_WAITS : train acheté qui attend à quai (aucune voie terminée ne relie les deux gares ; aucun rail
 /// terminé ne touche la gare de départ ; aucun ne touche celle d'arrivée), terrier relié mais fermé (il n'est sur aucun
@@ -208,6 +210,15 @@ pub fn start_rings(w: &mut World, p: u8, b: usize, target: u32) {
 }
 
 // ---------- saut hyperespace et téléportation ----------
+
+/// Le moteur hyperespace du vaisseau `s` est-il en service ? Sinon son joueur sait pourquoi il ne saute pas.
+pub fn jump_drive(w: &mut World, s: usize) -> bool {
+    let broken = crate::composants::lost(w, s, crate::composants::Role::Jump);
+    if broken {
+        link_failed(w, w.units.owner[s], R_BROKEN, M_JUMP, 0);
+    }
+    !broken
+}
 
 /// Balise visée par un saut hyperespace du joueur `p`, à l'ordre puis à chaque tick de la charge (`charging`) : une de
 /// ses balises d'hyperespace, terminée et alimentée. Sinon le joueur sait pourquoi, et None.

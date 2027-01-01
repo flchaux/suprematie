@@ -34,8 +34,19 @@ pub enum Role {
     Shield,
     /// propulseurs, pattes… : la vitesse baisse avec chacun (`speed_pct`)
     Drive,
-    /// radar (ameliorations::unit_radar), et lien relayé du vaisseau amiral (legataires/flotte.rs)
+    /// radar (ameliorations::unit_radar), lien relayé du vaisseau amiral (legataires/flotte.rs), commandement du Berger
+    /// (troupeau.rs)
     Radar,
+    /// soute, baie, ascenseur ou couveuse : les unités fabriquées à bord le sont moins vite, puis plus du tout (`bays_run`)
+    Bay,
+    /// moteur hyperespace : plus de saut vers une balise (liaisons::jump_drive)
+    Jump,
+    /// rampe d'un transport : ses passagers descendent, plus personne ne monte à bord (units::can_load)
+    Ramp,
+    /// poches à acide : plus de traînée (essaim::medusa_trail)
+    Trail,
+    /// tête, capteurs : la vision baisse de moitié (ameliorations::unit_vision)
+    Sight,
 }
 
 impl Role {
@@ -48,12 +59,18 @@ impl Role {
             Role::Shield => "shield",
             Role::Drive => "drive",
             Role::Radar => "radar",
+            Role::Bay => "bay",
+            Role::Jump => "jump",
+            Role::Ramp => "ramp",
+            Role::Trail => "trail",
+            Role::Sight => "sight",
         }
     }
 }
 
-/// Une sorte de composants : clé, rôle, noms (un seul, plusieurs), points de vie de chacun sur une unité neuve, ce qui arrive
-/// quand il est détruit.
+/// Une sorte de composants : clé, rôle, noms (un seul, plusieurs), points de vie de chacun (mêmes valeurs de base que
+/// `UnitDef::hp` dans sa table, avant la puissance du palier), ce qui arrive quand il est détruit, et les équipements dont
+/// un au moins doit être installé pour qu'il existe (aucun : toujours là).
 pub struct PartKind {
     pub key: &'static str,
     pub role: Role,
@@ -61,6 +78,7 @@ pub struct PartKind {
     pub plural: &'static str,
     pub hp: i32,
     pub lost: &'static str,
+    pub needs: &'static [u8],
 }
 
 /// Un composant : sa sorte (rang dans `Plan::kinds`) et sa place sur l'unité, en sous-unités (vers l'avant, vers la droite,
@@ -72,22 +90,34 @@ pub struct Part {
     pub h: i32,
 }
 
+/// Coque vue du dessus : là où une explosion la touche.
+pub enum Hull {
+    /// disque du rayon de l'unité
+    Round,
+    /// allongée : de `back` à `front` vers l'avant, demi-largeur `stern` à l'arrière et `bow` à l'avant (sous-unités)
+    Long { back: i32, front: i32, stern: i32, bow: i32 },
+}
+
 /// Composants d'une sorte de grande unité. Les `arms` premiers sont ses armes : un par canon, dans l'ordre de
 /// `UnitDef::weapons` (puis, sur un vaisseau amiral, la forge à drones).
 pub struct Plan {
     pub kinds: &'static [PartKind],
     pub parts: &'static [Part],
     pub arms: usize,
-    /// demi-longueur de la coque, demi-largeur à l'arrière et à l'avant (sous-unités)
-    pub half_l: i32,
-    pub half_w: i32,
-    pub bow: i32,
+    pub hull: Hull,
+    /// vitesse (%) qui reste sans aucun propulseur, aucune patte
+    pub crawl: i32,
 }
 
 impl Plan {
+    /// Sorte du composant `k`.
+    fn kind(&self, k: usize) -> &PartKind {
+        &self.kinds[self.parts[k].kind as usize]
+    }
+
     /// Rôle du composant `k`.
     pub fn role(&self, k: usize) -> Role {
-        self.kinds[self.parts[k].kind as usize].role
+        self.kind(k).role
     }
 }
 
@@ -136,10 +166,21 @@ pub fn down(w: &World, s: usize, k: usize) -> bool {
     w.units.cold[s].parts_down >> k & 1 != 0
 }
 
+/// L'unité `s` porte-t-elle le composant `k` du plan `p` ? (équipement facultatif : `PartKind::needs`)
+fn fitted(w: &World, s: usize, p: &Plan, k: usize) -> bool {
+    let needs = p.kind(k).needs;
+    needs.is_empty() || needs.iter().any(|&m| crate::ameliorations::has(w.units.cold[s].mods, m))
+}
+
+/// Composants en service de l'unité `s`.
+fn alive<'a>(w: &'a World, s: usize, p: &'a Plan) -> impl Iterator<Item = usize> + 'a {
+    (0..p.parts.len()).filter(move |&k| !down(w, s, k) && fitted(w, s, p, k))
+}
+
 /// Composants de ce rôle sur l'unité `s` : (détruits, en tout).
 pub fn tally(w: &World, s: usize, role: Role) -> (i32, i32) {
     let Some(p) = plan_of(w, s) else { return (0, 0) };
-    let of = (0..p.parts.len()).filter(|&k| p.role(k) == role);
+    let of = (0..p.parts.len()).filter(|&k| p.role(k) == role && fitted(w, s, p, k));
     of.fold((0, 0), |(lost, all), k| (lost + down(w, s, k) as i32, all + 1))
 }
 
@@ -153,10 +194,18 @@ pub fn lost(w: &World, s: usize, role: Role) -> bool {
     all > 0 && lost == all
 }
 
-/// Points de vie du composant `k` intact : ils suivent le maximum de la coque (niveau, palier, évolutions).
+/// Points de vie d'un composant de la sorte `k` sur une unité neuve `d` : la puissance de son palier est comprise, comme dans
+/// ceux de la coque (data::tier_power_pct).
+fn rated(k: &PartKind, d: &UnitDef) -> i32 {
+    tier_scaled(k.hp, tier_power_pct(d))
+}
+
+/// Points de vie du composant `k` intact : ils suivent le maximum de la coque (niveau, palier, évolutions) ; 0 pour un
+/// équipement que l'unité ne porte pas.
 pub fn max(w: &World, s: usize, k: usize) -> i32 {
-    let Some(p) = plan_of(w, s) else { return 0 };
-    (p.kinds[p.parts[k].kind as usize].hp as i64 * w.max_hp(s) as i64 / udef(w.units.kind[s]).hp as i64) as i32
+    let Some(p) = plan_of(w, s).filter(|p| fitted(w, s, p, k)) else { return 0 };
+    let d = udef(w.units.kind[s]);
+    (rated(p.kind(k), d) as i64 * w.max_hp(s) as i64 / d.hp as i64) as i32
 }
 
 /// Points de vie qui restent au composant `k` (un composant détruit en regagne avant de reprendre du service).
@@ -166,13 +215,13 @@ pub fn life(w: &World, s: usize, k: usize) -> i32 {
 
 /// Points de vie de tous les composants en service ; 0 pour une unité sans composants.
 pub fn total(w: &World, s: usize) -> i32 {
-    (0..plan_of(w, s).map_or(0, |p| p.parts.len())).filter(|&k| !down(w, s, k)).map(|k| life(w, s, k)).sum()
+    plan_of(w, s).map_or(0, |p| alive(w, s, p).map(|k| life(w, s, k)).sum())
 }
 
 /// Vitesse (%) d'une unité qui a perdu `lost` de ses `all` propulseurs ou pattes : elle baisse avec chacun, par pas de 5 %,
-/// jusqu'au quart.
-pub fn crawl(lost: i32, all: i32) -> i32 {
-    (100 - 75 * lost / all.max(1)) / 5 * 5
+/// jusqu'à `least`.
+pub fn crawl(lost: i32, all: i32, least: i32) -> i32 {
+    (100 - (100 - least) * lost / all.max(1)) / 5 * 5
 }
 
 /// Vitesse de l'unité `s` (%), selon ses propulseurs ou ses pattes.
@@ -182,7 +231,18 @@ pub fn speed_pct(w: &World, s: usize) -> i32 {
         return 100;
     }
     let (lost, all) = tally(w, s, Role::Drive);
-    crawl(lost, all)
+    crawl(lost, all, plan_of(w, s).map_or(100, |p| p.crawl))
+}
+
+/// La fabrication à bord de l'unité `s` avance-t-elle ce tick ? Elle va à la mesure des soutes qui lui restent (`Role::Bay`) :
+/// trois ticks sur quatre quand une sur quatre est détruite, jamais sans aucune.
+#[inline]
+pub fn bays_run(w: &World, s: usize) -> bool {
+    if w.units.cold[s].parts_down == 0 {
+        return true;
+    }
+    let (lost, all) = tally(w, s, Role::Bay);
+    all == 0 || w.tick as i32 % all >= lost
 }
 
 /// Point à (`f` vers l'avant, `r` vers la droite) de l'unité `s`, en sous-unités, dans la carte.
@@ -228,15 +288,28 @@ fn frame(w: &World, s: usize, x: i32, y: i32) -> (i64, i64) {
     ((dx * c + dy * n) / 16384, (dy * c - dx * n) / 16384)
 }
 
-/// Carré de la distance du point (x, y) à la coque de l'unité `s`, vue comme un rectangle qui se resserre vers l'avant
-/// (`Plan::bow`) ; 0 dessus. Une unité sans composants : la distance à son centre.
+/// Carré de la distance du point (x, y) à la coque de l'unité `s` (`Hull`) ; 0 dessus. Une unité sans composants : la
+/// distance à son centre.
 pub fn gap2(w: &World, s: usize, x: i32, y: i32) -> i64 {
-    let Some(p) = plan_of(w, s) else { return dist2(w.units.x[s], w.units.y[s], x, y) };
-    let (f, r) = frame(w, s, x, y);
-    let (l, back, bow) = (p.half_l as i64, p.half_w as i64, p.bow as i64);
-    let wide = back + (bow - back) * (f.clamp(-l, l) + l) / (2 * l);
-    let (f, r) = ((f.abs() - l).max(0), (r.abs() - wide).max(0));
-    f * f + r * r
+    let d2 = dist2(w.units.x[s], w.units.y[s], x, y);
+    match plan_of(w, s).map(|p| &p.hull) {
+        None => d2,
+        Some(Hull::Round) => (isqrt(d2 as u64) as i64 - udef(w.units.kind[s]).radius as i64).max(0).pow(2),
+        Some(&Hull::Long { back, front, stern, bow }) => {
+            let (f, r) = frame(w, s, x, y);
+            let at = f.clamp(back as i64, front as i64);
+            let wide = stern as i64 + (bow - stern) as i64 * (at - back as i64) / (front - back) as i64;
+            (f - at).pow(2) + (r.abs() - wide).max(0).pow(2)
+        }
+    }
+}
+
+/// Rayon du cercle qui contient la coque de l'unité `s` de plan `p`, à peu de chose près (par excès).
+fn reach(w: &World, s: usize, p: &Plan) -> i32 {
+    match p.hull {
+        Hull::Round => udef(w.units.kind[s]).radius,
+        Hull::Long { back, front, stern, bow } => front.max(-back) + stern.max(bow),
+    }
 }
 
 /// Le point (x, y) est-il assez près de l'unité `s` pour que sa coque puisse être à `r` de lui ? (vite vu, avant `gap2`) Faux pour une
@@ -244,23 +317,27 @@ pub fn gap2(w: &World, s: usize, x: i32, y: i32) -> i64 {
 #[inline]
 pub fn near(w: &World, s: usize, x: i32, y: i32, r: i32) -> bool {
     let Some(p) = plan_of(w, s).filter(|_| w.units.alive[s]) else { return false };
-    let reach = (r + p.half_l + p.half_w) as i64;
+    let reach = (r + reach(w, s, p)) as i64;
     dist2(w.units.x[s], w.units.y[s], x, y) <= reach * reach
 }
 
 /// Endroit de l'unité `s` que touche sans consigne un tireur posté en (x, y) : un composant de son côté (ceux qui dépassent
-/// l'axe du quart de la demi-longueur comptent encore), en service ou non, le même pendant AIM_TICKS ticks pour ce tireur et
+/// l'axe du huitième de la longueur comptent encore), en service ou non, le même pendant AIM_TICKS ticks pour ce tireur et
 /// cette arme. Hors du générateur de la partie : rien ne se décale quand une grande unité est touchée.
 fn spot(w: &World, s: usize, p: &Plan, x: i32, y: i32, src: u32, wi: usize) -> usize {
     let (f, r) = frame(w, s, x, y);
     let d = isqrt((f * f + r * r) as u64) as i64;
-    let rear = p.half_l as i64 / 4 * d;
-    let near = |q: &Part| q.f as i64 * f + q.r as i64 * r >= -rear;
-    let n = p.parts.iter().filter(|q| near(q)).count().max(1) as u32;
+    let half = match p.hull {
+        Hull::Round => udef(w.units.kind[s]).radius,
+        Hull::Long { back, front, .. } => (front - back) / 2,
+    };
+    let rear = half as i64 / 4 * d;
+    let near = |k: &usize| p.parts[*k].f as i64 * f + p.parts[*k].r as i64 * r >= -rear && fitted(w, s, p, *k);
+    let n = (0..p.parts.len()).filter(near).count().max(1) as u32;
     // (un bâtiment n'a pas d'identifiant ici : son centre)
     let who = if src == NONE { x ^ y << 12 } else { src as i32 };
     let n = hash3(who, (w.tick / AIM_TICKS) as i32, wi as u32) % n;
-    p.parts.iter().enumerate().filter(|(_, q)| near(q)).nth(n as usize).map_or(0, |(k, _)| k)
+    (0..p.parts.len()).filter(near).nth(n as usize).unwrap_or(0)
 }
 
 /// Où va un tir du joueur `owner` sur `t`, tiré de (x, y) par `src` avec l'arme `wi` : (`Projectile::part`, x, y) ; None : la
@@ -270,7 +347,7 @@ pub fn aim(w: &World, owner: u8, src: u32, wi: usize, x: i32, y: i32, t: u32) ->
     let code = w.units.cold[s].marks.iter().find(|m| m.0 == owner).map(|m| m.1 as i32);
     // ce que le joueur a désigné : le plus proche du tireur
     let marked = code.and_then(|code| {
-        (0..p.parts.len()).filter(|&k| covers(p, code, k) && !down(w, s, k)).map(|k| {
+        alive(w, s, p).filter(|&k| covers(p, code, k)).map(|k| {
             let (px, py) = spot_of(w, s, p, k);
             (dist2(x, y, px, py), k)
         }).min()
@@ -291,9 +368,9 @@ pub fn absorb(w: &mut World, s: usize, dmg: i32) -> i32 {
     let hit: Vec<usize> = match w.hit_blast {
         Some((x, y, r)) => {
             let r2 = ((r + SIZE) as i64).pow(2);
-            (0..p.parts.len()).filter(|&k| !down(w, s, k)).filter(|&k| { let (px, py) = spot_of(w, s, p, k); dist2(x, y, px, py) <= r2 }).collect()
+            alive(w, s, p).filter(|&k| { let (px, py) = spot_of(w, s, p, k); dist2(x, y, px, py) <= r2 }).collect()
         }
-        None => rank(w.hit_part).filter(|&k| k < p.parts.len() && !down(w, s, k)).into_iter().collect(),
+        None => rank(w.hit_part).filter(|&k| k < p.parts.len() && !down(w, s, k) && fitted(w, s, p, k)).into_iter().collect(),
     };
     let each = dmg / 2 / hit.len().max(1) as i32;
     if hit.is_empty() || each == 0 {
@@ -336,11 +413,12 @@ fn destroy(w: &mut World, s: usize, p: &Plan, k: usize) {
             w.units.cold[s].shield = 0;
             w.units.cold[s].shield_down = 0;
         }
+        Role::Ramp => crate::units::unload_all(w, s),
         _ => {}
     }
     // désignations accomplies
-    let left = !w.units.cold[s].parts_down;
-    w.units.cold[s].marks.retain(|m| m.1 as i32 == AIM_HULL || (0..p.parts.len()).any(|k| left >> k & 1 != 0 && covers(p, m.1 as i32, k)));
+    let left: Vec<usize> = alive(w, s, p).collect();
+    w.units.cold[s].marks.retain(|m| m.1 as i32 == AIM_HULL || left.iter().any(|&k| covers(p, m.1 as i32, k)));
 }
 
 /// L'unité `s` a-t-elle quelque chose à réparer : sa coque, ou un de ses composants ?
@@ -393,7 +471,7 @@ pub fn designate(w: &mut World, who: u8, id: u32, code: i32) {
     if w.team_of(w.units.owner[s]) == team || !crate::combat::unit_seen(w, team, s) {
         return;
     }
-    if code >= 0 && code != AIM_HULL && !(0..p.parts.len()).any(|k| covers(p, code, k) && !down(w, s, k)) {
+    if code >= 0 && code != AIM_HULL && !alive(w, s, p).any(|k| covers(p, code, k)) {
         return;
     }
     let marks = &mut w.units.cold[s].marks;
@@ -428,8 +506,8 @@ pub fn view_words(w: &World, player: i32, out: &mut Vec<i32>) -> i32 {
     n
 }
 
-/// Composants de l'unité `s`, pour sa fiche (render::info_unit) : points de vie de chacun et maximum, rangs des détruits,
-/// désignations [joueur, code, …] ; null pour une unité qui n'en a pas.
+/// Composants de l'unité `s`, pour sa fiche (render::info_unit) : points de vie de chacun et maximum (0 : un équipement qu'elle
+/// ne porte pas), rangs des détruits, désignations [joueur, code, …] ; null pour une unité qui n'en a pas.
 pub fn info(w: &World, s: usize) -> String {
     let Some(p) = plan_of(w, s) else { return "null".into() };
     let all = 0..p.parts.len();
@@ -446,11 +524,11 @@ pub fn info(w: &World, s: usize) -> String {
 /// Tables des composants pour le client (`data_json`) : réparation qui remet en service (‰), codes des désignations, et, par clé
 /// d'unité, sortes, composants [sorte, vers l'avant, vers la droite, hauteur] et nombre d'armes (les premiers composants).
 pub fn data_json() -> String {
-    let text = |p: &Plan| {
-        let kinds: Vec<String> = p.kinds.iter().map(|k| format!("{{\"key\":\"{}\",\"role\":\"{}\",\"name\":\"{}\",\"plural\":\"{}\",\"hp\":{},\"lost\":\"{}\"}}", k.key, k.role.key(), k.name, k.plural, k.hp, k.lost)).collect();
+    let text = |d: &UnitDef, p: &Plan| {
+        let kinds: Vec<String> = p.kinds.iter().map(|k| format!("{{\"key\":\"{}\",\"role\":\"{}\",\"name\":\"{}\",\"plural\":\"{}\",\"hp\":{},\"lost\":\"{}\"}}", k.key, k.role.key(), k.name, k.plural, rated(k, d), k.lost)).collect();
         let parts: Vec<String> = p.parts.iter().map(|q| format!("[{},{},{},{}]", q.kind, q.f, q.r, q.h)).collect();
         format!("{{\"kinds\":[{}],\"parts\":[{}],\"arms\":{}}}", kinds.join(","), parts.join(","), p.arms)
     };
-    let units: Vec<String> = UNITS.iter().enumerate().filter_map(|(k, d)| plan(k as u16).map(|p| format!("\"{}\":{}", d.key, text(p)))).collect();
+    let units: Vec<String> = UNITS.iter().enumerate().filter_map(|(k, d)| plan(k as u16).map(|p| format!("\"{}\":{}", d.key, text(d, p)))).collect();
     format!("{{\"back\":{},\"aimKind\":{},\"aimArms\":{},\"aimHull\":{},\"units\":{{{}}}}}", BACK_PM, AIM_KIND, AIM_ARMS, AIM_HULL, units.join(","))
 }

@@ -379,6 +379,8 @@ pub fn unit_vision(w: &World, s: usize) -> i32 {
     let v = udef(w.units.kind[s]).vision;
     let mods = w.units.cold[s].mods;
     match w.units.kind[s] {
+        // (grande unité : sa tête est un de ses composants)
+        _ if crate::composants::lost(w, s, crate::composants::Role::Sight) => v / 2,
         _ if mods == 0 => v,
         U_ARK if has(mods, M_RADAR) && crate::convoi::in_service(w, s, SLOT_SUPPORT) => v.max(40),
         U_ARK | U_CH_HOLD => v,
@@ -430,9 +432,9 @@ pub fn tick_unit(w: &mut World, s: usize) {
 /// Une seconde de régénération de l'unité `s` : `permil` ‰ de ses points de vie maximum (au moins 1), sans dépasser
 /// le maximum. Bras de réparation des Transhumants (`ModDef::regen`), robot de commandement (races::commander_regen).
 pub fn regen(w: &mut World, s: usize, permil: i64) {
-    let max = w.max_hp(s);
-    if permil > 0 && w.units.hp[s] > 0 && w.units.hp[s] < max {
-        w.units.hp[s] = (w.units.hp[s] + ((max as i64 * permil / 1000) as i32).max(1)).min(max);
+    if permil > 0 && w.units.hp[s] > 0 && crate::composants::hurt(w, s) {
+        let gain = (w.max_hp(s) as i64 * permil / 1000) as i32;
+        crate::composants::heal(w, s, gain.max(1));
     }
 }
 
@@ -1596,9 +1598,8 @@ pub(crate) fn repair(w: &mut World, x: i32, y: i32, owner: u8, range: i32, modul
     near.sort_unstable();
     near.dedup();
     for o in near {
-        let max = w.max_hp(o);
-        if w.units.hp[o] < max {
-            w.units.hp[o] = (w.units.hp[o] + (max / 100).max(1)).min(max);
+        if crate::composants::hurt(w, o) {
+            crate::composants::heal(w, o, (w.max_hp(o) / 100).max(1));
         }
     }
     if !modules {

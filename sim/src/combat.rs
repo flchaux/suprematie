@@ -1802,8 +1802,7 @@ fn credit_kill(w: &mut World, victim: usize) {
     if lvl > c.lvl {
         c.lvl = lvl;
         // montée de niveau : points de vie maximum relevés et soin partiel
-        let max = w.max_hp(k);
-        w.units.hp[k] = (w.units.hp[k] + max / 4).min(max);
+        crate::composants::heal(w, k, w.max_hp(k) / 4);
         let (x, y) = (w.units.x[k], w.units.y[k]);
         w.ev(EV_PROMOTED, x, y, lvl as i32, w.units.owner[k] as i32);
     }

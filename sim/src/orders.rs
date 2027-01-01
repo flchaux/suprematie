@@ -1493,8 +1493,8 @@ fn special(w: &mut World, p: u8, src: u32, x: i32, y: i32, target: u32) {
         }
         let k = w.units.kind[s];
         if k == U_HYPER {
-            // seulement vers une de nos balises, terminée et alimentée ; sinon le joueur sait pourquoi
-            if crate::liaisons::jump_beacon(w, p, target, false).is_some() {
+            // moteur hyperespace en service, et vers une de nos balises, terminée et alimentée ; sinon le joueur sait pourquoi
+            if crate::liaisons::jump_drive(w, s) && crate::liaisons::jump_beacon(w, p, target, false).is_some() {
                 clear_orders(w, s);
                 w.units.cold[s].orders.push(Order::Jump { beacon: target });
             }

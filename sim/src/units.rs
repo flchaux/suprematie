@@ -1395,10 +1395,9 @@ fn run_order(w: &mut World, s: usize) -> u32 {
                     }
                     steer(w, s, tx, ty, tx, ty, 5 * TILE + edge);
                     w.units.cold[s].stuck = 0;
-                } else if def.build_power > 0 && w.units.hp[t] < w.max_hp(t) && w.team_of(w.units.owner[t]) == w.team_of(owner) {
+                } else if def.build_power > 0 && crate::composants::hurt(w, t) && w.team_of(w.units.owner[t]) == w.team_of(owner) {
                     let bp = build_power(w, s) as i32;
-                    let max = w.max_hp(t);
-                    w.units.hp[t] = (w.units.hp[t] + (max / 400).max(1) * bp / 10).min(max);
+                    crate::composants::heal(w, t, (w.max_hp(t) / 400).max(1) * bp / 10);
                     w.units.cold[s].flags |= UF_WORKING;
                 }
                 return NONE;
@@ -1811,7 +1810,8 @@ fn run_order(w: &mut World, s: usize) -> u32 {
         Order::Jump { beacon } => {
             // seulement vers une de nos balises d'hyperespace, terminée et alimentée (`working`) ; si elle cesse de
             // l'être pendant la charge, le saut s'annule et le joueur sait pourquoi
-            let Some(b) = (if kind == U_HYPER { crate::liaisons::jump_beacon(w, owner, beacon, true) } else { None }) else {
+            let ready = kind == U_HYPER && crate::liaisons::jump_drive(w, s);
+            let Some(b) = (if ready { crate::liaisons::jump_beacon(w, owner, beacon, true) } else { None }) else {
                 pop_order(w, s);
                 return NONE;
             };
@@ -1923,6 +1923,10 @@ pub fn can_load(w: &World, carrier: usize, t: usize) -> bool {
     // Arche des Transhumants : ses chariots de convoi seulement, au repli du camp (arche_bord.rs)
     if w.units.kind[carrier] == U_ARK {
         return crate::arche_bord::boards(w, carrier, t);
+    }
+    // (grande unité dont la rampe est détruite)
+    if crate::composants::lost(w, carrier, crate::composants::Role::Ramp) {
+        return false;
     }
     // (vaisseau amiral des Anciens : les places des hangars qui lui restent)
     let cap = if w.units.kind[carrier] == U_L_AMIRAL { crate::legataires::porteur::places(w, carrier) } else { carry_of(w.units.kind[carrier]) };
@@ -2180,8 +2184,7 @@ fn carrier_repair(w: &mut World, s: usize) {
     near.sort_unstable();
     for o in near {
         if layer_of(&w.units, o) == Layer::Air && w.units.cold[o].carried_by == NONE {
-            let max = w.max_hp(o);
-            w.units.hp[o] = (w.units.hp[o] + (max / 100).max(1)).min(max);
+            crate::composants::heal(w, o, (w.max_hp(o) / 100).max(1));
         }
     }
 }
@@ -2199,6 +2202,10 @@ fn special(w: &mut World, s: usize) {
             };
             if kind == U_CARRIER && w.tick.is_multiple_of(20) {
                 carrier_repair(w, s);
+            }
+            // (soute, baies ou ascenseurs détruits : plus lentement, puis plus du tout)
+            if !crate::composants::bays_run(w, s) {
+                return;
             }
             let c = &mut w.units.cold[s];
             c.timer += 1;

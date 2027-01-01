@@ -226,8 +226,7 @@ pub fn burrow_step(w: &mut World, s: usize) {
 /// de la victime).
 pub fn devour(w: &mut World, killer: usize, victim_hp: i32) {
     if matches!(w.units.kind[killer], U_LEVIATHAN | U_CRUSHER | U_BEHEMOTH | U_WORM | U_MEDUSA) {
-        let max = w.max_hp(killer);
-        w.units.hp[killer] = (w.units.hp[killer] + victim_hp / 4).min(max);
+        crate::composants::heal(w, killer, victim_hp / 4);
     }
 }
 
@@ -492,6 +491,10 @@ pub const HIVE_MAX: u16 = 12;
 /// payé (prix d'un rongeur) par le premier réseau de son joueur qui le peut ; le petit l'escorte. Sans réserve, elle
 /// attend. `UnitCold::timer` : ticks depuis la dernière ponte ; `children` : ses petits en vie (rendus par `kill_unit`).
 pub fn hive_lay(w: &mut World, s: usize) {
+    // (couveuse détruite : composants.rs)
+    if !crate::composants::bays_run(w, s) {
+        return;
+    }
     let owner = w.units.owner[s];
     let c = &mut w.units.cold[s];
     if c.timer < HIVE_TICKS {
@@ -554,6 +557,10 @@ pub fn small_prey(w: &World, t: usize) -> bool {
 pub fn medusa_trail(w: &mut World, s: usize) {
     let (x, y) = (w.units.x[s], w.units.y[s]);
     if (x == w.units.px[s] && y == w.units.py[s]) || !w.tick.wrapping_add(w.unit_id(s)).is_multiple_of(MEDUSA_TRAIL) {
+        return;
+    }
+    // (poches à acide détruites : composants.rs)
+    if crate::composants::lost(w, s, crate::composants::Role::Trail) {
         return;
     }
     let owner = w.units.owner[s];
@@ -703,7 +710,7 @@ pub fn update_units(w: &mut World) {
             }
             continue;
         }
-        if w.units.hp[s] >= max || w.units.hp[s] <= 0 {
+        if !crate::composants::hurt(w, s) || w.units.hp[s] <= 0 {
             continue;
         }
         let quick = has(w, owner, T_S_QUICK_SAP);
@@ -724,7 +731,7 @@ pub fn update_units(w: &mut World) {
             permil = permil * QUEEN_HEAL / 100;
         }
         if permil > 0 {
-            w.units.hp[s] = (w.units.hp[s] + (max * permil / 1000).max(1)).min(max);
+            crate::composants::heal(w, s, (max * permil / 1000).max(1));
         }
     }
 }

@@ -138,9 +138,8 @@ fn repair_around(w: &mut World, b: usize) {
     near.sort_unstable();
     near.dedup();
     for o in near {
-        let max = w.max_hp(o);
-        if w.units.hp[o] < max && !repair_covered(w, b, owner, w.units.x[o], w.units.y[o]) {
-            w.units.hp[o] = (w.units.hp[o] + (max / 100).max(1)).min(max);
+        if crate::composants::hurt(w, o) && !repair_covered(w, b, owner, w.units.x[o], w.units.y[o]) {
+            crate::composants::heal(w, o, (w.max_hp(o) / 100).max(1));
         }
     }
     let mut blds: Vec<usize> = Vec::new();

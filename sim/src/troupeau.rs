@@ -68,7 +68,8 @@ pub fn begin_tick(w: &mut World) {
         return;
     }
     for s in 0..w.units.alive.len() {
-        if w.units.kind[s] == U_SHEPHERD && w.units.alive[s] && w.units.cold[s].carried_by == NONE {
+        // (sans son émetteur de commandement, un Berger n'entraîne plus personne : composants.rs)
+        if w.units.kind[s] == U_SHEPHERD && w.units.alive[s] && w.units.cold[s].carried_by == NONE && !crate::composants::lost(w, s, crate::composants::Role::Radar) {
             let (r, pct) = if has(w.units.cold[s].mods, M_SHEPHERD_RELAY) { FLOCK_RELAY } else { FLOCK };
             let f = Flock { owner: w.units.owner[s], x: w.units.x[s], y: w.units.y[s], r: r * TILE, pct };
             w.flock.push(f);
@@ -293,7 +294,7 @@ pub fn stomp(w: &mut World, s: usize, dmg: i32) {
 fn bay(w: &mut World, s: usize) {
     let owner = w.units.owner[s];
     let c = &w.units.cold[s];
-    if w.tick < c.ready_tick || !w.tick.is_multiple_of(10) || c.children >= BAY_MAX || w.players[owner as usize].unit_count >= UNIT_CAP {
+    if w.tick < c.ready_tick || !w.tick.is_multiple_of(10) || c.children >= BAY_MAX || w.players[owner as usize].unit_count >= UNIT_CAP || !crate::composants::bays_run(w, s) {
         return;
     }
     let (x, y) = (w.units.x[s], w.units.y[s]);

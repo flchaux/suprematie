@@ -1078,6 +1078,8 @@ mod legataires_porteur_tests;
 #[cfg(test)]
 mod legataires_composants_tests;
 #[cfg(test)]
+mod composants_tests;
+#[cfg(test)]
 mod legataires_modes_tests;
 #[cfg(test)]
 mod legataires_artefacts_tests;

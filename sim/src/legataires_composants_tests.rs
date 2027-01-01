@@ -440,7 +440,8 @@ fn a_blast_wounds_the_parts_it_covers() {
     assert_eq!((hp - w.units.hp[a], touched(&w, a)), (500, vec![PROPULSEUR, PROPULSEUR + 1]));
     assert_eq!(lost(&w, a)[PROPULSEUR], 250);
     // au-delà de la poupe, et pour une arme qui ne touche que le sol : rien
-    area_damage(&mut w, x - layout().half_l - 500, y, 400, 1000, 1, M_AIR, false);
+    let Hull::Long { back, .. } = layout().hull else { panic!("coque ronde") };
+    area_damage(&mut w, x + back - 500, y, 400, 1000, 1, M_AIR, false);
     area_damage(&mut w, x, y, 400, 1000, 1, M_LAND, false);
     // un allié n'y touche pas
     area_damage(&mut w, x, y, 400, 1000, 0, M_AIR, false);

@@ -452,16 +452,15 @@ pub fn fix_rate(max: i32, tick: u32) -> i32 {
 }
 
 /// Cible que le mécano `s` peut réparer (référence d'une unité ou d'un bâtiment) : alliée, abîmée, pas lui-même ;
-/// unité hors transport, bâtiment achevé. Renvoie sa position, la distance de travail (sous-unités, du centre) et ses
-/// points de vie (actuels, maximum).
-fn fix_info(w: &World, s: usize, r: u32) -> Option<(i32, i32, i32, i32, i32)> {
+/// unité hors transport, bâtiment achevé. Renvoie sa position, la distance de travail (sous-unités, du centre), ses points
+/// de vie au maximum, et s'il lui en manque (à sa coque ou à un de ses composants).
+fn fix_info(w: &World, s: usize, r: u32) -> Option<(i32, i32, i32, i32, bool)> {
     let team = w.team_of(w.units.owner[s]);
     if let Some(t) = w.unit(r) {
         if t == s || w.team_of(w.units.owner[t]) != team || w.units.cold[t].carried_by != NONE {
             return None;
         }
-        let max = w.max_hp(t);
-        return Some((w.units.x[t], w.units.y[t], FIX_REACH + udef(w.units.kind[t]).radius, w.units.hp[t], max));
+        return Some((w.units.x[t], w.units.y[t], FIX_REACH + udef(w.units.kind[t]).radius, w.max_hp(t), crate::composants::hurt(w, t)));
     }
     let b = w.building(r)?;
     let bb = &w.buildings[b];
@@ -470,15 +469,15 @@ fn fix_info(w: &World, s: usize, r: u32) -> Option<(i32, i32, i32, i32, i32)> {
     }
     let (bw, bh) = bb.size();
     let (cx, cy) = bb.center();
-    Some((cx, cy, FIX_REACH + bw.max(bh) * TILE / 2, bb.hp, bb.def().hp))
+    Some((cx, cy, FIX_REACH + bw.max(bh) * TILE / 2, bb.def().hp, bb.hp < bb.def().hp))
 }
 
 /// Le mécano `s` répare la cible `r` (ordre du joueur ou de lui-même) : il s'en approche, attend REPAIR_LOCK après le
 /// dernier coup qu'elle a reçu, puis lui rend `fix_rate` PV par tick, sans rien payer. Faux quand c'est fini (cible
 /// réparée, disparue, ennemie ou hors de portée de son rayon).
 pub fn fix(w: &mut World, s: usize, r: u32) -> bool {
-    let Some((tx, ty, reach, hp, max)) = fix_info(w, s, r) else { return false };
-    if hp >= max {
+    let Some((tx, ty, reach, max, hurt)) = fix_info(w, s, r) else { return false };
+    if !hurt {
         return false;
     }
     if crate::fixed::dist(w.units.x[s], w.units.y[s], tx, ty) > reach {
@@ -493,12 +492,12 @@ pub fn fix(w: &mut World, s: usize, r: u32) -> bool {
         if unit_under_fire(w, t) {
             return true;
         }
-        w.units.hp[t] = (hp + gain).min(max);
+        crate::composants::heal(w, t, gain);
     } else if let Some(b) = w.building(r) {
         if crate::buildings::repair_wait(w, b) > 0 {
             return true;
         }
-        w.buildings[b].hp = (hp + gain).min(max);
+        w.buildings[b].hp = (w.buildings[b].hp + gain).min(max);
     }
     w.units.cold[s].flags |= UF_WORKING;
     true
@@ -508,11 +507,11 @@ pub fn fix(w: &mut World, s: usize, r: u32) -> bool {
 /// choisie, à MECANO_RANGE cases au plus de son atelier `b`, et pas sous le feu au point de l'y attendre : il la lâche
 /// si elle s'éloigne au-delà de deux fois sa portée.
 fn auto_target(w: &World, s: usize, b: usize, r: u32) -> bool {
-    let Some((tx, ty, _, hp, max)) = fix_info(w, s, r) else { return false };
+    let Some((tx, ty, _, _, hurt)) = fix_info(w, s, r) else { return false };
     let (cx, cy) = w.buildings[b].center();
     let leash = (MECANO_RANGE * TILE) as i64;
     let far = (2 * AUTO_FIX_REACH * TILE) as i64;
-    hp < max && dist2(tx, ty, cx, cy) <= leash * leash && dist2(tx, ty, w.units.x[s], w.units.y[s]) <= far * far
+    hurt && dist2(tx, ty, cx, cy) <= leash * leash && dist2(tx, ty, w.units.x[s], w.units.y[s]) <= far * far
 }
 
 /// Allié abîmé que le mécano `s` sans ordre va réparer : le plus proche de lui à AUTO_FIX_REACH cases (à égalité, la
@@ -530,7 +529,7 @@ fn pick_fix(w: &World, s: usize, b: usize) -> Option<u32> {
         }
         let (tx, ty) = (w.units.x[t], w.units.y[t]);
         let d = dist2(tx, ty, x, y);
-        if d > reach * reach || best.is_some_and(|(bd, _)| d >= bd) || w.units.hp[t] <= 0 || w.units.hp[t] >= w.max_hp(t) || unit_under_fire(w, t) || dist2(tx, ty, cx, cy) > leash * leash {
+        if d > reach * reach || best.is_some_and(|(bd, _)| d >= bd) || w.units.hp[t] <= 0 || !crate::composants::hurt(w, t) || unit_under_fire(w, t) || dist2(tx, ty, cx, cy) > leash * leash {
             continue;
         }
         best = Some((d, w.unit_id(t)));
