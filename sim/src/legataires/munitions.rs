@@ -84,7 +84,7 @@ pub const RACK_PAUSE: i32 = 3;
 
 /// Ce qui arrête la fabrication (`block`, fiche de la Cité ; `ship_block`, fiche du vaisseau amiral) : rien, recherche
 /// Drones manquante, pause, stock plein, Cité sous l'eau, masse ou énergie manquante pour payer le drone prêt, forge du
-/// vaisseau amiral détruite (composants.rs).
+/// vaisseau amiral ou soute de la Cité détruite (composants.rs).
 pub const BLOCK_NONE: u8 = 0;
 pub const BLOCK_TECH: u8 = 1;
 pub const BLOCK_PAUSE: u8 = 2;
@@ -218,6 +218,8 @@ pub fn block(w: &World, k: usize, s: usize) -> u8 {
     let c = &w.cites[k];
     if !w.players[p as usize].has_tech(T_L_AIGUILLES) {
         BLOCK_TECH
+    } else if composants::lost(w, s, Role::Forge) {
+        BLOCK_BROKEN
     } else if c.drone_pause {
         BLOCK_PAUSE
     } else if (c.drones as i32) >= cap(w, s) {

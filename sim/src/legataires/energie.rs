@@ -11,8 +11,9 @@
 //! - Armes : ARM_E E par seconde par canon qui a une cible (canon et antiaérien du centre, tourelles et batteries des
 //!   dalles) ; avec une partie seulement, ils tirent tous moins vite (`Cite::fire_cut`, lu par `combat::unit_weapons`
 //!   pour la Cité et les tourelles de ses dalles).
-//! - Production : hangars au travail, chantier (croissance ou évolution) et réparation (1 E rend REPAIR_HP PV) ; les
-//!   hangars et le chantier avancent à proportion de ce qu'ils reçoivent (`Cite::prod_cut`).
+//! - Production : hangars au travail, chantier (croissance ou évolution) et réparation (1 E rend REPAIR_HP PV, à la coque et aux
+//!   composants du cœur : `PARTS_PM`) ; les hangars et le chantier avancent à proportion de ce qu'ils reçoivent
+//!   (`Cite::prod_cut`).
 //! - Recherche : LAB_E E par seconde par laboratoire (`recherche`).
 //! - Conversion (26 décembre 2026, `convert`) : un seul curseur signé par Cité (`Cite::conv`, de -CONV_STEPS à
 //!   +CONV_STEPS dixièmes). Côté positif, les brûleurs de masse (`batiments::BRULEUR`) brûlent chacun au plus
@@ -61,6 +62,9 @@ pub const HANGAR_E: i32 = 5;
 pub const WORKS_E: i32 = 5;
 pub const REPAIR_HP: i32 = 5;
 pub const REPAIR_MAX_E: i32 = 20;
+/// Un composant abîmé du cœur regagne au plus PARTS_PM ‰ de ses PV par seconde, comme une unité dans le lien (lien::HEAL_PM), mais
+/// au prix de la coque. Ils s'ajoutent aux REPAIR_MAX_E E de la coque.
+pub const PARTS_PM: i32 = 10;
 /// Brûler la masse, Synthèse sans bâtiment (sans effet depuis le brûleur et le synthétiseur de masse ; bits gardés
 /// dans les sauvegardes, refusés par l'ordre).
 pub const MODE_BURN: u8 = 1;
@@ -175,7 +179,7 @@ fn upkeep_due(pm: i64, sec: u32) -> i32 {
 }
 
 /// Demandes de la seconde (E) de la Cité `s` (état `k`) : bouclier (entretien de la bulle compris), armes, production
-/// (et sa part de réparation), recherche.
+/// (et sa part de réparation de la coque), recherche.
 fn demands(w: &World, k: usize, s: usize) -> ([i32; 4], i32) {
     let p = w.units.owner[s];
     let c = &w.units.cold[s];
@@ -194,7 +198,8 @@ fn demands(w: &World, k: usize, s: usize) -> ([i32; 4], i32) {
     let works = if w.units.kind[s] == U_CITE { (c.mod_job != 0) as i32 + w.cites[k].jobs.len() as i32 } else { 0 };
     let repair = ((w.max_hp(s) - w.units.hp[s]).max(0) + REPAIR_HP - 1) / REPAIR_HP;
     let repair = repair.min(REPAIR_MAX_E);
-    let prod = if busy { HANGAR_E } else { 0 } + WORKS_E * works + repair;
+    let parts = (composants::worn(w, s, PARTS_PM) + REPAIR_HP - 1) / REPAIR_HP;
+    let prod = if busy { HANGAR_E } else { 0 } + WORKS_E * works + repair + parts;
     let res = super::recherche::demand(w, p);
     ([shield, arms, prod, res], repair)
 }
@@ -290,7 +295,8 @@ pub fn second(w: &mut World, k: usize, s: usize) {
         } else if !surging {
             c.shield = max;
         }
-        if c.shield_down > 0 && c.shield >= max / 4 {
+        // (sans émetteur, `max` est nul : elle reste percée)
+        if c.shield_down > 0 && max > 0 && c.shield >= max / 4 {
             c.shield_down = 0;
         }
     }
@@ -303,6 +309,7 @@ pub fn second(w: &mut World, k: usize, s: usize) {
         let max_hp = w.max_hp(s);
         w.units.hp[s] = (w.units.hp[s] + heal).min(max_hp);
     }
+    composants::mend(w, s, PARTS_PM * prod as i32, 1_000_000);
     super::recherche::feed(w, p, got[P_RES]);
     let c = &mut w.cites[k];
     c.fire_cut = 1000 - fire.min(1000);

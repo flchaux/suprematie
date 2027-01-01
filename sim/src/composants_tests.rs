@@ -143,7 +143,8 @@ fn every_table_fits_its_unit() {
     }
 }
 
-/// Poids des composants : autant que la coque pour les deux plus grands vaisseaux, la moitié pour les autres grandes unités.
+/// Poids des composants : autant que la coque pour les deux plus grands vaisseaux, le tiers pour le cœur de la Cité, la moitié pour les
+/// autres grandes unités.
 #[test]
 fn the_parts_weigh_what_the_rules_say() {
     let (mut w, x, y) = field([RACE_INDUS, RACE_INDUS]);
@@ -154,6 +155,7 @@ fn the_parts_weigh_what_the_rules_say() {
             U_STAR_CRUISER | U_L_AMIRAL => 99..=101,
             // (le Berger : arme d'épaule et baie d'assemblage comprises)
             U_SHEPHERD => 53..=55,
+            U_CITE | U_CITE_VOL => 33..=34,
             _ => 48..=51,
         };
         assert!(due.contains(&pct), "{} : {pct} %", udef(kind).key);

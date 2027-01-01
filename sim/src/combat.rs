@@ -780,6 +780,8 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
     let canons = cite_gun && crate::ameliorations::has_rank(gun_mods, crate::ameliorations::M_CITE_ARMES1);
     // (canons détruits d'une grande unité : un bit par canon, composants.rs)
     let down = w.units.cold[s].parts_down;
+    // (Cité ennemie : ce que le joueur y a désigné, legataires/visee.rs)
+    let forced = crate::legataires::visee::goal(w, owner, x, y, forced);
     // canons de la sorte d'arme en cours : [first, end)
     let mut end = 0;
     let mut sort = 0;
@@ -822,6 +824,9 @@ pub fn unit_weapons(w: &mut World, s: usize, forced: u32) {
             t = cur;
         } else if (w.tick + s as u32).is_multiple_of(5) || cur != NONE {
             t = crate::postures::auto_target(w, stance, team, wi, x, y);
+        }
+        if t != forced {
+            t = crate::legataires::visee::focus(w, owner, x, y, t, |t| target_ok(w, team, wi, t, x, y));
         }
         if calm != 0 && t != NONE && calmed(w, t, calm) {
             t = NONE;
@@ -1034,6 +1039,7 @@ pub fn building_weapon(w: &mut World, b: usize) {
     } else {
         NONE
     };
+    let t = crate::legataires::visee::focus(w, owner, x, y, t, |t| target_ok(w, team, wi, t, x, y));
     w.buildings[b].target = t;
     w.buildings[b].working = t != NONE;
     if t == NONE {
@@ -1466,9 +1472,12 @@ pub fn area_damage_with(w: &mut World, x: i32, y: i32, r: i32, dmg: i32, owner: 
     }
     bh.sort_unstable();
     bh.dedup_by_key(|e| e.0);
+    // (emprise d'une Cité : le souffle va à la Cité, et à ses composants)
+    w.hit_blast = Some((x, y, r));
     for (b, d) in bh {
         damage_building(w, b, d, owner);
     }
+    w.hit_blast = None;
 }
 
 pub fn update_projectiles(w: &mut World) {

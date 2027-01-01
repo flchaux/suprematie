@@ -1,6 +1,6 @@
 //! Anciens : pouvoirs de la Cité, chacun ouvert par sa recherche (voir docs/propositions/anciens.md).
 //! - Surcharge : toute la réserve d'énergie passe dans la bulle, SURGE_PER_E points par énergie au-delà du maximum,
-//!   gardés SURGE_TICKS ; recharge de SURGE_COOLDOWN, partagée avec la décharge.
+//!   gardés SURGE_TICKS ; recharge de SURGE_COOLDOWN, partagée avec la décharge ; refusée sans émetteur (composants.rs).
 //! - Immersion : posée sur l'eau, la Cité plonge (DIVE_TICKS) ; immergée, elle est de la couche sous-marine (seuls le
 //!   sonar et les torpilles la trouvent et la touchent), n'a plus de hangars, ne tire pas, son cœur ne produit plus et
 //!   elle paie DIVE_E par seconde ; réserve vide, elle remonte seule.
@@ -88,7 +88,8 @@ pub fn order(w: &mut World, k: usize, s: usize, a: i32, args: [i32; 4]) -> bool 
     let has = |t: u8| w.players[p as usize].has_tech(t);
     match a {
         CITE_SURGE => {
-            if has(T_L_SURCHARGE) && ready(w, k) && !submerged(w, s) {
+            // (sans son émetteur, la Cité n'a pas de bulle où mettre l'énergie : composants.rs)
+            if has(T_L_SURCHARGE) && ready(w, k) && !submerged(w, s) && !composants::lost(w, s, Role::Shield) {
                 surge(w, k, s);
             }
         }

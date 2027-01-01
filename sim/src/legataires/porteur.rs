@@ -147,6 +147,7 @@ fn prey(w: &World, a: usize) -> u32 {
         return NONE;
     }
     if let Some(&Order::Attack { target }) = w.units.cold[a].orders.first() {
+        let target = visee::goal(w, w.units.owner[a], x, y, target);
         if crate::combat::target_within(w, team, W_L_LAME, target, x, y, GUARD) {
             return target;
         }

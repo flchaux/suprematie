@@ -42,6 +42,7 @@ pub fn plan(kind: u16) -> Option<&'static Plan> {
         U_CARRIER => Some(&PORTE_AVIONS),
         U_RAILGUN_SHIP => Some(&CANONS_DE_RAIL),
         U_BEHEMOTH => Some(&BEHEMOTH),
+        U_CITE | U_CITE_VOL => Some(&CITE),
         _ => None,
     }
 }
@@ -473,4 +474,28 @@ static BEHEMOTH: Plan = Plan {
     arms: 2,
     hull: Hull::Round,
     crawl: 25,
+};
+
+/// Cité des Anciens, posée ou en vol : son cœur. Les bâtiments de ses dalles sont des unités à part (legataires/batiments.rs),
+/// listées et visées avec eux (legataires/visee.rs).
+static CITE: Plan = Plan {
+    kinds: &[
+        kind("canon", Role::Gun, "Canon central", "Canon central", 800, "il ne tire plus"),
+        kind("antiaerien", Role::Gun, "Antiaérien central", "Antiaérien central", 700, "il ne tire plus"),
+        kind("emetteur", Role::Shield, "Émetteur de la bulle", "Émetteur de la bulle", 900, "plus de bulle ni de surcharge"),
+        kind("radar", Role::Radar, "Radar", "Radar", 400, "plus de radar"),
+        kind("moteurs", Role::Drive, "Moteurs", "Moteurs", 700, "la Cité vole deux fois moins vite"),
+        kind("soute", Role::Forge, "Soute à drones", "Soute à drones", 500, "la Cité ne fabrique plus de drones"),
+    ],
+    parts: &[
+        part(0, 0, 0, 738),
+        part(1, 114, 0, 1030),
+        part(2, 572, 0, 280),
+        part(3, 0, -369, 776),
+        part(4, -604, 0, 178),
+        part(5, 350, 318, 286),
+    ],
+    arms: 2,
+    hull: Hull::Round,
+    crawl: 50,
 };

@@ -1197,6 +1197,8 @@ fn run_order(w: &mut World, s: usize) -> u32 {
             NONE
         }
         Order::Attack { target } => {
+            // (Cité ennemie : vers ce que le joueur y a désigné, legataires/visee.rs)
+            let target = crate::legataires::visee::goal(w, owner, w.units.x[s], w.units.y[s], target);
             let Some((tx, ty)) = w.ref_pos(target) else {
                 pop_order(w, s);
                 return NONE;

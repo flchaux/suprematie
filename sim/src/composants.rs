@@ -129,7 +129,7 @@ const SIZE: i32 = TILE / 2;
 pub const BACK_PM: i32 = 500;
 
 /// Ce qu'un joueur désigne (`UnitCold::marks`, ordre O_PART) : le composant de ce rang, ou AIM_KIND + une sorte, toutes les
-/// armes, la coque seule.
+/// armes, la coque seule ; sur une Cité, aussi les bâtiments de ses dalles (codes AIM_SLABS et AIM_SLAB de legataires/visee.rs).
 pub const AIM_KIND: i32 = 64;
 pub const AIM_ARMS: i32 = 100;
 pub const AIM_HULL: i32 = 101;
@@ -148,16 +148,52 @@ pub fn plan_of(w: &World, s: usize) -> Option<&'static Plan> {
     plan(w.units.kind[s])
 }
 
-/// Unité `t` (identifiant) qui a des composants : son indice et son plan.
+/// Unité `t` (identifiant) qui a des composants : son indice et son plan. L'emprise au sol d'une Cité posée vaut la Cité : les
+/// coups qu'elle reçoit vont à la Cité (combat::damage_building).
 #[inline]
 fn target(w: &World, t: u32) -> Option<(usize, &'static Plan)> {
-    let s = w.unit(t)?;
+    let s = w.unit(t).or_else(|| crate::legataires::visee::cite_at(w, t))?;
     plan_of(w, s).map(|p| (s, p))
 }
 
 /// La désignation `code` couvre-t-elle le composant `k` du plan `p` ?
 pub fn covers(p: &Plan, code: i32, k: usize) -> bool {
     code == k as i32 || code == AIM_KIND + p.parts[k].kind as i32 || (code == AIM_ARMS && k < p.arms)
+}
+
+/// Ce que le joueur `owner` a désigné sur l'unité `s` (None : rien).
+#[inline]
+pub fn mark(w: &World, s: usize, owner: u8) -> Option<i32> {
+    w.units.cold[s].marks.iter().find(|m| m.0 == owner).map(|m| m.1 as i32)
+}
+
+/// Reste-t-il sur l'unité `s` de plan `p` quelque chose que couvre la désignation `code` ?
+fn standing(w: &World, s: usize, p: &Plan, code: i32) -> bool {
+    code == AIM_HULL || alive(w, s, p).any(|k| covers(p, code, k)) || crate::legataires::visee::standing(w, s, code)
+}
+
+/// Désignations accomplies de l'unité `s` : celles dont tout ce qu'elles couvrent est détruit s'effacent.
+pub fn prune(w: &mut World, s: usize) {
+    if w.units.cold[s].marks.is_empty() {
+        return;
+    }
+    let Some(p) = plan_of(w, s) else { return };
+    let mut marks = std::mem::take(&mut w.units.cold[s].marks);
+    marks.retain(|m| standing(w, s, p, m.1 as i32));
+    w.units.cold[s].marks = marks;
+}
+
+/// Carré de la distance de (x, y) au plus proche des composants en service de l'unité `s` que couvre la désignation `code` (au
+/// centre pour la coque seule) ; None : elle n'en couvre aucun.
+pub fn nearest2(w: &World, s: usize, code: i32, x: i32, y: i32) -> Option<i64> {
+    if code == AIM_HULL {
+        return Some(dist2(x, y, w.units.x[s], w.units.y[s]));
+    }
+    let p = plan_of(w, s)?;
+    alive(w, s, p).filter(|&k| covers(p, code, k)).map(|k| {
+        let (px, py) = spot_of(w, s, p, k);
+        dist2(x, y, px, py)
+    }).min()
 }
 
 /// Le composant `k` de l'unité `s` est-il détruit ?
@@ -344,7 +380,7 @@ fn spot(w: &World, s: usize, p: &Plan, x: i32, y: i32, src: u32, wi: usize) -> u
 /// cible n'a pas de composants.
 pub fn aim(w: &World, owner: u8, src: u32, wi: usize, x: i32, y: i32, t: u32) -> Option<(u8, i32, i32)> {
     let (s, p) = target(w, t)?;
-    let code = w.units.cold[s].marks.iter().find(|m| m.0 == owner).map(|m| m.1 as i32);
+    let code = mark(w, s, owner);
     // ce que le joueur a désigné : le plus proche du tireur
     let marked = code.and_then(|code| {
         alive(w, s, p).filter(|&k| covers(p, code, k)).map(|k| {
@@ -410,15 +446,16 @@ fn destroy(w: &mut World, s: usize, p: &Plan, k: usize) {
     match p.role(k) {
         Role::Hangar => crate::legataires::porteur::evacuate(w, s, was),
         Role::Shield => {
-            w.units.cold[s].shield = 0;
-            w.units.cold[s].shield_down = 0;
+            // (la bulle d'une Cité est percée : elle ne protège plus avant d'avoir regagné le quart de ses points, energie.rs)
+            let cite = crate::legataires::is_cite(w.units.kind[s]);
+            let c = &mut w.units.cold[s];
+            c.shield = 0;
+            c.shield_down = cite as u16;
         }
         Role::Ramp => crate::units::unload_all(w, s),
         _ => {}
     }
-    // désignations accomplies
-    let left: Vec<usize> = alive(w, s, p).collect();
-    w.units.cold[s].marks.retain(|m| m.1 as i32 == AIM_HULL || left.iter().any(|&k| covers(p, m.1 as i32, k)));
+    prune(w, s);
 }
 
 /// L'unité `s` a-t-elle quelque chose à réparer : sa coque, ou un de ses composants ?
@@ -438,8 +475,15 @@ pub fn heal(w: &mut World, s: usize, gain: i32) {
     }
 }
 
-/// Composants de l'unité `s` quand elle regagne `gain` points de vie sur `full` : `heal`.
-fn mend(w: &mut World, s: usize, gain: i32, full: i32) {
+/// Points de vie qui manquent aux composants abîmés de l'unité `s`, `permil` ‰ du maximum de chacun au plus (ce que `mend` leur
+/// rend en une fois).
+pub fn worn(w: &World, s: usize, permil: i32) -> i32 {
+    let lost = w.units.cold[s].parts.iter().enumerate().filter(|(_, &lost)| lost > 0);
+    lost.map(|(k, &lost)| lost.min((max(w, s, k) as i64 * permil as i64 / 1000) as i32)).sum()
+}
+
+/// Chaque composant abîmé de l'unité `s` regagne la part `gain` / `full` de ses points de vie (`heal`).
+pub fn mend(w: &mut World, s: usize, gain: i32, full: i32) {
     let full = full.max(1) as i64;
     for k in 0..w.units.cold[s].parts.len() {
         let was = w.units.cold[s].parts[k];
@@ -471,7 +515,7 @@ pub fn designate(w: &mut World, who: u8, id: u32, code: i32) {
     if w.team_of(w.units.owner[s]) == team || !crate::combat::unit_seen(w, team, s) {
         return;
     }
-    if code >= 0 && code != AIM_HULL && !alive(w, s, p).any(|k| covers(p, code, k)) {
+    if code >= 0 && !standing(w, s, p, code) {
         return;
     }
     let marks = &mut w.units.cold[s].marks;

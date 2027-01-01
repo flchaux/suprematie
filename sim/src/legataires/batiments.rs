@@ -335,6 +335,7 @@ pub fn units_tick(w: &mut World, k: usize, s: usize) {
                 w.ev(EV_CITE_SLOT_LOST, owner as i32, x, y, kind as i32);
                 cap_shield(w, s);
             }
+            composants::prune(w, s);
             continue;
         }
         let (x, y) = slab_pos(w, s, j);
@@ -351,6 +352,7 @@ pub fn units_tick(w: &mut World, k: usize, s: usize) {
             (false, Some(u)) => {
                 crate::transhumants::vanish(w, u);
                 w.cites[k].slab_units[j] = NONE;
+                composants::prune(w, s);
             }
             (true, Some(u)) => {
                 w.units.px[u] = w.units.x[u];

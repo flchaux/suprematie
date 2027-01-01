@@ -50,6 +50,7 @@ pub mod porteur;
 pub mod pouvoirs;
 pub mod recherche;
 pub mod relai;
+pub mod visee;
 
 pub use croissance::{set_stage, stage_of, STAGES};
 
