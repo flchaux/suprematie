@@ -63,6 +63,7 @@ describe("fabrication à bord du vaisseau amiral", () => {
     expect(droneFlow(f)[1]).toEqual([ENERGIE, 90, "11,3", true]);
     expect(droneStatus(shipForge(rk, { work: 200, rate: 25, pause: false, block: BLOCK.ENERGIE }, 500, 89)).tone).toBe("bad");
     expect(droneStatus(shipForge(rk, { work: 50, rate: 25, pause: true, block: BLOCK.PAUSE }, 500, 500)).text).toBe("Fabrication en pause");
+    expect(droneStatus(shipForge(rk, { work: 50, rate: 0, pause: false, block: BLOCK.BROKEN }, 500, 500))).toEqual({ text: "Forge détruite : le lien de la Cité la répare", tone: "bad" });
   });
 
   it("dit ce que devient sa soute", () => {

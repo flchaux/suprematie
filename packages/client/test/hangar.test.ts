@@ -53,6 +53,15 @@ describe("fiche du vaisseau amiral", () => {
     expect(say({ out: 2, fight: true, mode: HANGAR.IN }, 4)).toBe("Ils rentrent");
   });
 
+  it("un hangar détruit : six places ; les deux : plus aucune", () => {
+    const say = (x: Partial<HangarInfo>, aboard: number) => hangarState({ ...h, ...x }, aboard).text;
+    expect(hangarCells({ ...h, places: 6, out: 4 }, 6)).toEqual(Array(6).fill("in"));
+    expect(say({ places: 6, out: 4, mode: HANGAR.IN }, 6)).toBe("Plus de place à bord pour les autres");
+    expect(say({ places: 6, out: 2, mode: HANGAR.IN }, 4)).toBe("Ils rentrent");
+    expect(hangarCells({ ...h, places: 0, out: 6 }, 0)).toEqual([]);
+    expect(say({ places: 0, out: 6 }, 0)).toMatch(/^Les deux hangars sont détruits/);
+  });
+
   it("le réglage part aux seuls vaisseaux amiraux de la sélection", () => {
     expect(HANGAR_CHOICES.map((c) => c.v)).toEqual([HANGAR.AUTO, HANGAR.OUT, HANGAR.IN]);
     const { ids, n } = flagships(data.units, [{ id: 7, kind: kind(WING) }, { id: 9, kind: kind(FLAGSHIP) }]);

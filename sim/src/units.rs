@@ -1909,7 +1909,8 @@ pub fn can_load(w: &World, carrier: usize, t: usize) -> bool {
     if w.units.kind[carrier] == U_ARK {
         return crate::arche_bord::boards(w, carrier, t);
     }
-    let cap = carry_of(w.units.kind[carrier]);
+    // (vaisseau amiral des Anciens : les places des hangars qui lui restent)
+    let cap = if w.units.kind[carrier] == U_L_AMIRAL { crate::legataires::porteur::places(w, carrier) } else { carry_of(w.units.kind[carrier]) };
     let tk = w.units.kind[t];
     let td = udef(tk);
     if cap == 0 || w.units.cold[carrier].cargo.len() >= cap || w.units.owner[carrier] != w.units.owner[t] {

@@ -111,7 +111,11 @@ fn arena(w: &mut World, sea: bool) {
     let (cx, cy) = (w.map.w / 2, w.map.h / 2);
     let (x0, y0, x1, y1) = (cx - 110, cy - 60, cx + 110, cy + 60);
     w.map.spots.retain(|s| s.x < x0 - 2 || s.x > x1 || s.y < y0 - 2 || s.y > y1);
-    let h = if sea { w.map.water_level - 6 } else { 150 };
+    if sea {
+        // (carte sans eau, donc sans niveau de la mer : il passe juste sous le sol plat)
+        w.map.water_level = crate::map::FLAT_LAND - 4;
+    }
+    let h = if sea { w.map.water_level - 6 } else { crate::map::FLAT_LAND };
     for y in y0..y1 {
         for x in x0..x1 {
             let i = w.map.idx(x, y);

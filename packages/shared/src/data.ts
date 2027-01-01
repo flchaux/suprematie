@@ -145,6 +145,20 @@ export interface ChimeraData {
   families: [number, number][];
   cocoon: number; chimera: number;
 }
+/** Composants du vaisseau amiral des Anciens : sortes (`lost` : ce qui arrive quand il est détruit), composants [sorte, vers l'avant, vers
+ * tribord, au-dessus de son altitude (1/256 de case)], dont les `arms` premiers sont ses armes ; part de ses points de vie (‰) à
+ * laquelle un composant détruit reprend du service ; codes des désignations (orders.ts, `aimPart`) : `aimKind` + une sorte,
+ * toutes les armes, la coque seule. */
+export interface ShipParts {
+  kinds: { key: string; name: string; plural: string; hp: number; lost: string }[];
+  parts: [kind: number, forward: number, starboard: number, up: number][];
+  arms: number;
+  back: number;
+  aimKind: number;
+  aimArms: number;
+  aimHull: number;
+}
+
 export interface GameData {
   /** cartes dessinées (sim/src/cartes.rs) : le double est DRAWN_MAPS (protocol.ts) */
   maps?: { key: string; name: string; desc: string }[];
@@ -186,6 +200,8 @@ export interface GameData {
    * (1 à 9, rangés de 0 ; tourelle de défense, batterie antiaérienne : elles tirent depuis leur dalle), recherches
    * d'armes de la Cité (dégâts et recharge, %), et [arme, arme à longue portée] */
   citeGuns?: { slab: number[][]; dmgPct: number; cdPct: number; long: [number, number][] };
+  /** Anciens : composants du vaisseau amiral (sim/src/legataires/composants.rs, data_json) */
+  shipParts?: ShipParts;
   prod?: { extractTicks: number; oreSpeed: number; drillFresh: number; wellReserve: number; wellFloor: number; oreReserve: number[]; ironFactor: number; purity: number[]; clock: [number, number] };
   /** dépôts : plafond par objet et par niveau, amélioration, filtres de sortie ; drones de ravitaillement
    * (objets par voyage, vitesse), drones et rayon des usines, rayon « à portée » (paiements immédiats, affichage) */

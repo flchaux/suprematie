@@ -4,8 +4,8 @@
 //!   générateur (lien::AMIRAL_SHIELD_TICKS), des drones (munitions::rack) et douze vaisseaux d'attaque dans ses hangars
 //!   (porteur.rs). Autour de lui, à RELAY cases, les unités de son joueur sont dans le lien comme près de la Cité
 //!   (lien::inside) : bouclier rechargé, réparation (pas les drones : ils ne se reprennent que près de la Cité,
-//!   munitions::DOCK). Lui-même ne se répare que dans le lien de la Cité. La Cité retient son indice (`Cite::amiral`),
-//!   relu une fois par seconde (`second`).
+//!   munitions::DOCK), tant que sa passerelle est en service (composants.rs). Lui-même ne se répare que dans le lien de la
+//!   Cité. La Cité retient son indice (`Cite::amiral`), relu une fois par seconde (`second`).
 //! - Rappel (recherche Rappel, ordre O_L_RECALL) : un vaisseau des Anciens (volant, pas la Cité) revient d'un coup
 //!   auprès de la Cité, d'où qu'il soit ; il coûte un point d'énergie par RECALL_HP_PER_E points de vie de sa sorte
 //!   (un dixième), RECALL_MAX au plus (le vaisseau amiral), pris sur le compte, et ses ordres sont effacés. Sans de quoi
@@ -39,11 +39,12 @@ pub fn second(w: &mut World, k: usize, s: usize) {
     w.cites[k].amiral = found.map_or(NONE, |a| w.unit_id(a));
 }
 
-/// L'unité `s` (pas le vaisseau amiral) est-elle à RELAY cases du vaisseau amiral de son joueur ?
+/// L'unité `s` (pas le vaisseau amiral) est-elle à RELAY cases du vaisseau amiral de son joueur, dont la passerelle relaie le
+/// lien ?
 pub fn relayed(w: &World, s: usize, c: usize) -> bool {
     let Some(k) = cite_of(w, c) else { return false };
     let Some(a) = amiral(w, k) else { return false };
-    if a == s {
+    if a == s || composants::down(w, a, composants::PASSERELLE) {
         return false;
     }
     let r = (RELAY * TILE) as i64;

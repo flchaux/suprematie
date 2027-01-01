@@ -305,7 +305,7 @@ pub fn help(w: &mut World, s: usize) -> u32 {
 
 /// L'agresseur le plus proche qu'une des armes de l'unité `s` peut aller chercher (voir `help`), ou NONE.
 fn to_help(w: &World, s: usize, team: u8, x: i32, y: i32) -> u32 {
-    let (v, n) = crate::ameliorations::weapons_of(w, s);
+    let (v, n) = crate::ameliorations::live_weapons(w, s);
     let mut best = (i64::MAX, NONE);
     for (k, &wi) in v[..n].iter().enumerate() {
         if v[..k].contains(&wi) {
@@ -329,7 +329,7 @@ fn prey_ok(w: &World, s: usize, team: u8, prey: u32) -> bool {
     let Some((tx, ty)) = w.ref_pos(prey) else { return false };
     let [px, py] = w.units.cold[s].post;
     let (x, y) = (w.units.x[s], w.units.y[s]);
-    let (v, n) = crate::ameliorations::weapons_of(w, s);
+    let (v, n) = crate::ameliorations::live_weapons(w, s);
     v[..n].iter().any(|&wi| {
         let r = WEAPONS[wi as usize].range + HELP_STEP + HELP_SLACK;
         let leash = (r * TILE) as i64;

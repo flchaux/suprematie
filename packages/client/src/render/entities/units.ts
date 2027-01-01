@@ -4,7 +4,7 @@
 // rayons des ingénieurs ; puis les fantômes (unités qui viennent de passer une porte ou des anneaux) et
 // les coques vides des œufs éclos.
 import * as THREE from "three/webgpu";
-import { PARASITE_WORDS, UNIT_WORDS, UF, Layer, TOURELLE_DEPLOY, TOURELLE_FOLD } from "@supreme/shared";
+import { PARASITE_WORDS, UNIT_WORDS, UF, Layer, TOURELLE_DEPLOY, TOURELLE_FOLD, partDown } from "@supreme/shared";
 import { condShown, depMatrix, doorMatrix, recoilPhase, strikePhase, strikeRotation, strikeTime, unitSize, variantOf, wheelAngle, withTow, withVariant } from "../../models/generator.ts";
 import { BIRTH_TIME, birthScale, CHRYSALIS_STILL, chrysalisPose, eggPose, HUSK_LIFE, huskPose } from "../eggAnim.ts";
 import { footfalls, GAIT_STILL, gaitAmp, halfStride, KNEEL_TIME, legAngles, legFold, splayAngles, splayStride, stanceDrop, stepSurge, stepWeight, surgeCadence, type LegAngles, type SplayAngles } from "../gait.ts";
@@ -20,7 +20,7 @@ import { dockPose, isBerthed, launchPose } from "../hangars.ts";
 import { setTeamColor } from "../materials.ts";
 import { drawHullShield, hasHullShield } from "./hullShield.ts";
 import { addStill } from "./kindMesh.ts";
-import { drawFlagship, flagshipFires, flagshipHides, flagshipRing, flagshipShield } from "./porteur.ts";
+import { drawFlagship, flagshipFires, flagshipHides, flagshipParts, flagshipRing, flagshipShield } from "./porteur.ts";
 import { barrelAngle, barrelSpin, spinWeaponOf } from "../barillet.ts";
 import { groundHeight, HSCALE } from "../terrain.ts";
 import type { Entities } from "../entities.ts";
@@ -590,6 +590,8 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
         st.spinA = barrelAngle(st.spinA ?? 0, st.spinV, dt, km.spinW);
       }
     }
+    // vaisseau amiral : une batterie détruite n'est plus là
+    const wrecked = flagship ? e.modViews.get(id)?.down : undefined;
     for (let pi = 0; pi < km.pivots.length; pi++) {
       const p = km.pivots[pi];
       const role = rig ? rig.roles[pi] : 0;
@@ -678,7 +680,7 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
       if (p.tur && wormPitch !== 0) tmpM2.premultiply(tmpM3.makeTranslation(0, -WORM_DROP * Math.max(0, wormPitch / WORM_PITCH) * km.scale * og, 0)).multiply(tmpM3.makeRotationX(wormPitch));
       // droïde : la boule rentre quand il se déploie, les pièces déployées sortent
       const dep = st.dep ?? 0;
-      const vis = p.mode === 1 ? Math.max(0.001, 1 - dep) : p.mode === 2 || p.mode === 3 ? Math.max(0.001, dep) : 1;
+      const vis = p.mode === 1 ? Math.max(0.001, 1 - dep) : p.mode === 2 || p.mode === 3 ? Math.max(0.001, dep) : p.part >= 0 && partDown(wrecked, p.part) ? 0.001 : 1;
       tmpM2.scale(tmpS.set(sc * vis, sc * vis, sc * vis));
       const base = PIV_BASE.copy(tmpM);
       base.scale(tmpS.set(1 / sc, 1 / sc, 1 / sc));
@@ -697,7 +699,7 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
       rings++;
       // dalle de la Cité choisie en sous-sélection : son propre cercle, plus fin et doré, posé sur la dalle
       const sub = e.sub;
-      if (sub && sub.host === id && sub.kind === "dalle" && citeKey(def.key) && e.subRings.count < 4) {
+      if (sub && sub.host === id && sub.kind === "dalle" && citeKey(def.key) && e.subRings.count < e.subRings.instanceMatrix.count) {
         // centre de la dalle : même calcul que slabCenter (game/subSelect.ts), sans objet par image
         const at = slabPlace(sub.index);
         const a = (at.angle * Math.PI) / 180;
@@ -778,6 +780,7 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     }
     // grosse unité endommagée : fumée, puis foyers qui s'allument un à un (places fixes, tirées de son identifiant)
     if (frac < 0.4 && def.radius >= 200) fx.burning(id, x, y, z, km.height, def.radius / TILE, 1 - frac / 0.4, dt, flagship ? flagshipFires(e, km, id) : undefined);
+    if (flagship) flagshipParts(e, id, dt);
     // rayon de construction des ingénieurs (pas de la Souche : ses ouvriers travaillent sur place, voir plus haut)
     if (flags & UF.WORKING && !digging) {
       const aux = buf[o + 8];

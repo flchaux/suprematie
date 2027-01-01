@@ -34,6 +34,7 @@ pub mod avant_postes;
 pub mod batiments;
 pub mod bulle;
 pub mod collecte;
+pub mod composants;
 pub mod croissance;
 pub mod debit;
 pub mod disrupteur;

@@ -17,6 +17,7 @@ import { boxPick } from "./boxPick.ts";
 import type { UnitScreen } from "../render/entities.ts";
 import { flagshipHit } from "../render/entities/porteur.ts";
 import { citeStage, slabAt, SLAB_TOP, type SubSel } from "./subSelect.ts";
+import { partAt } from "./composants.ts";
 
 export function findBuilding(c: GameClient, ref: number): { ref: number; kind: number; owner: number; x: number; y: number } | null {
   const f = c.frame;
@@ -162,6 +163,17 @@ function flagshipUnder(c: GameClient, x: number, y: number): { u: UnitScreen; t:
     if (t >= 0 && (!best || t < best.t)) best = { u, t };
   }
   return best;
+}
+
+/** Composant en service du vaisseau amiral que l'on voit sous le point écran (x, y) : ce vaisseau et le rang du composant (-1 : sa
+ * coque est nue à cet endroit) ; null : pas de vaisseau amiral. */
+export function shipPartUnder(c: GameClient, x: number, y: number): { id: number; k: number } | null {
+  const hit = flagshipUnder(c, x, y);
+  const parts = c.data?.shipParts;
+  if (!hit || !parts) return null;
+  const { u, t } = hit;
+  const { origin: o, direction } = cameraRay(c, c.canvasEl!, x, y);
+  return { id: u.id, k: partAt(parts, c.scene!.entities.modViews.get(u.id)?.down, u.face, { x: o.x - u.x, y: o.y - u.y, z: o.z - u.z }, direction, t) };
 }
 
 /** Vue stratégique : l'icône d'une unité se clique, pas la place de son modèle ; demi-largeur au plus (cases). */

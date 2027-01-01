@@ -83,7 +83,8 @@ pub const RACK_MAKE: i32 = 2;
 pub const RACK_PAUSE: i32 = 3;
 
 /// Ce qui arrête la fabrication (`block`, fiche de la Cité ; `ship_block`, fiche du vaisseau amiral) : rien, recherche
-/// Drones manquante, pause, stock plein, Cité sous l'eau, masse ou énergie manquante pour payer le drone prêt.
+/// Drones manquante, pause, stock plein, Cité sous l'eau, masse ou énergie manquante pour payer le drone prêt, forge du
+/// vaisseau amiral détruite (composants.rs).
 pub const BLOCK_NONE: u8 = 0;
 pub const BLOCK_TECH: u8 = 1;
 pub const BLOCK_PAUSE: u8 = 2;
@@ -91,6 +92,7 @@ pub const BLOCK_FULL: u8 = 3;
 pub const BLOCK_WATER: u8 = 4;
 pub const BLOCK_MASSE: u8 = 5;
 pub const BLOCK_ENERGIE: u8 = 6;
+pub const BLOCK_BROKEN: u8 = 7;
 
 /// Soute à drones d'une sorte d'unité : drones emportés (sans la recherche Essaims ; la Cité : son stock de départ),
 /// drones tirés par salve et portée (cases). None : elle n'en tire pas.
@@ -232,7 +234,9 @@ pub fn block(w: &World, k: usize, s: usize) -> u8 {
 pub fn ship_block(w: &World, s: usize) -> u8 {
     let p = w.units.owner[s];
     let c = &w.units.cold[s];
-    if c.rack_pause {
+    if composants::down(w, s, composants::FORGE) {
+        BLOCK_BROKEN
+    } else if c.rack_pause {
         BLOCK_PAUSE
     } else if c.rack >= rack(w, p, w.units.kind[s]) {
         BLOCK_FULL
@@ -403,7 +407,7 @@ fn nearest(w: &World, owner: u8, x: i32, y: i32, not: u32) -> Option<usize> {
 
 /// Lance le drone `p` de son point d'arrivée vers l'unité `o` : nouveau vol, à la vitesse de l'arme.
 fn relaunch(w: &World, p: &mut Projectile, o: usize) {
-    let (nx, ny) = (w.units.x[o], w.units.y[o]);
+    let (nx, ny) = take_aim(w, p, o);
     let per_tick = (WEAPONS[W_DRONE].speed * TILE / 20).max(1);
     p.x0 = p.tx;
     p.y0 = p.ty;
@@ -413,8 +417,15 @@ fn relaunch(w: &World, p: &mut Projectile, o: usize) {
     p.target = w.unit_id(o);
     p.tx = nx;
     p.ty = ny;
-    p.h1 = crate::combat::shot_height(w, p.target);
+    p.h1 = crate::combat::shot_height(w, p.target) + composants::height(p.part);
     p.gun = GUN_BOUNCE;
+}
+
+/// Point où va le drone `p` pour frapper l'unité `o` : son centre, ou un composant si c'est un vaisseau amiral.
+fn take_aim(w: &World, p: &mut Projectile, o: usize) -> (i32, i32) {
+    let (part, x, y) = composants::aim(w, p.owner, p.src, W_DRONE, p.tx, p.ty, w.unit_id(o)).unwrap_or((0, w.units.x[o], w.units.y[o]));
+    p.part = part;
+    (x, y)
 }
 
 /// Drone dont la cible a disparu en vol : il prend l'ennemi le plus proche à DRONE_RETARGET cases de son point visé ;
@@ -422,7 +433,7 @@ fn relaunch(w: &World, p: &mut Projectile, o: usize) {
 pub fn retarget(w: &World, p: &mut Projectile) {
     match nearest(w, p.owner, p.tx, p.ty, NONE) {
         Some(o) => {
-            let (nx, ny) = (w.units.x[o], w.units.y[o]);
+            let (nx, ny) = take_aim(w, p, o);
             let per_tick = (WEAPONS[W_DRONE].speed * TILE / 20).max(1);
             p.total = p.total.saturating_add((dist(p.tx, p.ty, nx, ny) / per_tick) as u16);
             p.target = w.unit_id(o);
@@ -450,9 +461,10 @@ pub fn strike(w: &mut World, p: &mut Projectile) -> bool {
         hit = true;
         spent = dmg;
     } else if let Some(u) = w.unit(p.target).filter(|&u| w.units.hp[u] > 0) {
-        let r = crate::ameliorations::radius(&w.units, u) + 96;
-        if dist2(w.units.x[u], w.units.y[u], p.tx, p.ty) <= (r as i64) * (r as i64) {
-            let life = |w: &World| if w.units.alive[u] && w.units.hp[u] > 0 { w.units.hp[u] + w.units.cold[u].shield } else { 0 };
+        if crate::combat::on_target(w, u, p.tx, p.ty) {
+            // (vaisseau amiral : ses composants ont leurs points de vie)
+            let parts = |w: &World| if w.units.kind[u] == U_L_AMIRAL { composants::total(w, u) } else { 0 };
+            let life = |w: &World| if w.units.alive[u] && w.units.hp[u] > 0 { w.units.hp[u] + w.units.cold[u].shield + parts(w) } else { 0 };
             let before = life(w);
             crate::combat::damage_unit(w, u, dmg, p.owner);
             hit = true;

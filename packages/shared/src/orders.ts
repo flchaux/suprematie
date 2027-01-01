@@ -108,6 +108,9 @@ export const O = {
   DRONE_ITEM: 106,
   /** Anciens : hangars du vaisseau amiral (sim legataires/porteur.rs, `set`) : [réglage (HANGAR), n, unités…] */
   L_HANGAR: 107,
+  /** Anciens : ce que visent les tirs du joueur sur un vaisseau amiral ennemi (sim legataires/composants.rs, `designate`) :
+   * [vaisseau, désignation : composant, sorte, toutes les armes ou coque (codes de `GameData.shipParts`), -1 : rien] */
+  L_PART: 108,
   /** déplacer des constructions prévues (fantômes) : [dx, dy (cases), n, puis type, x, y, direction (octet de pose) par plan] */
   MOVE_PLANS: 79,
   /** commandant, ingénieurs : demande de ravitaillement, quantité d'un objet à garder dans la soute (0 : retirer) : [objet, quantité, n, unités…] */
@@ -386,6 +389,11 @@ export const HANGAR = { AUTO: 0, OUT: 1, IN: 2 } as const;
 /** Anciens : réglage `mode` (HANGAR) des hangars des vaisseaux amiraux `ids`. */
 export function hangarMode(mode: number, ids: number[]): Cmd {
   return [O.L_HANGAR, mode | 0, ids.length, ...ids.map((x) => x | 0)];
+}
+/** Anciens : les tirs du joueur sur le vaisseau amiral ennemi `ship` visent `code` (un composant, 64 + sa sorte, 100 toutes les
+ * armes, 101 la coque ; -1 : rien en particulier). */
+export function aimPart(ship: number, code: number): Cmd {
+  return [O.L_PART, ship | 0, code | 0];
 }
 /** Anciens : les navettes `ids` étudient l'artefact `art` (référence du bâtiment). */
 export function study(ids: number[], art: number, queue = false): Cmd {

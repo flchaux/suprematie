@@ -103,6 +103,13 @@ describe("wiki : pages", () => {
     expect(renderRoute(d, state(), { page: "ressource", key: "nope" })).toContain("introuvable");
   });
 
+  it("liste les composants du vaisseau amiral, et d'aucune autre unité", () => {
+    const html = renderRoute(d, state(), { page: "unite", key: "l_amiral" });
+    for (const k of d.shipParts!.kinds) expect(html, k.key).toContain(k.plural);
+    expect(html.match(/Composants<\/h2>/g)).toHaveLength(1);
+    expect(renderRoute(d, state(), { page: "unite", key: "l_prisme" })).not.toContain("Composants</h2>");
+  });
+
   it("a un tableau de correspondance pour chaque produit fabriqué", () => {
     for (const race of MAKERS) {
       const html = renderRoute(d, state(race), { page: "production" });

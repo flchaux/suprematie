@@ -56,7 +56,8 @@ pub fn into_building(w: &mut World, id: u32, b: usize) {
 
 /// L'unité `id` monte à bord de l'unité `carrier` (vaisseau amiral des Anciens : elle y prend la dernière place).
 pub fn board(w: &mut World, id: u32, carrier: usize) {
-    let place = if w.units.kind[carrier] == U_L_AMIRAL { w.units.cold[carrier].cargo.len() } else { 0 };
+    let c = &w.units.cold[carrier];
+    let place = if w.units.kind[carrier] == U_L_AMIRAL { crate::legataires::porteur::slot_at(c.parts_down, c.cargo.len() - 1) + 1 } else { 0 };
     let src = unit_src(w, carrier) | berth(place);
     let (x, y) = (w.units.x[carrier], w.units.y[carrier]);
     w.ev(EV_UNIT_IN, id as i32, src, x, y);

@@ -1,9 +1,12 @@
 // Rendu des entités : le vaisseau amiral des Anciens et ses vaisseaux d'attaque (règles : sim/src/legataires/porteur.rs ;
 // poses : render/hangars.ts). Ceux qui sont à bord se voient garés dans ses hangars, aux premières places ; un départ ou une
 // rentrée suit la place que la simulation annonce, depuis la pose du vaisseau amiral à chaque image (`Entities.hosts`). Son
-// bouclier ne se voit que quand il encaisse un coup : le reste du temps, rien ne voile ses détails. Il disparaît quand la
-// caméra passe à travers lui.
+// bouclier ne se voit que quand il encaisse un coup : le reste du temps, rien ne voile ses détails. Ses composants détruits
+// brûlent ou fument, ceux que visent nos tirs ont un anneau doré (sim/src/legataires/composants.rs). Il disparaît quand la caméra
+// passe à travers lui.
 import * as THREE from "three/webgpu";
+import { berthSlot, partDown } from "@supreme/shared";
+import { AIM_NONE, covers, gripOf } from "../../game/composants.ts";
 import { buildModelSteps, unitSize } from "../../models/generator.ts";
 import { UNIT_MODELS } from "../../../../../assets/models/units.ts";
 import type { Entities, UnitScreen } from "../entities.ts";
@@ -21,6 +24,18 @@ const CLEAR = 1.5;
 const NEAR = 4;
 /** Vaisseaux amiraux sélectionnés à la fois, au plus. */
 const RINGS = 32;
+/** Feu d'un composant détruit, par sorte : taille et hauteur au-dessus de sa place (cases), flammes ou fumée seule. */
+const BURN: Record<string, { size: number; up: number; flames: boolean }> = {
+  rayon: { size: 1.1, up: 0.6, flames: true },
+  batterie: { size: 0.8, up: 0.1, flames: true },
+  canon: { size: 0.6, up: 0.3, flames: false },
+  tourelle: { size: 0.6, up: 0.3, flames: false },
+  forge: { size: 1.1, up: 0.1, flames: true },
+  hangar: { size: 1.3, up: 0.1, flames: true },
+  bouclier: { size: 1.4, up: 0, flames: true },
+  propulseur: { size: 1.1, up: 0.9, flames: true },
+  passerelle: { size: 1, up: 0.5, flames: true },
+};
 
 const AT = new THREE.Matrix4();
 const Q = new THREE.Quaternion();
@@ -140,10 +155,35 @@ export function drawFlagship(e: Entities, kind: number, id: number, km: KindMesh
   let busy = 0;
   for (const b of e.boarding) if (b.berth && b.berth.host === h && simT - b.t0 < b.dur) busy |= 1 << b.berth.slot;
   const k = wing.scale;
-  for (let i = 0; i < aboard && i < paths.length; i++) {
-    if (busy & (1 << i)) continue;
-    const p = parkPose(paths[i], h, POSE);
+  for (let i = 0; i < aboard; i++) {
+    // (un hangar détruit : elles se rangent toutes dans l'autre)
+    const slot = berthSlot(view?.down, i);
+    if (slot >= paths.length || busy & (1 << slot)) continue;
+    const p = parkPose(paths[slot], h, POSE);
     AT.compose(V.set(p.x, p.y, p.z), Q.setFromAxisAngle(UP, Math.PI / 2 - p.dir), S.set(k, k, k));
     addStill(wing, AT, k, team);
+  }
+}
+
+/** Composants du vaisseau amiral `id`, dessiné à cette image : ceux qui sont détruits brûlent ou fument, un anneau doré entoure
+ * ceux que visent nos tirs (`ModView.down`, `ModView.aim`). */
+export function flagshipParts(e: Entities, id: number, dt: number): void {
+  const t = e.data.shipParts;
+  const h = e.hosts.get(id);
+  const view = e.modViews.get(id);
+  if (!t || !h || (!view?.down && view?.aim === undefined)) return;
+  const c = Math.cos(h.yaw), s = Math.sin(h.yaw);
+  for (let k = 0; k < t.parts.length; k++) {
+    const lost = partDown(view.down, k);
+    if (!lost && !covers(t, view.aim ?? AIM_NONE, k)) continue;
+    const p = t.parts[k];
+    const x = h.x + (p[1] * s - p[2] * c) / 256, y = h.y + p[3] / 256, z = h.z + (p[1] * c + p[2] * s) / 256;
+    if (lost) {
+      const b = BURN[t.kinds[p[0]].key];
+      if (b) e.effects.wreckedPart(x, y + b.up, z, b.size, b.flames, dt);
+    } else if (e.subRings.count < e.subRings.instanceMatrix.count) {
+      const r = gripOf(t, k) / 256;
+      e.subRings.setMatrixAt(e.subRings.count++, AT.makeScale(r, 1, r).setPosition(x, y, z));
+    }
   }
 }

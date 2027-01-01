@@ -158,6 +158,22 @@ pub fn weapons_of(w: &World, s: usize) -> ([u8; MAX_GUNS], usize) {
     (v, n)
 }
 
+/// Canons de l'unité `s` en état de tirer, et leur nombre : ceux de `weapons_of`, sans ceux que le vaisseau amiral des
+/// Anciens a perdus (legataires/composants.rs).
+pub fn live_weapons(w: &World, s: usize) -> ([u8; MAX_GUNS], usize) {
+    let (mut v, n) = weapons_of(w, s);
+    let down = w.units.cold[s].parts_down;
+    if down == 0 {
+        return (v, n);
+    }
+    let mut left = 0;
+    for k in (0..n).filter(|k| down >> k & 1 == 0) {
+        v[left] = v[k];
+        left += 1;
+    }
+    (v, left)
+}
+
 /// Arme donnée par l'amélioration `m` à une unité `kind` : (rang de l'arme remplacée, arme).
 pub fn mod_weapon(kind: u16, m: u8) -> Option<(usize, u8)> {
     Some(match (kind, m) {
@@ -211,7 +227,7 @@ pub fn attack_range(w: &World, s: usize, target: u32) -> i32 {
         return WEAPONS[spitter_weapon(w.units.cold[s].lvl) as usize].range;
     }
     let layers = crate::combat::target_mask(w, target);
-    let (v, n) = weapons_of(w, s);
+    let (v, n) = live_weapons(w, s);
     let first = &WEAPONS[v[0] as usize];
     if first.mask & layers != 0 && crate::troupeau::closes_in(w, s) {
         return first.range;
@@ -233,7 +249,7 @@ pub fn attack_min_range(w: &World, s: usize, target: u32) -> i32 {
     if layers == M_AIR {
         return 0;
     }
-    let (v, n) = weapons_of(w, s);
+    let (v, n) = live_weapons(w, s);
     if crate::troupeau::closes_in(w, s) {
         return WEAPONS[v[0] as usize].min_range;
     }
@@ -252,6 +268,8 @@ pub fn speed(w: &World, s: usize) -> i32 {
     let base = if w.units.kind[s] == U_ARK { base * crate::convoi::tow_pct(w, s) / 100 } else { base };
     // Chimère : crocs
     let base = if w.units.kind[s] == U_CHIMERA { crate::chimere::speed(w, s, base) } else { base };
+    // vaisseau amiral des Anciens : ses propulseurs
+    let base = if w.units.kind[s] == U_L_AMIRAL { base * crate::legataires::composants::speed_pct(w, s) / 100 } else { base };
     // sous le champ de stase d'une Cité ennemie : ralentie
     let base = if w.cites.is_empty() { base } else { crate::legataires::bulle::stasis(w, s, base) };
     // Cité des Anciens : Moteurs renforcés
@@ -322,6 +340,10 @@ pub fn unit_shield(w: &World, s: usize) -> (i32, i32) {
     if w.units.kind[s] == U_SHIELD_CART {
         return crate::bouclier::bubble(mods);
     }
+    // vaisseau amiral des Anciens : rien sans son générateur
+    if w.units.kind[s] == U_L_AMIRAL && crate::legataires::composants::down(w, s, crate::legataires::composants::BOUCLIER) {
+        return (0, 0);
+    }
     // Cité (posée ou en vol) : bulle de ses évolutions (celles de la Cité posée), plus ses dalles de défense
     if crate::legataires::is_cite(w.units.kind[s]) {
         let base = fitted(mods).find(|d| d.shield.1 > 0).map_or((udef(U_CITE).shield_r, udef(U_CITE).shield_hp), |d| d.shield);
@@ -342,6 +364,8 @@ pub fn unit_radar(w: &World, s: usize) -> i32 {
     let base = udef(w.units.kind[s]).radar;
     let mods = w.units.cold[s].mods;
     match w.units.kind[s] {
+        // (le radar du vaisseau amiral des Anciens est à sa passerelle)
+        U_L_AMIRAL if crate::legataires::composants::down(w, s, crate::legataires::composants::PASSERELLE) => 0,
         _ if mods == 0 => base,
         U_ARK if has(mods, M_RADAR) && crate::convoi::in_service(w, s, SLOT_SUPPORT) => ARK_RADAR,
         U_ARK | U_CH_HOLD => base,
