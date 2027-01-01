@@ -10,6 +10,7 @@ import { depositSample, groundColor, loadGroundTextures, setBiomeTextures, setDe
 import { biomeMap, groundChain, rockWeight, type BiomeMap, type BiomePair } from "./biomes.ts";
 import { habillageTexels } from "./habillage.ts";
 import { habillageTexture, setHabillageTexture } from "./habillageNode.ts";
+import { groundInfoTexture, packGroundInfo, setGroundInfoTexture } from "./groundBlend.ts";
 import { Deposits, depositMask, fillDepositMask } from "./deposits.ts";
 import { buildLava, lavaTime } from "./lava.ts";
 
@@ -103,6 +104,10 @@ export class Terrain {
   biomeTex: THREE.DataTexture[] = [];
   /** carte de l'habillage des modèles (voir habillageTexels) */
   habillageTex!: THREE.DataTexture;
+  /** grille des sommets du sol (hauteur, chaîne, roche) : pied des artefacts fondu dans le sol (groundBlend.ts) */
+  groundInfoTex!: THREE.DataTexture;
+  /** hauteur de chaque sommet du sol, en unités de la carte */
+  private vertexH = new Float32Array(0);
   /** sommets du sol : une case sur `step`, `nx` par ligne */
   private step = 1;
   private nx = 0;
@@ -153,6 +158,11 @@ export class Terrain {
         idx[o++] = d;
       }
     }
+    // pied des artefacts fondu dans le sol : hauteur, chaîne et roche de chaque sommet, lus sous le modèle
+    this.vertexH = new Float32Array(nx * nz);
+    for (let k = 0; k < nx * nz; k++) this.vertexH[k] = pos[k * 3 + 1] / HSCALE;
+    this.groundInfoTex = groundInfoTexture(packGroundInfo(this.vertexH, gnd, new Uint8Array(nx * nz * 4)), nx, nz);
+    setGroundInfoTexture(this.groundInfoTex, nx, nz, step, HSCALE);
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
@@ -333,6 +343,9 @@ export class Terrain {
     const vi0 = Math.max(0, Math.floor((i0 * C) / this.step)), vi1 = Math.min(this.nx, Math.ceil((i1 * C) / this.step) + 1);
     const vj0 = Math.max(0, Math.floor((j0 * C) / this.step)), vj1 = Math.min(nz, Math.ceil((j1 * C) / this.step) + 1);
     for (let j = vj0; j < vj1; j++) for (let i = vi0; i < vi1; i++) this.groundVertex(bm, i, j, gnd.array as Float32Array, col.array as Float32Array);
+    const info = this.groundInfoTex.image.data as Uint8Array;
+    for (let j = vj0; j < vj1; j++) packGroundInfo(this.vertexH, gnd.array as Float32Array, info, j * this.nx + vi0, j * this.nx + vi1);
+    this.groundInfoTex.needsUpdate = true;
     gnd.needsUpdate = true;
     col.needsUpdate = true;
   }

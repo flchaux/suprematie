@@ -5,13 +5,15 @@
 # mâchoires entrouvertes, carénages à panneaux et bandes jaunes, petits ailerons en étoile à l'arrière, tuyères ; entre
 # les réacteurs, l'arc d'énergie qui les liait ; deux longs câbles qui tiraient un minuscule habitacle ouvert (baquet au
 # nez arrondi, siège, manettes, tableau de bord).
-# Épave : le réacteur sud (-y) s'est planté de biais, la prise d'air enfouie dans un tas de sable au bout du sillon
-# qu'il a labouré, la tuyère dressée vers le ciel ; sa mâchoire inférieure arrachée gît plus loin. Le réacteur nord est
-# couché sur le flanc dans son propre sillon peu profond. L'arc d'énergie crépite encore entre les deux. L'habitacle,
-# renversé sur le côté un peu plus loin (+x), reste attaché au bout des câbles détendus qui serpentent dans le sable.
+# Épave : le réacteur sud (-y) s'est planté de biais, la prise d'air enfouie dans le sol,
+# la tuyère dressée vers le ciel ; sa mâchoire inférieure arrachée gît plus loin. Le réacteur nord est
+# couché sur le flanc, à demi enfoncé. L'arc d'énergie crépite encore entre les deux. L'habitacle,
+# renversé sur le côté un peu plus loin (+x), reste attaché au bout des câbles détendus qui serpentent au sol.
+# Sans sol (ni sillons, ni tas, ni dunes, ni rides, ni pierres, ni plaques ou boulons épars) : posé tel quel sur tous
+# les biomes ; les réacteurs plongent sous z = 0, dans le terrain, et le jeu fond leur pied dans la couleur du sol.
 # Pièces : réacteurs (corps tourné, mâchoires, grille et cône d'entrée, bagues, bandes, plaques, boulons, ailerons,
 # mâts de l'arc, tuyère, attaches de câble), arc d'énergie, câbles, habitacle (baquet, nez jaune, siège, manettes,
-# tableau, pare-brise, propulseur arrière, patins), sol (nappe du sillon, tas, dunes, rides de vent), pierres, débris.
+# tableau, pare-brise, propulseur arrière, patins), débris (mâchoire, aileron).
 #
 # Chaque réacteur est décrit dans son propre repère (axe x, prise d'air vers -x, tuyère vers +x, axe en z = 0) et posé
 # par EA() ou EB() : roulis, tangage, lacet, puis déplacement. Les fonctions px/py/pz donnent la position d'un point
@@ -134,7 +136,7 @@ ZC = 0.34
 def EC(m) = m | rot(RC, 0, 0) | rot(0, 0, WC) | move(XC, YC, ZC)
 habitacle = EC(union([coque(_baquet), jaune(_nez), sombre([_fondH] + _siege + _manettes + _patins + _attH), noir([_tableau] + _propu), ambre(_voyants), vitre(_pare), rouge(_bandes), metal(_ailettes)]))
 
-# ---- câbles : des attaches arrière des réacteurs au nez de l'habitacle, détendus dans le sable ----
+# ---- câbles : des attaches arrière des réacteurs au nez de l'habitacle, détendus au sol ----
 LAX = px(2.05, -0.64, -0.08, RA, PA, WA, XA)
 LAY = py(2.05, -0.64, -0.08, RA, PA, WA, YA)
 LAZ = pz(2.05, -0.64, -0.08, RA, PA, ZA)
@@ -149,18 +151,6 @@ C2Y = py(-0.62, -0.36, 0.1, RC, 0, WC, YC)
 C2Z = pz(-0.62, -0.36, 0.1, RC, 0, ZC)
 cables = sombre([tube(nurbs([(LAX, LAY, LAZ), (LAX + 0.3, LAY - 0.05, 0.08), (1.3, 0.55, 0.06), (1.9, 0.95, 0.06), (2.5, 1.2, 0.06), (2.95, 0.95, 0.06), (C1X - 0.35, C1Y + 0.1, 0.07), (C1X, C1Y, C1Z)], segs=seg(40)), r=0.032), tube(nurbs([(LBX, LBY, LBZ), (LBX + 0.12, LBY + 0.02, LBZ - 0.6), (LBX + 0.35, LBY + 0.05, 0.07), (1.4, -0.55, 0.06), (2.0, -0.95, 0.06), (2.6, -0.55, 0.06), (C2X - 0.4, C2Y - 0.2, 0.06), (C2X, C2Y, C2Z)], segs=seg(40)), r=0.032)])
 
-# ---- sol : nappe du sillon labouré par le réacteur sud, tas au bout, sillon léger du réacteur nord, dunes, rides ----
-YF = -1.0
-# hauteur du sol en (x, y) (écrite en entier : la nappe l'évalue à chaque sommet, sans appel de fonction)
-def hs(x, y) = (1 - pow(x / 5, 8)) * (1 - pow(y / 2.5, 8)) * (0.12 + (0.13 * pow(2.718, -pow((abs(y - YF - 0.07 * (x + 1)) - 0.55) / 0.17, 2)) - 0.13 * pow(2.718, -pow((y - YF - 0.07 * (x + 1)) / 0.3, 2))) / (1 + pow(2.718, -5 * (x + 3.4))) / (1 + pow(2.718, -4 * (3.0 - x))) + 0.72 * pow(2.718, -(pow((x + 3.6) / 1.3, 2) + pow((y - YF + 0.1) / 1.1, 2)) / 0.4) + (0.08 * pow(2.718, -pow((abs(y - YA) - 0.66) / 0.16, 2)) - 0.06 * pow(2.718, -pow((y - YA) / 0.3, 2))) / (1 + pow(2.718, -5 * (x + 4.3))) / (1 + pow(2.718, -4 * (2.6 - x))) + 0.22 * pow(2.718, -(pow(x - 3.9, 2) + pow(y + 0.15, 2)) / 0.3) + 0.32 * pow(2.718, -(pow(x - 4.0, 2) + pow(y - 2.0, 2)) / 0.81) + 0.28 * pow(2.718, -(pow(x + 4.0, 2) + pow(y - 2.2, 2)) / 0.64) + 0.24 * pow(2.718, -(pow(x - 0.3, 2) + pow(y + 2.3, 2)) / 0.81) + 0.03 * sin(2.6 * x + 1.1 * y) * sin(1.7 * y - 0.6 * x) + 0.018 * sin(7.5 * x + 2.5 * y)) - 0.1
-NSX = max(24, round(72 * D))
-NSY = max(12, round(36 * D))
-_XS = [-4.97 + 9.94 * i / NSX for i in range(NSX + 1)]
-def rang(y) = [(x, y, (1 - pow(x / 5, 8)) * (1 - pow(y / 2.5, 8)) * (0.12 + (0.13 * pow(2.718, -pow((abs(y - YF - 0.07 * (x + 1)) - 0.55) / 0.17, 2)) - 0.13 * pow(2.718, -pow((y - YF - 0.07 * (x + 1)) / 0.3, 2))) / (1 + pow(2.718, -5 * (x + 3.4))) / (1 + pow(2.718, -4 * (3.0 - x))) + 0.72 * pow(2.718, -(pow((x + 3.6) / 1.3, 2) + pow((y - YF + 0.1) / 1.1, 2)) / 0.4) + (0.08 * pow(2.718, -pow((abs(y - YA) - 0.66) / 0.16, 2)) - 0.06 * pow(2.718, -pow((y - YA) / 0.3, 2))) / (1 + pow(2.718, -5 * (x + 4.3))) / (1 + pow(2.718, -4 * (2.6 - x))) + 0.22 * pow(2.718, -(pow(x - 3.9, 2) + pow(y + 0.15, 2)) / 0.3) + 0.32 * pow(2.718, -(pow(x - 4.0, 2) + pow(y - 2.0, 2)) / 0.81) + 0.28 * pow(2.718, -(pow(x + 4.0, 2) + pow(y - 2.2, 2)) / 0.64) + 0.24 * pow(2.718, -(pow(x - 0.3, 2) + pow(y + 2.3, 2)) / 0.81) + 0.03 * sin(2.6 * x + 1.1 * y) * sin(1.7 * y - 0.6 * x) + 0.018 * sin(7.5 * x + 2.5 * y)) - 0.1) for x in _XS]
-sol = sable(sheet([rang(-2.47 + 4.94 * j / NSY) for j in range(NSY + 1)], t=0.06) | smooth(angle=70))
 
-# ---- pierres et débris ----
-_cail = icosphere(1, subdiv=floor(D))
-pierres = pierre([_cail | scale(0.06 + 0.12 * rand(i, 11), 0.05 + 0.09 * rand(i, 12), 0.04 + 0.06 * rand(i, 13)) | rot(0, 0, 360 * rand(i, 14)) | move(x, y, hs(x, y)) for (i, x, y) in [(k, -4.7 + 9.4 * rand(k, 15), -2.3 + 4.6 * rand(k, 16)) for k in range(8 + floor(D) * 12)]])
-# la mâchoire inférieure du réacteur sud, arrachée ; un aileron cassé ; plaques, tronçon de tuyau, boulons
-debris = union([coque(_coqueM | rot(180, 0, 0) | rot(150, 0, 0) | rot(0, 0, 90) | move(-0.6, -1.62, 0.1)), sombre(_doublure | rot(180, 0, 0) | rot(150, 0, 0) | rot(0, 0, 90) | move(-0.6, -1.62, 0.1)), coque(_aileron | move(-1.6, 0, -0.6) | rot(-86, 0, 0) | rot(0, 0, -60) | move(0.6, 1.75, 0.06)), coque([box(0.22 + 0.2 * rand(i, 21), 0.14 + 0.14 * rand(i, 22), 0.035) | bevel(vertical, 0.02) | rot(30 * rand(i, 23) - 15, 30 * rand(i, 24) - 15, 360 * rand(i, 25)) | move(x, y, hs(x, y) + 0.02) for (i, x, y) in [(0, -2.6, 0.2), (1, -0.4, 0.15), (2, 0.8, -1.95), (3, 1.9, 0.3), (4, 2.6, -1.4), (5, -3.6, -0.05), (6, 0.2, 2.05), (7, 2.3, 1.9)]]), metal([box(0.25 + 0.15 * rand(i, 31), 0.12, 0.03) | rot(0, 20 * rand(i, 32) - 10, 360 * rand(i, 33)) | move(x, y, hs(x, y) + 0.02) for (i, x, y) in [(0, -1.2, -2.05), (1, 1.2, 1.5), (2, 3.0, 1.65), (3, -4.2, 0.6)]]), sombre([cyl(0.07, 0.8, segs=seg(10), axis="x") | rot(0, 6, 25) | move(1.5, -1.7, 0.06), torus(0.12, 0.03, segs=seg(12), rings=seg(6)) | rot(70, 0, 20) | move(2.9, -2.0, 0.08)]), acier([box(0.05, 0.05, 0.04) | rot(0, 0, 360 * rand(i, 41)) | move(-3.5 + 7 * rand(i, 42), -1.9 + 3.8 * rand(i, 43), hs(-3.5 + 7 * rand(i, 42), -1.9 + 3.8 * rand(i, 43)) + 0.02) for i in range(4 + floor(D) * 12)])])
+# ---- débris : la mâchoire inférieure du réacteur sud, arrachée ; un aileron cassé ----
+debris = union([coque(_coqueM | rot(180, 0, 0) | rot(150, 0, 0) | rot(0, 0, 90) | move(-0.6, -1.62, 0.1)), sombre(_doublure | rot(180, 0, 0) | rot(150, 0, 0) | rot(0, 0, 90) | move(-0.6, -1.62, 0.1)), coque(_aileron | move(-1.6, 0, -0.6) | rot(-86, 0, 0) | rot(0, 0, -60) | move(0.6, 1.75, 0.06))])

@@ -4,6 +4,7 @@ import { attribute, mix, uniform, float, vec3, step, clamp, positionView, normal
 import { fogFactor, applyFog } from "./fog.ts";
 import { modelTexture } from "./textures.ts";
 import { applyHabillage, type HabOpts } from "./habillageNode.ts";
+import { groundBlend } from "./groundBlend.ts";
 
 type N = ReturnType<typeof float>;
 
@@ -68,13 +69,14 @@ export function isVeil(name: string): boolean {
  * `texScale` : répétitions de la texture par unité du repère du modèle (0 : sans texture).
  * `hab` : habillage selon le biome (neige, sable, mousse… voir habillageNode.ts), seulement avec la texture.
  * `veil` : membrane translucide (voir `isVeil`).
+ * `blend` : pied fondu dans le sol (Model.fondu, render/groundBlend.ts) : un shader de plus, partagé par ces modèles.
  * `own` : matériau propre au maillage, que l'appelant peut modifier (fantômes transparents). Sinon le matériau est
  * partagé par tous les modèles de la même variante (avec ou sans texture, avec ou sans habillage) : les couleurs par
  * instance sont des attributs de la géométrie, l'échelle de la texture et l'habillage des uniformes lus dans le
  * maillage dessiné. Un matériau par sorte d'entité faisait construire et compiler son shader à la première
  * apparition de la sorte : voir une base ennemie pour la première fois en compilait des dizaines dans la même image.
  */
-export function teamInstancedMesh(geometry: THREE.BufferGeometry, max: number, texScale = 0, hab: HabOpts | null = null, own = false, veil = false): TeamMesh {
+export function teamInstancedMesh(geometry: THREE.BufferGeometry, max: number, texScale = 0, hab: HabOpts | null = null, own = false, veil = false, blend = false): TeamMesh {
   const team = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3);
   team.setUsage(THREE.DynamicDrawUsage);
   const accent = new THREE.InstancedBufferAttribute(new Float32Array(max * 3).fill(0.6), 3);
@@ -83,10 +85,10 @@ export function teamInstancedMesh(geometry: THREE.BufferGeometry, max: number, t
   const withHab = tex && !!hab && hab.k > 0;
   // habillage d'une unité terrestre (hauteur du modèle) ou d'un bâtiment : deux shaders
   const habUnit = withHab && (hab.unitH ?? 0) > 0;
-  const key = `${tex}|${withHab}|${habUnit}|${veil}`;
+  const key = `${tex}|${withHab}|${habUnit}|${veil}|${blend}`;
   let mat = own ? null : sharedMats.get(key);
   if (!mat) {
-    mat = teamMaterial(tex, withHab, habUnit);
+    mat = teamMaterial(tex, withHab, habUnit, blend);
     if (veil) {
       mat.transparent = true;
       mat.opacity = VEIL_OPACITY;
@@ -150,7 +152,7 @@ function edgeWear(edge: N, layer: N, scale: N, amount: N): N {
   return onEdge.add(chips).mul(industrial).mul(amount) as unknown as N;
 }
 
-function teamMaterial(tex: boolean, withHab: boolean, habUnit: boolean): THREE.MeshStandardNodeMaterial {
+function teamMaterial(tex: boolean, withHab: boolean, habUnit: boolean, blend = false): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.65, metalness: 0.25 });
   const vcol = attribute("color", "vec3");
   // matière par pièce (attribut « mat ») : blindage peint, métal nu, métal sombre, peinture de danger,
@@ -232,9 +234,21 @@ function teamMaterial(tex: boolean, withHab: boolean, habUnit: boolean): THREE.M
     const grad = sign(det).mul(r1.mul(dFdx(h)).add(r2.mul(dFdy(h))));
     mat.normalNode = normalize(abs(det).mul(normalView).sub(grad));
   }
+  let emissive = vcol.mul(glow).mul(float(1.6)).add(acol.mul(isOre).mul(float(0.9))).mul(fog);
+  if (blend) {
+    // pied fondu dans le sol (render/groundBlend.ts) : près du terrain, la couleur du sol sous le point, mate, sans
+    // lueur ni occlusion, éclairée comme une face du haut ; au contact, le modèle a la couleur du sol
+    const g = groundBlend();
+    base = mix(base, g.color, g.f);
+    mat.metalnessNode = mix((mat.metalnessNode ?? metal) as unknown as N, float(0), g.f);
+    mat.roughnessNode = mix((mat.roughnessNode ?? rough) as unknown as N, float(0.95), g.f);
+    mat.aoNode = mix(ao, float(1), g.f);
+    mat.normalNode = normalize(mix((mat.normalNode ?? normalView) as unknown as THREE.Node<"vec3">, g.upView, g.f));
+    emissive = emissive.mul(float(1).sub(g.f));
+  }
   mat.colorNode = applyFog(base as unknown as Parameters<typeof applyFog>[0], fog);
   // pièces lumineuses : au-delà de 1 pour nourrir le halo (bloom)
-  mat.emissiveNode = vcol.mul(glow).mul(float(1.6)).add(acol.mul(isOre).mul(float(0.9))).mul(fog);
+  mat.emissiveNode = emissive;
   return mat;
 }
 

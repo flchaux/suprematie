@@ -5,7 +5,9 @@
 # s'est fichée dans un amas de terre et de croûte brisée, la queue reste levée. Dix plaques de carapace se chevauchent
 # comme des tuiles (bord arrière évasé, dentelé, cerclé de rouille), hérissées de rangées d'épines recourbées vers la
 # queue ; orifices lumineux sur les flancs, pustules et sacs translucides acides, pattes repliées ou dressées, deux
-# tentacules échappés au sol, deux mandibules qui sortent de la terre, sillon et talus labourés derrière.
+# tentacules échappés au sol, deux mandibules dressées devant la tête.
+# Sans sol (ni sillon, ni talus, ni terre amoncelée, ni croûte) : posée telle quelle sur tous les biomes ; la tête et le
+# ventre plongent sous z = 0, dans le terrain, et le jeu fond leur pied dans la couleur du sol.
 # Pièces :
 #   chair        corps mou (loft), visible entre les plaques et sous le ventre
 #   plaques      carapace : dix plaques en tuiles (sheet), nervures : bandes de rouille et bords arrière
@@ -13,9 +15,8 @@
 #   bourrelets, orifices    orifices des flancs (bourrelet de chitine, lueur acide)
 #   sacs, pustules          sacs translucides sous la queue et au bas des flancs, pustules sur le dos
 #   pattes, tentacules, mandibules
-#   sillon, talus, mottes, amas, dalles   sol labouré, talus le long des flancs, terre et croûte brisée à la tête
 # Repère du corps (fonction pose) : axe x de la queue (0) à la tête (11), y en travers, z vers le haut ; pose() le roule
-# de 7°, le pique de 19° nez en bas et l'enfonce. Les pattes, les tentacules, les mandibules et le sol sont placés
+# de 7°, le pique de 19° nez en bas et l'enfonce. Les pattes, les tentacules et les mandibules sont placés
 # directement dans le repère du modèle.
 
 def pose(m) = m | rot(7, 0, 0) | move(-5.4, 0, 0) | rot(0, 19, 0) | scale(0.88, 0.88, 0.88) | move(0.4, 0, 0.78)
@@ -54,20 +55,7 @@ _PA = [(0.6, -1.5, 0.5, 0.2, -2.6, 1.7, -0.9, -3.2, 0.0), (1.8, -1.5, 0.3, 1.6, 
 pattes = sombre([patte(ax, ay, az, kx, ky, kz, fx, fy, fz) for (ax, ay, az, kx, ky, kz, fx, fy, fz) in _PA])
 # tentacules échappés sous le ventre, couchés au sol
 tentacules = rouille([sweep(ell(0.16, 0.13, seg(8)), bezier(pts, segs=seg(16)), scale_end=0.15) for pts in [[(-1.2, -1.2, 0.3), (-1.6, -2.6, 0.12), (-2.9, -3.0, 0.1), (-3.4, -2.2, 0.1), (-2.8, -1.9, 0.12)], [(3.3, -0.9, 0.2), (3.9, -2.3, 0.12), (3.2, -3.1, 0.1), (2.6, -2.6, 0.12)]]])
-# --- sol : sillon de terre labouré derrière la queue, talus le long des flancs, terre amoncelée et croûte brisée à la tête
-def motte(x, y, r, h) = revolve([(r, 0), (r * 0.8, h * 0.45), (r * 0.45, h * 0.85), (0, h)], segs=seg(14)) | scale(1.5, 1, 1) | rot(0, 0, 8 * sin(x * 3)) | move(x, y, 0)
-# berge : loft de sections en bosse (plus raide côté sillon), irrégulières
-_TL = [(-6.0, 1.45, 0.3, 0.06), (-5.3, 1.55, 0.42, 0.2), (-4.5, 1.68, 0.5, 0.3), (-3.6, 1.82, 0.58, 0.38), (-2.6, 1.98, 0.64, 0.46), (-1.5, 2.15, 0.7, 0.54), (-0.4, 2.32, 0.74, 0.6), (0.7, 2.48, 0.74, 0.62), (1.8, 2.62, 0.7, 0.58), (2.8, 2.74, 0.6, 0.5), (3.6, 2.85, 0.45, 0.3)]
-def bosse(c, yc, wb, hz, sd) = [(-hz * pow(sin(pi * k / 12), 0.7) * (1 + 0.12 * sin(k * 2.1 + sd)), c * (yc + wb * cos(pi * k / 12) * (1 + 0.25 * max(0, cos(pi * k / 12))))) for k in range(13)]
-def berge(c, sd) = loft([(x, bosse(c, yc + 0.12 * sin(x * 2.3 + sd), wb * (0.9 + 0.2 * rand(round(x * 10 + 70), sd)), hz * (0.85 + 0.3 * rand(round(x * 10 + 70), sd + 1)), sd + x)) for (x, yc, wb, hz) in _TL], segs=24) | rot(0, 90, 0)
-talus = sable([berge(1, 1), berge(-1, 4)] | smooth(angle=55))
-sillon = sombre(extrude2d([(-6.0, -0.9), (-5.2, -1.15), (-4.4, -1.2), (-3.4, -1.5), (-2.4, -1.65), (-2.4, 1.65), (-3.3, 1.5), (-4.2, 1.3), (-5.1, 1.05), (-6.0, 0.95)], 0.0, 0.04))
-mottes = sable([icosphere(0.16 + 0.12 * rand(i, 1), subdiv=floor(D)) | scale(1.3, 1, 0.6) | rot(0, 0, 50 * i) | move(-5.7 + 0.42 * i + 0.2 * rand(i, 2), 1.8 * rand(i, 3) - 0.9, 0.05) for i in range(9)])
-amas = sable([tas(4.4, 0, 1.6, 1.15) | scale(1, 1.35, 1), tas(5.2, 1.5, 0.8, 0.5), tas(5.0, -1.6, 0.9, 0.55), tas(3.4, 1.9, 0.6, 0.45), tas(3.6, -2.0, 0.6, 0.4)])
-# croûte brisée : dalles soulevées tout autour de la tête, bord intérieur relevé
-_DA = [(3.0, -2.9, 0.9, 0.6, 20), (4.1, -3.0, 1.0, 0.7, 0), (5.2, -2.5, 0.8, 0.8, -30), (5.85, -1.3, 0.5, 0.9, -70), (5.85, 0.4, 0.5, 0.8, -95), (5.6, 1.8, 0.7, 0.7, -130), (4.6, 2.8, 1.0, 0.6, -170), (3.3, 3.0, 0.9, 0.55, 160), (2.4, -3.3, 0.6, 0.45, 10), (2.5, 3.3, 0.55, 0.4, 175)]
-dalles = pierre([extrude2d([(-a / 2, -b / 2), (a / 2, -b * 0.4), (a * 0.4, b / 2), (-a * 0.45, b * 0.42)], -0.07, 0.07) | rot(-28, 0, 0) | rot(0, 0, g) | move(x, y, 0.16) for (x, y, a, b, g) in _DA])
 # pustules lumineuses sur le dos
 pustules = acide(pose([sphere(r, segs=seg(12), rings=seg(8)) | scale(1.3, 1, 0.8) | move(x, w * sin(f), h * cos(f)) for (x, w, h, f, r) in [(2.9, 1.62, 1.26, 0.35, 0.3), (5.3, 2.05, 1.58, -0.33, 0.36), (7.6, 1.9, 1.42, 0.3, 0.32), (4.1, 1.95, 1.5, 0.9, 0.26), (6.4, 2.0, 1.5, -0.95, 0.28)]]))
-# mandibles qui sortent de la terre devant la tête
+# mandibules dressées devant la tête
 mandibules = noir([sweep(ell(0.17, 0.12, seg(8)), bezier([(4.7, c * 0.5, 0.8), (5.5, c * 1.35, 1.2), (5.95, c * 1.0, 1.75), (5.7, c * 0.4, 2.05)], segs=seg(12)), scale_end=0.08) for c in [1, -1]])

@@ -9,7 +9,9 @@
 # anneau de métal patiné (couronne extérieure à rainure, joints entre segments, plaques), piste sombre à 39 cases et
 # glyphes en relief sur les deux faces, lèvre intérieure ; neuf chevrons de cuivre patiné à V ambre lumineux (devant,
 # derrière et sur le dessus) ; voile d'eau cyan très fin à rides concentriques ; pupitre à deux couronnes de 19 touches
-# (sept allumées) et dôme ambre ; stèle gravée, éboulis et sable amoncelé.
+# (sept allumées) et dôme ambre ; stèle gravée, éboulis.
+# Sans sol (ni sable amoncelé) : posée telle quelle sur tous les biomes ; le gradin du bas est la première marche, il
+# descend sous z = 0 pour s'enfoncer dans le terrain, le jeu fond son pied dans la couleur du sol.
 
 Y0 = 0.4         # anneau : plan médian (y)
 ZT = 0.78        # dessus de l'estrade
@@ -20,7 +22,7 @@ NG = 39          # cases de glyphes
 
 # --- estrade : trois gradins de pierre, dalles jointoyées ---
 _joints0 = [box(0.035, 4.2, 0.06, at=(x, 0, 0.18)) for x in [-2.0, -1.0, 1.0, 2.0]] + [box(6.2, 0.035, 0.06, at=(0, y, 0.18)) for y in [-1.0, 1.0]]
-gradin_0 = pierre(box(6.0, 4.0, 0.18, z0=0) | bevel(top_rim, 0.03) | cut(_joints0))
+gradin_0 = pierre(box(6.0, 4.0, 0.48, z0=-0.3) | bevel(top_rim, 0.03) | cut(_joints0))
 _joints1 = [box(0.035, 3.0, 0.06, at=(x, 0.4, 0.48)) for x in [-1.73, -0.87, 0.87, 1.73]] + [box(5.4, 0.035, 0.06, at=(0, 1.0, 0.48))]
 gradin_1 = pierre(box(5.2, 2.7, 0.3, z0=0.18, at=(0, 0.4, 0)) | bevel(top_rim, 0.03) | cut(_joints1))
 _joints2 = [box(0.035, 2.2, 0.06, at=(x, 0.4, 0.78)) for x in [-1.5, -0.75, 0.75, 1.5]] + [box(4.7, 0.035, 0.06, at=(0, y, 0.78)) for y in [-0.1, 0.9]]
@@ -85,8 +87,7 @@ touches = acier([_touche | move(0, 0.34, 0) | rot(0, 0, i * 360 / 19) | rot(24, 
 touches_allumees = ambre([_touche | move(0, 0.34, 0) | rot(0, 0, i * 360 / 19) | rot(24, 0, 0) | move(XD, YD, 0.9) for i in [0, 3, 5, 8, 11, 14, 17]])
 dome = ambre(sphere(0.1, segs=seg(20), rings=seg(10)) | scale(1, 1, 0.7) | move(0, 0, 0.04) | rot(24, 0, 0) | move(XD, YD, 0.9))
 
-# --- stèle gravée à droite, éboulis et sable ---
+# --- stèle gravée à droite, éboulis ---
 stele = pierre(box(0.62, 0.16, 0.95, z0=0.18) | bevel(sharp, 0.03) | rot(0, 0, -12) | move(2.2, -1.45, 0))
 gravures = sombre(_frise_t + [box(0.06 + 0.1 * rand(i, 11), 0.03, 0.05 + 0.08 * rand(i, 12), at=(-0.2 + 0.13 * (i % 4), -0.085, 0.38 + 0.15 * floor(i / 4))) | rot(0, 0, -12) | move(2.2, -1.45, 0) for i in range(4 + floor(D) * 12)])
 eboulis = pierre([box(0.42, 0.34, 0.26) | bevel(sharp, 0.03) | rot(7, 11, 37) | move(-2.7, 1.6, 0.25), box(0.3, 0.26, 0.2) | bevel(sharp, 0.03) | rot(20, 5, 70) | move(2.7, 1.65, 0.23), box(0.26, 0.22, 0.18) | bevel(sharp, 0.03) | rot(3, 15, 20) | move(2.75, -0.7, 0.22), box(0.2, 0.18, 0.14) | rot(13, 25, 60) | move(-1.45, -1.85, 0.22)])
-dunes = sable([tas(-2.5, 1.5, 0.48, 0.3), tas(2.5, 1.4, 0.46, 0.24), tas(2.62, -1.0, 0.36, 0.2)])

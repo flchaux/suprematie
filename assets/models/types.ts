@@ -154,6 +154,11 @@ export interface Model {
    */
   sculta?: string;
   /**
+   * Pied fondu dans le sol (artefacts des Anciens) : le modèle n'a pas de sol dessiné ; en jeu, son bas prend peu à peu
+   * la couleur du terrain sous lui, quel que soit le biome (render/groundBlend.ts).
+   */
+  fondu?: boolean;
+  /**
    * Amélioration qui rehausse l'unité (échasses) : hauteur, en unités du modèle, dont tout le modèle est soulevé quand
    * elle est installée. Ses pièces « si:clé#… » descendent sous y = 0 de cette hauteur.
    */

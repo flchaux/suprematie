@@ -36,6 +36,8 @@ export class KindMesh {
   turretAt = new THREE.Vector3();
   /** fûts qui visent en hauteur (render/entities/vehicles.ts) : 0 aucun, 1 oui, 2 tir plongeant (modélisés au-dessus de 45°) */
   aim = 0;
+  /** pied fondu dans le sol (Model.fondu : artefacts des Anciens, render/groundBlend.ts) ; à régler avant le premier `ensure` */
+  blend = false;
   cap = 0;
   n = 0;
   private builtV: Built | null;
@@ -152,7 +154,7 @@ export class KindMesh {
     const y0 = this.built.box.min.y;
     const unitH = this.habUnit ? Math.max(this.built.box.max.y - y0, 0.01) : 0;
     const hab = (oy: number) => (this.hab > 0 ? { k: this.hab, scale: this.scale, y0: y0 - oy, unitH } : null);
-    this.body = teamInstancedMesh(this.bodyGeo(), cap, this.texPerTile * this.scale, hab(0));
+    this.body = teamInstancedMesh(this.bodyGeo(), cap, this.texPerTile * this.scale, hab(0), false, false, this.blend);
     this.body.mesh.castShadow = this.shadows;
     this.scene.add(this.body.mesh);
     const splays = splayLegs(this.built);
@@ -162,7 +164,7 @@ export class KindMesh {
       const cond = parseCond(p.name);
       const name = cond?.base ?? p.name;
       // membrane translucide (« …voile… ») : son propre matériau, transparent
-      const tm = teamInstancedMesh(this.pivotGeo(i), cap, this.texPerTile * this.scale, hab(p.origin.y), false, isVeil(name));
+      const tm = teamInstancedMesh(this.pivotGeo(i), cap, this.texPerTile * this.scale, hab(p.origin.y), false, isVeil(name), this.blend);
       this.scene.add(tm.mesh);
       // jambe (cuisse « jambe… » ou tibia « genou… ») : 1 ou 2 selon la phase (gauche ou arrière décalée d'un
       // demi-pas), 0 sinon ; un genou est porté par la cuisse du même suffixe

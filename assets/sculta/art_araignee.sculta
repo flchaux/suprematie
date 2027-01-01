@@ -5,12 +5,13 @@
 # remonte au-dessus du corps, pieds en griffes ; gros canon laser sur le dessus (fût, parabole, berceau) et petit canon
 # double dessous ; capteur rouge à l'avant ; panneaux de coque, ceinture, rotules de hanche et de genou, vérins.
 # Épave : la patte avant gauche s'est brisée au genou (moignon de cuisse, câbles qui pendent, le tibia et son pied gisent
-# dans la mousse) ; le corps penche vers l'avant gauche et repose à demi au sol dans un bourrelet de terre, le canon
-# toujours pointé vers le ciel. Sol de forêt humide : mousse, terre retournée, racines d'une souche, tronc couché,
-# fougères, flaques, pierres ; de la mousse gagne les pieds et le bas de la coque.
+# au sol) ; le corps penche vers l'avant gauche et repose à demi au sol, le canon toujours pointé vers le ciel.
+# Sans sol (ni mousse, ni terre, ni flaques, ni souche, ni tronc, ni fougères, ni pierres, ni feuilles, ni plaques
+# éparses) : posé tel quel sur tous les biomes ; la boule et les griffes s'enfoncent un peu sous z = 0, dans le
+# terrain, et le jeu fond leur pied dans la couleur du sol.
 # Pièces : corps (boule, ceinture, panneaux, grilles, capteur, rotules de hanche), tourelle et canon (socle, berceau,
 # culasse, parabole, fût, frettes, bouche), petit canon, pattes (cuisses, genoux, tibias, vérins, câbles, chevilles,
-# griffes), patte brisée, sol (nappe de mousse, terre, flaques), souche et racines, tronc, fougères, pierres, débris.
+# griffes), patte brisée.
 #
 # Le corps est décrit droit autour de son centre (avant vers -y), puis penché par pose() ; les pattes sont décrites
 # dans le plan vertical qui va de la hanche (position calculée après la pose) au pied.
@@ -82,7 +83,7 @@ _affut = radi([box(0.26, 0.3, 0.22) | bevel(vertical, 0.04) | move(R - 0.02, 0, 
 _petits = radi([cyl(0.04, 0.5, segs=seg(10), axis="x") | rot(0, 38, 0) | move(R + 0.28, y, -0.14) for y in [-0.07, 0.07]], -38, -84)
 
 # ---- une patte dans son plan : hanche en (0, h), genou en (k, kz), cheville en (d, ZA) ; u vers l'extérieur ----
-ZA = 0.42
+ZA = 0.28
 def ang(u0, z0, u1, z1) = atan2(z1 - z0, u1 - u0) * 180 / pi
 def lg(u0, z0, u1, z1) = sqrt(pow(u1 - u0, 2) + pow(z1 - z0, 2))
 def oct(a, b) = [(a * 1.08 * cos(pi * (2 * i + 1) / 8), b * 1.08 * sin(pi * (2 * i + 1) / 8)) for i in range(8)]
@@ -127,9 +128,9 @@ eclats = brise(metal([box(0.32, 0.03, 0.12) | rot(20, -50, 15) | move(BK + 0.12,
 verin_brise = brise(acier([cuisse(tube([(0.35, 0, -0.25), (lc(hz(TB), BK, BKZ) * 0.75, 0, -0.22)], r=0.04, segs=seg(8)), hz(TB), BK, BKZ), tube([(BK + 0.02, 0.0, BKZ - 0.35), (BK + 0.2, 0.06, BKZ - 0.85), (BK + 0.32, 0.1, BKZ - 1.15)], r=0.035, segs=seg(8))]))
 cables_brise = brise(noir([tube(bezier([(BK + 0.02, s * 0.06, BKZ + 0.02), (BK + 0.35 + 0.1 * s, s * 0.14, BKZ - 0.3), (BK + 0.25 + 0.15 * s, s * 0.22 + 0.05, BKZ - 1.1 - 0.25 * s)], segs=seg(10)), r=0.03, segs=seg(8)) for s in [-1, 0, 1]]))
 
-# ---- le tibia arraché, couché dans la mousse avec son pied ----
+# ---- le tibia arraché, couché au sol avec son pied ----
 LS = 2.45
-def gisant(m) = m | rot(-8, 0, 0) | rot(0, 0, 168) | move(-0.3, -2.8, 0.13)
+def gisant(m) = m | rot(-8, 0, 0) | rot(0, 0, 168) | move(-0.3, -2.8, 0.07)
 def gr(p) = cone(0.075, 0.024, 0.62, segs=seg(10)) | rot(0, 90, 0) | rot(0, 0, 50) | move(0.04, 0, 0) | rot(p, 0, 0) | move(LS + 0.04, 0, 0)
 tibia_gisant = gisant(coque(barre(LS, 0.155, 0.13, 0.085, 0.075) | cut([box(0.4, 0.4, 0.4) | rot(25, 30, 0) | move(-0.08, 0.05, 0.1), box(0.35, 0.35, 0.35) | rot(-20, -35, 15) | move(-0.1, -0.08, -0.12)])))
 tibia_metal = gisant(metal([box(LS * 0.5, 0.19, 0.04, at=(LS * 0.55, 0, 0.155)), box(0.05, 0.3, 0.26, at=(LS * 0.4, 0, 0))]))
@@ -148,51 +149,7 @@ parabole = pose(canon(union([coque(_parabole), sombre(_rayons)])))
 fut = pose(canon(union([acier(_fut), sombre(_frettes), noir(_bouche), noir(_gaine)])))
 petit_canon = pose(union([sombre(_affut), acier(_petits)]))
 
-# ---- sol de forêt ----
-def bois(m) = m | mat("wood", color=(0.43, 0.30, 0.19), roughness=0.9)
-def fibre(m) = m | mat("dry", color=(0.69, 0.58, 0.35), roughness=0.9)
-def feuille(m) = m | mat("leaf", color=(0.37, 0.54, 0.23), roughness=0.85)
-def mousse_(m) = m | mat("leaf_dark", color=(0.2, 0.36, 0.18), roughness=0.95)
-# nappe de mousse (bourrelet de terre autour de la boule, creux des flaques) ----
-def g(x, y) = (1 - pow(x / 3.5, 8)) * (1 - pow(y / 3.5, 8)) * (0.05 + 0.025 * sin(1.7 * x + 0.6 * y) * sin(1.3 * y - 0.8 * x) + 0.012 * sin(5.1 * x - 3.3 * y) + 0.16 * pow(2.718, -pow((sqrt(pow(x - CX, 2) + pow(y - CY, 2)) - 0.62) / 0.2, 2)) * (1 + 0.5 * cos(atan2(y - CY, x - CX) + 2.4)) - 0.1 * pow(2.718, -(pow((x - 1.35) / 0.5, 2) + pow((y + 1.25) / 0.36, 2))) - 0.1 * pow(2.718, -(pow((x + 1.95) / 0.42, 2) + pow((y - 1.05) / 0.55, 2))) - 0.09 * pow(2.718, -(pow((x - 0.55) / 0.55, 2) + pow((y - 2.35) / 0.3, 2))) - 0.08 * pow(2.718, -(pow((x + 2.6) / 0.3, 2) + pow((y + 1.15) / 0.3, 2)))) - 0.05
-NS = max(18, round(38 * D))
-_XS = [-3.5 + 7 * i / NS for i in range(NS + 1)]
-def rang(y) = [(x, y, (1 - pow(x / 3.5, 8)) * (1 - pow(y / 3.5, 8)) * (0.05 + 0.025 * sin(1.7 * x + 0.6 * y) * sin(1.3 * y - 0.8 * x) + 0.012 * sin(5.1 * x - 3.3 * y) + 0.16 * pow(2.718, -pow((sqrt(pow(x - CX, 2) + pow(y - CY, 2)) - 0.62) / 0.2, 2)) * (1 + 0.5 * cos(atan2(y - CY, x - CX) + 2.4)) - 0.1 * pow(2.718, -(pow((x - 1.35) / 0.5, 2) + pow((y + 1.25) / 0.36, 2))) - 0.1 * pow(2.718, -(pow((x + 1.95) / 0.42, 2) + pow((y - 1.05) / 0.55, 2))) - 0.09 * pow(2.718, -(pow((x - 0.55) / 0.55, 2) + pow((y - 2.35) / 0.3, 2))) - 0.08 * pow(2.718, -(pow((x + 2.6) / 0.3, 2) + pow((y + 1.15) / 0.3, 2)))) - 0.05) for x in _XS]
-mousse = mousse_(sheet([rang(-3.5 + 7 * j / NS) for j in range(NS + 1)], t=0.06) | smooth(angle=70))
 
-# terre retournée autour de la boule : nappe polaire qui suit le sol, 15 mm au-dessus, au bord irrégulier
-NRA = seg(40)
-def anneau(r) = [((CX + (r * (1 + 0.2 * sin(3 * 6.283 * i / NRA + 1) + 0.1 * sin(5 * 6.283 * i / NRA))) * cos(6.283 * i / NRA)), (CY + (r * (1 + 0.2 * sin(3 * 6.283 * i / NRA + 1) + 0.1 * sin(5 * 6.283 * i / NRA))) * sin(6.283 * i / NRA)), (1 - pow((CX + (r * (1 + 0.2 * sin(3 * 6.283 * i / NRA + 1) + 0.1 * sin(5 * 6.283 * i / NRA))) * cos(6.283 * i / NRA)) / 3.5, 8)) * (1 - pow((CY + (r * (1 + 0.2 * sin(3 * 6.283 * i / NRA + 1) + 0.1 * sin(5 * 6.283 * i / NRA))) * sin(6.283 * i / NRA)) / 3.5, 8)) * (0.05 + 0.025 * sin(1.7 * (CX + (r * (1 + 0.2 * sin(3 * 6.283 * i / NRA + 1) + 0.1 * sin(5 * 6.283 * i / NRA))) * cos(6.283 * i / NRA)) + 0.6 * (CY + (r * (1 + 0.2 * sin(3 * 6.283 * i / NRA + 1) + 0.1 * sin(5 * 6.283 * i / NRA))) * sin(6.283 * i / NRA))) * sin(1.3 * (CY + (r * (1 + 0.2 * sin(3 * 6.283 * i / NRA + 1) + 0.1 * sin(5 * 6.283 * i / NRA))) * sin(6.283 * i / NRA)) - 0.8 * (CX + (r * (1 + 0.2 * sin(3 * 6.283 * i / NRA + 1) + 0.1 * sin(5 * 6.283 * i / NRA))) * cos(6.283 * i / NRA))) + 0.012 * sin(5.1 * (CX + (r * (1 + 0.2 * sin(3 * 6.283 * i / NRA + 1) + 0.1 * sin(5 * 6.283 * i / NRA))) * cos(6.283 * i / NRA)) - 3.3 * (CY + (r * (1 + 0.2 * sin(3 * 6.283 * i / NRA + 1) + 0.1 * sin(5 * 6.283 * i / NRA))) * sin(6.283 * i / NRA))) + 0.16 * pow(2.718, -pow((sqrt(pow((CX + (r * (1 + 0.2 * sin(3 * 6.283 * i / NRA + 1) + 0.1 * sin(5 * 6.283 * i / NRA))) * cos(6.283 * i / NRA)) - CX, 2) + pow((CY + (r * (1 + 0.2 * sin(3 * 6.283 * i / NRA + 1) + 0.1 * sin(5 * 6.283 * i / NRA))) * sin(6.283 * i / NRA)) - CY, 2)) - 0.62) / 0.2, 2)) * (1 + 0.5 * cos(atan2((CY + (r * (1 + 0.2 * sin(3 * 6.283 * i / NRA + 1) + 0.1 * sin(5 * 6.283 * i / NRA))) * sin(6.283 * i / NRA)) - CY, (CX + (r * (1 + 0.2 * sin(3 * 6.283 * i / NRA + 1) + 0.1 * sin(5 * 6.283 * i / NRA))) * cos(6.283 * i / NRA)) - CX) + 2.4)) - 0.1 * pow(2.718, -(pow(((CX + (r * (1 + 0.2 * sin(3 * 6.283 * i / NRA + 1) + 0.1 * sin(5 * 6.283 * i / NRA))) * cos(6.283 * i / NRA)) - 1.35) / 0.5, 2) + pow(((CY + (r * (1 + 0.2 * sin(3 * 6.283 * i / NRA + 1) + 0.1 * sin(5 * 6.283 * i / NRA))) * sin(6.283 * i / NRA)) + 1.25) / 0.36, 2))) - 0.1 * pow(2.718, -(pow(((CX + (r * (1 + 0.2 * sin(3 * 6.283 * i / NRA + 1) + 0.1 * sin(5 * 6.283 * i / NRA))) * cos(6.283 * i / NRA)) + 1.95) / 0.42, 2) + pow(((CY + (r * (1 + 0.2 * sin(3 * 6.283 * i / NRA + 1) + 0.1 * sin(5 * 6.283 * i / NRA))) * sin(6.283 * i / NRA)) - 1.05) / 0.55, 2))) - 0.09 * pow(2.718, -(pow(((CX + (r * (1 + 0.2 * sin(3 * 6.283 * i / NRA + 1) + 0.1 * sin(5 * 6.283 * i / NRA))) * cos(6.283 * i / NRA)) - 0.55) / 0.55, 2) + pow(((CY + (r * (1 + 0.2 * sin(3 * 6.283 * i / NRA + 1) + 0.1 * sin(5 * 6.283 * i / NRA))) * sin(6.283 * i / NRA)) - 2.35) / 0.3, 2))) - 0.08 * pow(2.718, -(pow(((CX + (r * (1 + 0.2 * sin(3 * 6.283 * i / NRA + 1) + 0.1 * sin(5 * 6.283 * i / NRA))) * cos(6.283 * i / NRA)) + 2.6) / 0.3, 2) + pow(((CY + (r * (1 + 0.2 * sin(3 * 6.283 * i / NRA + 1) + 0.1 * sin(5 * 6.283 * i / NRA))) * sin(6.283 * i / NRA)) + 1.15) / 0.3, 2)))) - 0.05 + 0.045) for i in range(NRA)]
-terre = bois(sheet([anneau(0.45 + 0.95 * j / 6) for j in range(7)], t=0.03, closed=true) | smooth(angle=70))
-# sillon de terre creusé par le tibia tombé
-sillon = bois(extrude2d([(0.0, -3.0), (-0.6, -2.98), (-1.2, -2.85), (-1.8, -2.7), (-2.4, -2.58), (-2.85, -2.45), (-2.9, -2.2), (-2.4, -2.28), (-1.8, -2.4), (-1.2, -2.52), (-0.6, -2.6), (-0.05, -2.62)], -0.05, 0.075))
-# flaques dans les creux du sol
-flaques = vitre([cyl(1, 0.04, segs=seg(28)) | scale(w, l, 1) | rot(0, 0, a) | move(x, y, -0.025) for (x, y, w, l, a) in [(1.35, -1.25, 0.52, 0.36, 10), (-1.95, 1.05, 0.4, 0.55, -15), (0.55, 2.35, 0.55, 0.3, 5), (-2.6, -1.15, 0.32, 0.3, 0)]])
 
-# ---- souche éclatée et ses racines, tronc couché ----
-SX = 2.95
-SY = 0.1
-souche = bois([revolve([(0, -0.05), (0.52, -0.05), (0.44, 0.05), (0.35, 0.15), (0.31, 0.3), (0.3, 0.42), (0, 0.42)], segs=seg(20)) | move(SX, SY, 0)] + [box(0.05, 0.07, 0.4) | move(0.31, 0, 0.22) | rot(0, 0, 360 * k / 11 + 9) | move(SX, SY, 0) for k in range(5 + 6 * floor(D))])
-echardes = fibre([box(0.07, 0.11, 0.2 + 0.35 * rand(k, 3)) | rot(0, 8 * (rand(k, 4) - 0.5), 0) | move(0.17 + 0.06 * rand(k, 5), 0, 0.42 + 0.08 * rand(k, 3)) | rot(0, 0, 360 * k / (4 + 3 * floor(D)) + 20 * rand(k, 6)) | move(SX, SY, 0) for k in range(4 + 3 * floor(D))] + [cyl(0.29, 0.03, segs=seg(20)) | move(SX, SY, 0.43)])
-racines = bois([tube(bezier([(SX + 0.25 * cos(a * pi / 180), SY + 0.25 * sin(a * pi / 180), 0.16), (SX + (0.25 + 0.4 * L) * cos(a * pi / 180), SY + (0.25 + 0.4 * L) * sin(a * pi / 180), 0.12), (SX + (0.25 + L) * cos((a + 12) * pi / 180), SY + (0.25 + L) * sin((a + 12) * pi / 180), -0.06)], segs=seg(8)), r=0.06, segs=seg(8)) for (a, L) in [(98, 1.0), (140, 1.2), (182, 1.0), (222, 1.25), (262, 0.95), (318, 0.35), (40, 0.4)]] + [tube(bezier([(SX + 0.9 * cos(a * pi / 180), SY + 0.9 * sin(a * pi / 180), 0.06), (SX + 1.2 * cos((a + 10) * pi / 180), SY + 1.2 * sin((a + 10) * pi / 180), 0.05), (SX + 1.45 * cos((a + 25) * pi / 180), SY + 1.45 * sin((a + 25) * pi / 180), -0.04)], segs=seg(6)), r=0.032, segs=seg(8)) for a in [140, 205, 235]])
-tronc = bois([cyl(0.26, 2.4, segs=seg(16), axis="x") | rot(0, 0, 6) | move(-0.15, 3.02, 0.17), cyl(0.09, 0.45, segs=seg(8), axis="x") | rot(0, -30, 60) | move(0.3, 2.82, 0.35)])
-tronc_bouts = fibre([cyl(0.22, 0.03, segs=seg(16), axis="x") | rot(0, 0, 6) | move(-0.15 + 1.205 * s * cos(6 * pi / 180), 3.02 + 1.205 * s * sin(6 * pi / 180), 0.17) for s in [-1, 1]])
 
-# ---- fougères : frondes dentelées en couronne ----
-NP = 4 + 6 * floor(D)
-def contour(L, w) = [(L * i / NP, w * pow(sin(pi * i / NP), 0.8) * (0.35 + 0.65 * (i % 2))) for i in range(NP + 1)] + [(L * (NP - 1 - i) / NP, -w * pow(sin(pi * (NP - 1 - i) / NP), 0.8) * (0.35 + 0.65 * ((NP - 1 - i) % 2))) for i in range(NP - 1)]
-NFR = 4 + 2 * floor(D)
-def fougere(x, y, s, n) = [extrude2d(contour(0.62 * s * (0.8 + 0.4 * rand(k, n)), 0.13 * s), 0, 0.014) | rot(0, -(28 + 22 * rand(k, n + 1)), 0) | rot(0, 0, 47 * n + 360 * k / NFR + 18 * rand(k, n + 2)) | move(x, y, g(x, y) - 0.01) for k in range(NFR)]
-_fougeres = (fougere(1.6, -0.3, 1.0, 1) + fougere(-2.9, -2.9, 0.9, 2) + fougere(2.85, -2.95, 0.85, 3) + fougere(-1.15, 1.6, 1.0, 4) + fougere(-2.95, 0.5, 0.95, 5) + fougere(1.05, 1.3, 0.8, 6) + fougere(0.45, -2.0, 0.75, 7) + fougere(-2.85, 2.95, 0.85, 8) + fougere(2.9, 1.35, 0.8, 9))
 
-# ---- coussins de mousse claire (sol, pieds, tronc), pierres, feuilles mortes ----
-_coussin = icosphere(1, subdiv=floor(D))
-_coussins = ([_coussin | scale(0.2 + 0.25 * rand(i, 1), 0.16 + 0.2 * rand(i, 2), 0.07) | rot(0, 0, 360 * rand(i, 3)) | move(-3.1 + 6.2 * rand(i, 4), -3.1 + 6.2 * rand(i, 5), g(-3.1 + 6.2 * rand(i, 4), -3.1 + 6.2 * rand(i, 5)) - 0.02) for i in range(8 + 10 * floor(D))] + [_coussin | scale(0.32, 0.26, 0.11) | move(x, y, 0.0) for (x, y) in [(2.5, -2.4), (2.45, 2.5), (-2.4, 2.5)]] + [_coussin | scale(0.5, 0.18, 0.08) | rot(0, 0, 6) | move(-0.4 + 0.9 * k, 3.0 + 0.09 * k, 0.4) for k in range(2)])
-_cail = icosphere(1, subdiv=floor(D))
-_pierres = ([_cail | scale(0.1 + 0.18 * rand(i, 11), 0.08 + 0.14 * rand(i, 12), 0.06 + 0.1 * rand(i, 13)) | rot(0, 0, 360 * rand(i, 14)) | move(x, y, g(x, y)) for (i, x, y) in [(0, 1.9, 0.55), (1, -0.9, 2.65), (2, 3.15, -1.7), (3, -3.15, -1.9), (4, 0.25, 1.55), (5, -1.6, -0.9), (6, 1.0, -2.95), (7, -3.05, 1.6), (8, 2.0, 2.0), (9, -0.2, 2.2)]])
-_feuilles = ([cyl(1, 0.012, segs=6) | scale(0.07, 0.035, 1) | rot(0, 0, 360 * rand(i, 21)) | move(-3.2 + 6.4 * rand(i, 22), -3.2 + 6.4 * rand(i, 23), g(-3.2 + 6.4 * rand(i, 22), -3.2 + 6.4 * rand(i, 23)) + 0.008) for i in range(4 + 36 * floor(D))])
-_feuilles_r = ([cyl(1, 0.012, segs=6) | scale(0.06, 0.03, 1) | rot(0, 0, 360 * rand(i, 31)) | move(-3.2 + 6.4 * rand(i, 32), -3.2 + 6.4 * rand(i, 33), g(-3.2 + 6.4 * rand(i, 32), -3.2 + 6.4 * rand(i, 33)) + 0.04) for i in range(4 + 26 * floor(D))])
-vegetation = feuille(_fougeres + _coussins)
-sol_detail = union([pierre(_pierres), fibre(_feuilles), rouille(_feuilles_r)])
-# plaques de coque tombées
-debris = coque([box(0.46, 0.34, 0.04) | rot(6, -9, 35) | move(0.95, -1.75, 0.03), box(0.3, 0.26, 0.04) | rot(-8, 12, -20) | move(-1.55, 0.55, 0.06)])

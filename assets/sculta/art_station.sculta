@@ -8,7 +8,8 @@
 # deux colliers de part et d'autre, plaques en relief de hauteurs différentes, tours et blocs, flèche polaire et
 # antennes, coupole concave (gradins concentriques, six rayons, moyeu et pointe focale lumineuse), hublots ambre et
 # cyan, large déchirure à bords noircis (ponts intérieurs, poutres arrachées) d'où monte une colonne de fumée,
-# cratère à bourrelet de terre, blocs de roche et plaques de coque éparses.
+# Sans sol (ni cratère, ni mottes, ni blocs, ni plaques éparses) : posée telle quelle sur tous les biomes ; la sphère
+# continue sous z = 0 jusqu'à z = -0,4 pour s'enfoncer dans le terrain, le jeu fond son pied dans la couleur du sol.
 
 R = 3.0
 ZC = 0.45
@@ -25,8 +26,8 @@ LT = 22
 LN = -28
 
 def poser(m) = m | rot(TX, 0, 0) | rot(0, 0, TZ) | move(0, 0, ZC)
-# même chose, sans ce qui reste sous le sol
-def poser_s(m) = poser(m) | bisect(normal=(0, 0, -1), offset=0)
+# même chose, coupée un peu sous le sol (z = -0,4 : enfoncée dans le terrain, sans fond visible sur une pente)
+def poser_s(m) = poser(m) | bisect(normal=(0, 0, -1), offset=0.4)
 def plat(m) = m | rot(0, 90 - LD, 0) | rot(0, 0, LO)
 # pièce dessinée le long de +x, posée à la latitude lat, la longitude lon, à la distance r du centre
 def sur(m, lat, lon, r) = m | move(r, 0, 0) | rot(0, -lat, 0) | rot(0, 0, lon)
@@ -82,10 +83,3 @@ _FZ = wz(LT, LN, R)
 fumee = noir([icosphere(0.22 + 0.07 * k + 0.06 * rand(k, 72), subdiv=1) | scale(1.15, 1, 0.8) | rot(0, 0, 70 * k) | move(_FX - 0.08 * k + 0.2 * (rand(k, 73) - 0.5), _FY + 0.06 * k * k + 0.2 * (rand(k, 74) - 0.5), _FZ + 0.12 + 0.3 * k) for k in range(4)])
 fumee_haut = sombre([icosphere(0.36 + 0.07 * k + 0.08 * rand(k, 75), subdiv=1) | scale(1.2, 1, 0.75) | rot(0, 0, 50 * k) | move(_FX - 0.3 - 0.06 * k + 0.35 * (rand(k, 76) - 0.5), _FY + 0.45 + 0.3 * k + 0.3 * (rand(k, 77) - 0.5), _FZ + 1.25 + 0.36 * k) for k in range(4)])
 
-# --- cratère : bourrelet de terre, blocs, plaques éparses ---
-# motte de terre à facettes, tournée au hasard
-def butte(x, y, r, h) = revolve([(r, 0), (r * 0.75, h * 0.5), (r * 0.38, h * 0.9), (0, h)], segs=seg(9)) | scale(1.3, 0.8, 1) | rot(0, 0, atan2(y, x) * 180 / pi + 90) | move(x, y, 0)
-cratere = sable(revolve([(2.4, -0.2), (3.98, -0.02), (3.9, 0.12), (3.55, 0.48), (3.2, 0.78), (3.0, 0.72), (2.6, 0.35), (2.4, -0.2)], segs=seg(40)) | scale(1, 0.96, 1))
-mottes = sable([butte(3.3 * cos(a * pi / 180), 3.15 * sin(a * pi / 180), 0.6 + 0.3 * rand(i, 41), 0.8 + 0.25 * rand(i, 42)) for (i, a) in [(i, i * 360 / (7 + floor(D) * 7) + 20 * rand(i, 43)) for i in range(7 + floor(D) * 7)]])
-blocs = pierre([icosphere(0.14 + 0.2 * rand(i, 51), subdiv=floor(D)) | scale(1.3, 1, 0.7) | rot(rand(i, 52) * 50, rand(i, 53) * 40, rand(i, 54) * 360) | move((3.45 + 0.45 * rand(i, 55)) * cos(rand(i, 56) * 2 * pi), (3.4 + 0.35 * rand(i, 55)) * sin(rand(i, 56) * 2 * pi), 0.2 + 0.35 * rand(i, 57)) for i in range(8 + floor(D) * 18)])
-debris = metal([box(0.5 + 0.4 * rand(i, 61), 0.35 + 0.3 * rand(i, 62), 0.07) | rot(rand(i, 63) * 50 - 25, rand(i, 64) * 50 - 25, rand(i, 65) * 360) | move((3.45 + 0.35 * rand(i, 66)) * cos(rand(i, 67) * 2 * pi), (3.4 + 0.3 * rand(i, 66)) * sin(rand(i, 67) * 2 * pi), 0.5) for i in range(3 + floor(D) * 5)])

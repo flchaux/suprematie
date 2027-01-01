@@ -370,6 +370,8 @@ export class Entities {
         this.buildingMeshes.push(new KindMesh(this.group, () => hatched(buildModel(BUILDING_MODELS[b.key] ?? fallbackModel(b.w > 1 ? 1.2 : 0.4), buildingSize(b.w))), bScale(b), tex, true, hab));
       }
       const km = this.buildingMeshes[this.buildingMeshes.length - 1];
+      // artefacts des Anciens : sans sol dessiné, le pied fondu dans le terrain (render/groundBlend.ts)
+      km.blend = !!BUILDING_MODELS[b.key]?.fondu;
       const lv: KindMesh[] = [];
       for (let n = 2; BUILDING_MODELS[`${b.key}_n${n}`]; n++) {
         const desc = BUILDING_MODELS[`${b.key}_n${n}`];

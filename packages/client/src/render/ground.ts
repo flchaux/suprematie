@@ -47,7 +47,7 @@ const placeholder = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 
 placeholder.needsUpdate = true;
 const atlasNode = texture(placeholder);
 /** 1 dès que l'atlas est chargé (les lectures faites ailleurs que sur le sol valent 1 d'ici là). */
-const groundReady = uniform(0);
+export const groundReady = uniform(0);
 let loading: Promise<boolean> | null = null;
 
 const noDeposit = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1);
@@ -225,7 +225,15 @@ export function rockDetail(cells: number): N {
  * BiomeMap.chainAt), y = poids de la roche (pente). Biomes : textures de setBiomeTextures.
  */
 export function groundColor(): ReturnType<typeof vec3> {
-  const g = attribute("ground", "vec2");
+  return groundColorAt(attribute("ground", "vec2"), normalWorld);
+}
+
+/**
+ * La même couleur, d'après `g` (chaîne d'altitude, poids de la roche, comme l'attribut « ground ») et la normale `nrm`
+ * qui oriente la projection de la roche : le pied des modèles fondu dans le sol (render/groundBlend.ts) la lit sous
+ * le point, avec la normale du haut.
+ */
+export function groundColorAt(g: Nd, nrm: Nd): ReturnType<typeof vec3> {
   const p2 = vec2(positionWorld.x, positionWorld.z);
   const macro = mx_noise_float(p2.mul(0.045)); // -1..1, grandes taches
   const mid = mx_noise_float(p2.mul(0.21));
@@ -319,7 +327,7 @@ export function groundColor(): ReturnType<typeof vec3> {
   col = patch(col, gravel, LUM[GRAVEL], smoothstep(0.25, 0.55, n3).mul(sandZ.add(dryZ.mul(0.7))).mul(mixParam(8)));
   col = col.mul(vec3(mixParam(9), mixParam(10), mixParam(11)));
   // roche : projection triplanaire (le dessus et les deux côtés), mêlée selon la pente
-  const n = abs(normalWorld);
+  const n = abs(nrm);
   const w4 = pow(n, vec3(4, 4, 4));
   const w = w4.div(w4.x.add(w4.y).add(w4.z));
   const pr = positionWorld.div(ROCK_CELLS);

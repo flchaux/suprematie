@@ -2,12 +2,12 @@
 # Référence assumée : un chasseur spatial des films, entre l'A-wing (Star Wars : aile delta plate, deux gros réacteurs
 # à l'arrière, canons en bout d'aile, dérives sur les réacteurs) et le Viper colonial (Battlestar Galactica : fuselage
 # effilé, verrière bulle), dessiné avec ses propres proportions.
-# Épave : le nez enfoncé dans un cratère à bourrelet de terre et de pierres, l'arrière relevé ; aile tribord froissée
-# en deux plis, son canon arraché gît dans le sillon ; verrière fissurée ; gouvernes braquées ; panneaux et bandes
-# rouges ; un réacteur rougeoie encore faiblement. Derrière, le sillon creusé par la glissade (deux bourrelets, terre
-# noircie) et une traînée de débris.
-# Pièces : fuselage, verrière, ailes et gouvernes, réacteurs, dérives, canons, sol (nappe du cratère et du sillon),
-# pierres, débris.
+# Épave : le nez enfoncé dans le sol, l'arrière relevé ; aile tribord froissée
+# en deux plis, son canon arraché gît derrière ; verrière fissurée ; gouvernes braquées ; panneaux et bandes
+# rouges ; un réacteur rougeoie encore faiblement.
+# Sans sol (ni cratère, ni sillon, ni terre noircie, ni pierres, ni plaques éparses) : posé tel quel sur tous les
+# biomes ; le nez plonge sous z = 0, dans le terrain, et le jeu fond le pied de l'épave dans la couleur du sol.
+# Pièces : fuselage, verrière, ailes et gouvernes, réacteurs, dérives, canons, débris (canon arraché, dérive).
 #
 # Le chasseur est décrit dans son propre repère (nez vers +x, axe en z = 0), puis posé par pose().
 def pose(m) = m | scale(1.2, 1.2, 1.2) | rot(0, 40, 0) | rot(0, 0, 197) | move(0.28, 0.27, 0.92)
@@ -88,22 +88,5 @@ braise = pose(ambre(_braise | move(0, -YN, 0)))
 derives = pose(union([coque(_derive | move(0, YN, 0) | mirror(y)), rouge(_tip | move(0, YN, 0) | mirror(y))]))
 canon = pose(acier(_canon | mirror(y) | cut(box(4, 4, 2, at=(0, 2, 0)))))
 
-# ---- sol : nappe du cratère (bourrelet, tablier d'éjecta) et du sillon (deux bourrelets), en repère du monde ----
-CX = -1.0
-CY = -0.15
-NSX = max(24, round(76 * D))
-NSY = max(20, round(62 * D))
-_XS = [-2.5 + 5 * i / NSX for i in range(NSX + 1)]
-def rang(y) = [(x, y, (1 - pow(x / 2.5, 8)) * (1 - pow(y / 2.05, 8)) * ((0.38 * pow(2.718, -pow((sqrt(pow(x - CX, 2) + pow(y - CY, 2)) - 0.8) / 0.25, 2)) + 0.14 * pow(2.718, -pow((sqrt(pow(x - CX, 2) + pow(y - CY, 2)) - 1.25) / 0.4, 2))) * (1 - 0.3 * (x - CX) / (sqrt(pow(x - CX, 2) + pow(y - CY, 2)) + 0.01)) + 0.2 * pow(2.718, -pow(sqrt(pow(x - CX, 2) + pow(y - CY, 2)) / 0.3, 2)) + (0.2 * pow(2.718, -pow((abs(y - CY - 0.1 * (x - CX)) - 0.36) / 0.12, 2))) * pow(2.718, -pow((x - 0.4) / 1.9, 2)) / (1 + pow(2.718, -9 * (x - CX - 0.85))) + 0.045 * sin(6 * x + 3 * y) * sin(5 * y - 2 * x) * pow(2.718, -pow((sqrt(pow(x - CX, 2) + pow(y - CY, 2)) - 0.9) / 0.6, 2)) + 0.06) - 0.08) for x in _XS]
-sol = sable(sheet([rang(-2.05 + 4.1 * j / NSY) for j in range(NSY + 1)], t=0.06) | smooth(angle=70))
-# terre noircie au fond du cratère et dans le sillon
-# fond du cratère noirci : nappe polaire qui suit le sol, 15 mm au-dessus
-NRA = seg(36)
-def anneau(r) = [(CX + r * cos(6.283 * i / NRA), CY + r * sin(6.283 * i / NRA), (0.38 * pow(2.718, -pow((r - 0.8) / 0.25, 2)) + 0.14 * pow(2.718, -pow((r - 1.25) / 0.4, 2))) * (1 - 0.3 * cos(6.283 * i / NRA)) + 0.2 * pow(2.718, -pow(r / 0.3, 2)) + 0.045 * sin(6 * (CX + r * cos(6.283 * i / NRA)) + 3 * (CY + r * sin(6.283 * i / NRA))) * sin(5 * (CY + r * sin(6.283 * i / NRA)) - 2 * (CX + r * cos(6.283 * i / NRA))) * pow(2.718, -pow((r - 0.9) / 0.6, 2)) - 0.02 + 0.03 + (1 - D) * 0.08) for i in range(NRA)]
-brulure = noir([sheet([anneau(0.06 + 0.56 * j / 7) for j in range(8)], t=0.03, closed=true) | smooth(angle=70)])
-sillon = sombre(extrude2d([(CX + 0.7, CY - 0.16), (0.2, CY - 0.06), (1.0, CY + 0.06), (1.9, CY + 0.2), (2.15, CY + 0.27), (1.9, CY + 0.3), (1.0, CY + 0.25), (0.2, CY + 0.15), (CX + 0.7, CY + 0.16)], -0.03, 0.012))
-# pierres et mottes autour du cratère et le long du sillon
-_cail = icosphere(1, subdiv=floor(D))
-pierres = pierre([_cail | scale(0.05 + 0.09 * rand(i, 1), 0.04 + 0.07 * rand(i, 2), 0.035 + 0.05 * rand(i, 3)) | rot(0, 0, 360 * rand(i, 4)) | move(CX + (0.55 + 0.85 * rand(i, 5)) * cos(6.283 * rand(i, 6)), CY + (0.55 + 0.85 * rand(i, 5)) * sin(6.283 * rand(i, 6)), 0.36 * pow(2.718, -pow((0.55 + 0.85 * rand(i, 5) - 0.8) / 0.25, 2))) for i in range(12 + floor(D) * 30)] + [_cail | scale(0.04 + 0.07 * rand(i, 11), 0.035 + 0.05 * rand(i, 12), 0.03 + 0.04 * rand(i, 13)) | rot(0, 0, 360 * rand(i, 14)) | move(CX + 0.9 + 2.4 * rand(i, 15), CY + 0.1 * (0.9 + 2.4 * rand(i, 15)) + (rand(i, 16) - 0.5) * 1.0, 0.05) for i in range(6 + floor(D) * 16)])
-# traînée de débris : plaques arrachées, le canon de l'aile froissée, un morceau de dérive
-debris = union([coque([box(0.12 + 0.14 * rand(i, 21), 0.08 + 0.1 * rand(i, 22), 0.05) | rot(30 * rand(i, 23) - 15, 30 * rand(i, 24) - 15, 360 * rand(i, 25)) | move(x, y, 0.04) for (i, x, y) in [(0, -0.05, 0.55), (1, 0.55, -0.35), (2, 1.05, 0.2), (3, 1.5, -0.45), (4, 1.9, 0.45), (5, 2.2, 0.05), (6, 0.2, -0.75), (7, -0.3, 1.2)]]), acier(_canon | scale(1, 1, 1) | move(0, -1.32, 0.05) | rot(0, 0, -25) | rot(8, 0, 0) | move(1.25, 0.95, 0.07)), coque(extrude2d([(0, 0), (0.32, 0), (0.1, 0.22)], 0, 0.03) | rot(6, -4, 35) | move(1.6, -0.75, 0.02))])
+# le canon de l'aile froissée et un morceau de dérive, tombés derrière
+debris = union([acier(_canon | scale(1, 1, 1) | move(0, -1.32, 0.05) | rot(0, 0, -25) | rot(8, 0, 0) | move(1.25, 0.95, 0.07)), coque(extrude2d([(0, 0), (0.32, 0), (0.1, 0.22)], 0, 0.03) | rot(6, -4, 35) | move(1.6, -0.75, 0.02))])

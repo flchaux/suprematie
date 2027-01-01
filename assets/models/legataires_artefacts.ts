@@ -5,7 +5,8 @@
 // Ces pièces sont le repli des modèles Sculta (assets/sculta/art_*.sculta), qui les dessinent en jeu.
 //
 // Repère : une unité vaut une case, x est la plus grande dimension du bâtiment (le jeu met la plus grande largeur du
-// modèle à la largeur du bâtiment), sol en y = 0.
+// modèle à la largeur du bâtiment), sol en y = 0. Sans sol dessiné (ni sable, ni neige, ni mousse, ni éboulis) :
+// posés tels quels sur tous les biomes, comme les modèles Sculta.
 import type { Model, Part, Vec3 } from "./types.ts";
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -18,18 +19,6 @@ function rotX(p: Vec3, a: number, o: Vec3 = [0, 0, 0]): Vec3 {
   const s = Math.sin(rad(a));
   return [r3(p[0] + o[0]), r3(p[1] * c - p[2] * s + o[1]), r3(p[1] * s + p[2] * c + o[2])];
 }
-
-/** Tas de sable ou de terre : dôme aplati de rayon `r`, de hauteur `h`. */
-const mound = (pos: Vec3, r: number, h: number, color: Part["color"] = "dry"): Part => ({
-  shape: "lathe",
-  profile: [[r, 0], [r * 0.8, h * 0.4], [r * 0.45, h * 0.85], [0, h]],
-  pos,
-  color,
-});
-
-/** Éboulis : quelques blocs de pierre posés autour du centre, places fixes. */
-const rubble = (spots: [number, number, number][], color: Part["color"] = "rock"): Part[] =>
-  spots.map(([x, z, s], i) => ({ shape: "bevel", size: [s, s * 0.6, s * 0.8], pos: [x, s * 0.25, z], rot: [i * 7, i * 37, i * 11], bevel: s * 0.15, color }));
 
 // ---------- Anneau de pierre à runes (6 × 4) ----------
 
@@ -67,8 +56,6 @@ const porte: Model = {
     { shape: "cylinder", sides: 8, radius: 0.32, radiusTop: 0.24, height: 1.0, pos: [2.3, 0.85, 0.7], color: "rock" },
     { shape: "cylinder", sides: 8, radius: 0.45, height: 0.14, pos: [2.3, 1.4, 0.7], rot: [-20, 0, 0], color: "concrete" },
     { shape: "sphere", radius: 0.14, detail: 1, pos: [2.3, 1.5, 0.72], color: "glow" },
-    // pierres tombées
-    ...rubble([[-2.5, 1.2, 0.4], [-2.2, -1.5, 0.3], [2.6, -1.4, 0.35]]),
   ],
 };
 
@@ -76,9 +63,6 @@ const porte: Model = {
 
 const ruche: Model = {
   parts: [
-    // sable amoncelé contre la coque
-    mound([0.5, 0, 0], 5.4, 0.7),
-    mound([-4.0, 0, 1.6], 2.0, 0.5),
     // coque nervurée, couchée le long de x, l'avant enfoncé dans le sol
     {
       shape: "loft",
@@ -101,7 +85,6 @@ const ruche: Model = {
     ]),
     // nageoire arrachée, posée de travers à côté
     { shape: "wedge", size: [2.4, 0.25, 1.4], pos: [3.8, 0.4, 2.7], rot: [0, 30, 12], color: "dark" },
-    ...rubble([[-5.2, -2.6, 0.5], [4.8, -2.8, 0.4], [1.2, 3.1, 0.45]], "dark"),
   ],
 };
 
@@ -141,7 +124,6 @@ const station: Model = {
   parts: [
     // cratère : bourrelet de terre autour
     { shape: "torus", radius: 3.6, tube: 0.4, sides: 32, pos: [0, 0.1, 0], color: "rock" },
-    mound([0, 0, 0], 4.0, 0.4, "dry"),
     // coque sphérique grise, enfoncée
     { shape: "lathe", profile: [[SPH_R * 0.94, -SPH_R * 0.34], [SPH_R, 0], [SPH_R * 0.87, SPH_R * 0.5], [SPH_R * 0.5, SPH_R * 0.87], [0, SPH_R]].map(([r, y]) => [r3(r), r3(y)] as [number, number]), pos: [0, SPH_Y, 0], color: "metal" },
     // deux anneaux d'amarrage autour de la coque, l'un brisé
@@ -166,7 +148,6 @@ const station: Model = {
     { shape: "cylinder", sides: 6, radius: 0.06, height: 1.2, pos: [-0.5, SPH_Y + SPH_R + 0.5, -0.3], rot: [25, 0, -10], color: "steel" },
     { shape: "sphere", radius: 0.16, detail: 1, pos: [0.68, SPH_Y + SPH_R + 1.65, 0.2], color: "red" },
     // panneaux arrachés autour
-    ...rubble([[3.7, 1.8, 0.5], [-3.5, -2.0, 0.6], [2.6, -3.3, 0.45], [-1.5, 3.7, 0.4]], "metal"),
   ],
 };
 
@@ -177,9 +158,6 @@ const HULL: [number, number][] = [[5.8, 0], [-4.6, 2.4], [-5.6, 2.0], [-5.6, -2.
 
 const croiseur: Model = {
   parts: [
-    // sable : la pointe s'enfonce
-    mound([4.8, 0, 0], 1.8, 0.8),
-    mound([-1.0, 0, 2.6], 2.2, 0.4),
     // coque basse, puis coque haute plus petite (profil dans le plan xy, extrudé selon z, puis couché)
     { shape: "extrude", profile: HULL.map(([x, z]) => [x, z] as [number, number]), depth: 0.9, pos: [0, 0.75, 0], rot: [90, 0, 0], bevel: 0.08, color: "light" },
     { shape: "extrude", profile: HULL.map(([x, z]) => [r3(x * 0.72 - 1.0), r3(z * 0.62)] as [number, number]), depth: 0.6, pos: [0, 1.45, 0], rot: [90, 0, 0], bevel: 0.06, color: "concrete" },
@@ -198,7 +176,6 @@ const croiseur: Model = {
     { shape: "box", size: [0.08, 0.16, 1.3], pos: [-2.5, 2.6, 0], color: "glass" },
     // cassure : une fissure lumineuse au milieu de la coque
     { shape: "box", size: [0.12, 0.2, 3.2], pos: [0.6, 1.3, 0], rot: [0, 18, 0], color: "glow" },
-    ...rubble([[1.5, 2.6, 0.5], [-2.0, -2.8, 0.4], [3.3, -1.9, 0.35]], "metal"),
   ],
 };
 
@@ -216,8 +193,6 @@ function patte(h: Vec3, k: Vec3, f: Vec3): Part[] {
 
 const marcheur: Model = {
   parts: [
-    // neige tassée autour
-    ...[[-1.5, 0, 4.0], [2.5, 0.4, 3.2], [-3.8, -0.3, 2.2]].map(([x, z, r]): Part => ({ shape: "cylinder", sides: 14, radius: r, height: 0.06, pos: [x, 0.03, z], color: "snow" })),
     // caisse du corps, couchée sur le flanc gauche
     { shape: "loft", sections: [[-2.8, 1.0, 0.9, 1.0], [-1.8, 1.25, 1.05, 1.05], [1.6, 1.25, 1.05, 1.05], [2.6, 0.9, 0.85, 1.0]], sides: 12, round: 5, rot: [0, 90, 0], color: "metal" },
     // plaques de blindage et hublots
@@ -232,7 +207,6 @@ const marcheur: Model = {
     ...patte([-1.2, 1.3, 0.9], [-0.8, 2.9, 1.7], [-1.3, 3.2, 2.9]),
     ...patte([1.2, 1.3, 0.9], [1.6, 2.6, 1.9], [1.2, 2.3, 3.1]),
     ...patte([2.0, 1.3, 0.9], [2.6, 3.0, 1.6], [2.9, 3.4, 2.7]),
-    ...rubble([[-4.4, -1.2, 0.5], [4.6, 1.3, 0.4]], "metal"),
   ],
 };
 
@@ -263,9 +237,6 @@ const chasseur: Model = {
     // bandes de couleur sur les ailes
     { shape: "box", size: [0.9, 0.1, 0.18], pos: fc([1.6, 0.03, -0.9]), rot: [DIVE, 0, 0], color: "red" },
     { shape: "box", size: [0.9, 0.1, 0.18], pos: fc([-1.6, 0.03, -0.9]), rot: [DIVE, 0, 0], color: "red" },
-    // terre projetée
-    mound([0, 0, 2.1], 1.0, 0.5, "rock"),
-    ...rubble([[1.9, 2.0, 0.3], [-1.8, 1.6, 0.35], [2.2, -1.6, 0.25]]),
   ],
 };
 
@@ -273,8 +244,6 @@ const chasseur: Model = {
 
 const robot: Model = {
   parts: [
-    // terre remuée sous lui
-    mound([0, 0, 0], 4.6, 0.35, "rock"),
     // crâne couché vers +x, visière d'un seul œil rouge
     { shape: "loft", sections: [[-0.6, 0.55, 0.6], [0, 0.7, 0.72], [0.6, 0.6, 0.55], [0.8, 0.35, 0.3]], sides: 12, round: 3, pos: [3.9, 0.75, 0], rot: [0, 90, 0], color: "steel" },
     { shape: "box", size: [0.12, 0.16, 0.9], pos: [4.65, 0.95, 0], color: "red" },
@@ -300,7 +269,6 @@ const robot: Model = {
     { shape: "sphere", radius: 0.2, detail: 1, pos: [2.2, 1.6, 1.5], color: "metal" },
     { shape: "bevel", size: [0.3, 0.35, 0.18], pos: [2.4, 3.2, 1.4], bevel: 0.04, color: "metal" },
     ...[-0.1, 0, 0.1].map((dz, i): Part => ({ shape: "tube", path: [[2.4, 3.35, 1.4 + dz], [2.45 + i * 0.05, 3.7, 1.4 + dz * 2]], radius: 0.035, color: "steel" })),
-    ...rubble([[-0.6, 1.6, 0.35], [0.8, -1.7, 0.3], [-4.0, 1.5, 0.4]]),
   ],
 };
 
@@ -316,7 +284,6 @@ const ver: Model = {
   parts: [
     // grande tache de sable orangé
     { shape: "cylinder", sides: 20, radius: 5.8, height: 0.06, pos: [0, 0.03, 0], color: "rust" },
-    mound([-5.2, 0, 0.2], 1.4, 0.6),
     // échine
     { shape: "tube", path: SPINE, radius: 0.2, color: "light" },
     // vertèbres en anneaux, perpendiculaires à l'échine, de plus en plus grandes vers la tête
@@ -338,7 +305,6 @@ const ver: Model = {
       const a = (i / 14) * 360;
       return { shape: "cone", sides: 4, radius: 0.12, height: 0.55, pos: [4.75, r3(1.5 + Math.cos(rad(a)) * 1.1), r3(Math.sin(rad(a)) * 1.1)], rot: [r3(a + 180), 0, 0], color: "light" };
     }),
-    ...rubble([[2.0, 2.4, 0.35], [-2.4, -2.2, 0.3], [5.5, -1.9, 0.3]], "rock"),
   ],
 };
 
@@ -403,7 +369,6 @@ const cube: Model = {
 /** Bolide de course (10 × 5) : deux longs réacteurs reliés par des câbles à un petit habitacle. */
 const bolide: Model = {
   parts: [
-    mound([0, 0, 0], 4.6, 0.35),
     ...[-1.1, 1.1].flatMap((z): Part[] => [
       { shape: "cylinder", sides: 12, radius: 0.55, height: 4.2, pos: [1.6, 0.7, z], rot: [0, 0, 90], color: "light" },
       { shape: "cone", sides: 12, radius: 0.55, height: 0.9, pos: [-0.95, 0.7, z], rot: [0, 0, 90], color: "red" },
@@ -418,7 +383,6 @@ const bolide: Model = {
 /** Canonnière abattue (9 × 7) : coque à soute ouverte, deux tourelles en bulle, ailes courtes. */
 const canonniere: Model = {
   parts: [
-    mound([0, 0, 0], 4.2, 0.3),
     { shape: "bevel", size: [6.5, 1.6, 2.0], pos: [0, 0.9, 0], bevel: 0.2, color: "light" },
     { shape: "bevel", size: [1.6, 1.1, 1.6], pos: [-3.9, 0.85, 0], bevel: 0.25, color: "light" },
     { shape: "box", size: [3.6, 0.15, 6.4], pos: [0.6, 1.5, 0], color: "light" },
@@ -447,7 +411,6 @@ const araignee: Model = {
 /** Forteresse à chenilles (12 × 7) : caisse haute et inclinée sur quatre chenilles. */
 const chenillard: Model = {
   parts: [
-    mound([0, 0, 0], 5.6, 0.4),
     ...[-4, -1.3, 1.3, 4].map((x): Part => ({ shape: "bevel", size: [2.2, 1.2, 5.6], pos: [x, 0.6, 0], bevel: 0.2, color: "dark" })),
     { shape: "bevel", size: [11, 2.4, 5.2], pos: [0, 2.3, 0], bevel: 0.15, color: "rust" },
     { shape: "bevel", size: [8.5, 2.2, 4.2], pos: [0.8, 4.5, 0], bevel: 0.15, color: "rust" },
@@ -458,7 +421,6 @@ const chenillard: Model = {
 /** Chasseur à ailes en croix (8 × 8) : fuselage incliné dans une mare, quatre ailes ouvertes. */
 const croix: Model = {
   parts: [
-    { shape: "cylinder", sides: 24, radius: 3.6, height: 0.08, pos: [0, 0.04, 0], color: "leaf_dark" },
     { shape: "bevel", size: [5.2, 0.8, 0.9], pos: [0.4, 0.9, 0], rot: [0, 0, 18], bevel: 0.15, color: "light" },
     ...[[30, 1], [-30, 1], [150, -1], [-150, -1]].map(([a]): Part => ({ shape: "box", size: [1.6, 0.1, 3.4], pos: [1.6, 1.4, 0], rot: [a, 0, 18], color: "light" })),
     { shape: "box", size: [0.9, 0.5, 0.5], pos: [-0.4, 1.0, 0], color: "vitre" },
@@ -468,7 +430,6 @@ const croix: Model = {
 /** Barge à voiles et fosse dentée (12 × 8) : coque échouée, mâts, fosse ronde à dents. */
 const barge: Model = {
   parts: [
-    mound([1.5, 0, 0], 4.8, 0.5),
     { shape: "bevel", size: [7.5, 1.4, 3.2], pos: [1.6, 0.9, 0.5], rot: [0, 0, -6], bevel: 0.2, color: "dry" },
     { shape: "bevel", size: [4.2, 1.0, 2.6], pos: [2.4, 2.0, 0.5], bevel: 0.15, color: "dry" },
     { shape: "box", size: [0.12, 3.6, 0.12], pos: [2.2, 4.0, 0.5], color: "wood" },
@@ -483,7 +444,7 @@ const barge: Model = {
  * ne servent que de repli, si le modèle Sculta manque. Matières polies des Anciens (métal clair, acier, verre bleu ciel).
  */
 const sculpted = (models: Record<string, Model>): Record<string, Model> =>
-  Object.fromEntries(Object.entries(models).map(([k, m]) => [k, { ...m, skin: "legat", sculta: k }]));
+  Object.fromEntries(Object.entries(models).map(([k, m]) => [k, { ...m, skin: "legat", sculta: k, fondu: true }]));
 
 export const ARTEFACT_MODELS: Record<string, Model> = sculpted({
   art_porte: porte,

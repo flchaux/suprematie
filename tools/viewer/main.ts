@@ -1,6 +1,8 @@
 // Visualiseur : toutes les unités (ou tous les bâtiments) côte à côte, avec l'angle de caméra du jeu.
 // ?set=units|buildings|items|decor|vehicles|allees|campagne  &only=clé1,clé2  &zoom=2 (plus près)  &lo (niveau de détail réduit)
 // &var=2 (variante 2 de chaque modèle : pièces « si:vN ») ou &var=all (chaque modèle une fois par variante, côte à côte)
+// &sol=2 (sol texturé du biome 2 sous les modèles : 0 prairie, 1 forêt, 2 désert, 3 savane, 4 toundra, 5 marais, 6 volcan ;
+// les artefacts y fondent leur pied comme en jeu, render/groundBlend.ts)
 // &elev=15 (caméra basse, degrés) &pas=1 (jambes au bout de leur balancement ; 0,5 : à mi-course, genou plié ; voir render/gait.ts) &recul=1 (canons « recul|… » au plus loin, mâchoires « croc|… » ouvertes)
 import * as THREE from "three/webgpu";
 import { buildingSize, buildModel, depMatrix, doorMatrix, fallbackModel, condShown, parseCond, parseDep, parseDoor, parseRecoil, parseStrike, parseWheel, PLAYER_COLORS, strikeRotation, unitSize, withHatches, withVariant } from "../../packages/client/src/models/generator.ts";
@@ -17,6 +19,7 @@ import { parseWork, stepsMatrix, WORK_OGIVE, WORK_OUVRE, WORK_SILO, WORK_VA } fr
 import { isBreath, parseBite } from "../../packages/client/src/render/creatures.ts";
 import { loadModelTextures, setTexturesEnabled } from "../../packages/client/src/render/textures.ts";
 import { loadScultaModels } from "../../packages/client/src/models/scultaLoad.ts";
+import { groundColor, loadGroundTextures, setBiomeTextures } from "../../packages/client/src/render/ground.ts";
 import { UNIT_MODELS } from "../../assets/models/units.ts";
 import { BUILDING_MODELS } from "../../assets/models/buildings.ts";
 import { ITEM_MODELS } from "../../assets/models/items.ts";
@@ -100,6 +103,28 @@ const cell = set === "allees" ? 1.6 : set === "vehicles" ? 3.2 : set === "units"
 const labels = document.getElementById("labels")!;
 let tris = 0;
 const placed: { pos: THREE.Vector3; name: string; tri: number }[] = [];
+// ?sol=N : sol texturé d'un seul biome, plat en y = 0 (comme en jeu : textures du terrain, couche principale du biome)
+const SOL = set !== "decor" && params.has("sol") ? Math.max(0, Math.min(6, Math.floor(Number(params.get("sol")) || 0))) : -1;
+if (SOL >= 0) {
+  await loadGroundTextures();
+  const weights = new Uint8Array(8);
+  weights[SOL] = 255;
+  const [t0, t1] = [0, 4].map((o) => {
+    const t = new THREE.DataTexture(weights.slice(o, o + 4), 1, 1);
+    t.needsUpdate = true;
+    return t;
+  });
+  setBiomeTextures(t0, t1, 1, 1);
+  const rows = Math.ceil(list.length / cols);
+  const geo = new THREE.PlaneGeometry(cols * cell + cell, rows * cell + cell, 1, 1).rotateX(-Math.PI / 2);
+  // attribut « ground » du terrain : couche principale de la chaîne (2), sans roche
+  geo.setAttribute("ground", new THREE.BufferAttribute(new Float32Array([2, 0, 2, 0, 2, 0, 2, 0]), 2));
+  const gm = new THREE.MeshStandardNodeMaterial({ roughness: 0.95, metalness: 0 });
+  gm.colorNode = groundColor();
+  const ground = new THREE.Mesh(geo, gm);
+  ground.position.set(((cols - 1) * cell) / 2, 0, ((rows - 1) * cell) / 2);
+  scene.add(ground);
+}
 if (set === "decor") {
   // sol herbeux sous les décorations ; pour chaque sorte, une grande et deux petites, tournées et teintées
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(cols * cell + cell, Math.ceil(list.length / cols) * cell + cell), new THREE.MeshStandardNodeMaterial({ color: 0x55603c, roughness: 1 }));
@@ -165,7 +190,8 @@ if (set !== "decor") list.forEach((d, i) => {
   const texScale = s * (set === "units" || (d as { race?: number }).race === 2 ? TEX_PER_TILE_UNIT : TEX_PER_TILE_BUILDING);
   // ?lo : niveau de détail réduit (sans les pièces fines)
   const lo = params.has("lo");
-  const body = teamInstancedMesh((lo && built.bodyLo) || built.body, 1, texScale);
+  // ?sol : pied des artefacts fondu dans le sol (Model.fondu), comme en jeu
+  const body = teamInstancedMesh((lo && built.bodyLo) || built.body, 1, texScale, null, false, false, SOL >= 0 && !!desc?.fondu);
   body.mesh.count = 1;
   body.mesh.setMatrixAt(0, root);
   setTeamColor(body, 0, color);
