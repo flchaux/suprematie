@@ -12,9 +12,14 @@ import { coversSlab } from "../../game/composants.ts";
 import { SLAB_TOP } from "../../game/subSelect.ts";
 import type { Entities } from "../entities.ts";
 import { ANG, TILE, tmpC, tmpM, tmpQ, tmpS, tmpV, type FrameCtx } from "./common.ts";
+import { addRing } from "./pieces.ts";
 
 /** Compteurs d'instances rendus par `drawSlab` (objet réutilisé, sans allocation par image). */
 export const SLAB_OUT = { rings: 0, bars: 0 };
+
+/** Rayon (cases) des anneaux d'un bâtiment de dalle, et leur hauteur au-dessus de sa dalle. */
+export const slabRing = (def: { radius: number }): number => Math.max(0.5, def.radius / TILE + 0.15);
+export const SLAB_RING_UP = 0.05;
 
 /** Rayon de la bulle (cases) qui marque chaque niveau, comme legataires::BUBBLE_R. */
 const LEVEL_R = [8, 11, 14];
@@ -66,18 +71,15 @@ export function drawSlab(e: Entities, ctx: FrameCtx, o: number, id: number, kind
   e.screen.push({ id, kind, owner, x, y, z, face: (buf[o + 6] & 0xffff) * ANG, visible, drawn: !strategic && inView });
   if (strategic || !inView) return;
   const def = e.data.units[kind];
-  const r = Math.max(0.5, def.radius / TILE + 0.15);
+  const r = slabRing(def);
   if (selected.has(id) && rings < 4000) {
-    tmpM.compose(tmpV.set(x, y + 0.05, z), tmpQ.identity(), tmpS.set(r, 1, r));
+    tmpM.compose(tmpV.set(x, y + SLAB_RING_UP, z), tmpQ.identity(), tmpS.set(r, 1, r));
     e.rings.setMatrixAt(rings, tmpM);
     e.rings.setColorAt(rings, ctx.teamOf(owner) !== ctx.myTeam ? tmpC.setRGB(1, 0.3, 0.3) : tmpC.setRGB(0.5, 1, 0.6));
     rings++;
   }
   const view = host >= 0 ? e.modViews.get(host) : undefined;
-  if (e.citeParts && view?.aim !== undefined && coversSlab(e.citeParts, view.aim, slot, view.slots?.[slot] ?? 0) && e.subRings.count < e.subRings.instanceMatrix.count) {
-    tmpM.compose(tmpV.set(x, y + 0.05, z), tmpQ.identity(), tmpS.set(r, 1, r));
-    e.subRings.setMatrixAt(e.subRings.count++, tmpM);
-  }
+  if (e.citeParts && view?.aim !== undefined && coversSlab(e.citeParts, view.aim, slot, view.slots?.[slot] ?? 0)) addRing(e.subRings, tmpV.set(x, y + SLAB_RING_UP, z), r);
   const frac = Math.max(0, Math.min(1, buf[o + 7] / def.hp));
   const sub = e.sub;
   const chosen = !!sub && sub.host === host && sub.kind === "dalle" && sub.index === slot;

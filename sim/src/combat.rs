@@ -1383,11 +1383,15 @@ pub fn area_damage(w: &mut World, x: i32, y: i32, r: i32, dmg: i32, owner: u8, m
 
 /// Dégâts de zone. `falloff` : pleins au point d'impact, la moitié au bord de la zone et au-delà (une unité est
 /// touchée tant que la zone atteint son rayon) ; sinon pleins partout.
+/// Une base posée (Cité des Anciens, Arche déployée) est une unité et, par son emprise au sol, un bâtiment : le même corps,
+/// que le souffle blesse une fois. S'il atteint les deux, la plus forte des deux valeurs compte.
 #[allow(clippy::too_many_arguments)]
 pub fn area_damage_with(w: &mut World, x: i32, y: i32, r: i32, dmg: i32, owner: u8, mask: u8, all: bool, falloff: bool) {
     let team = w.team_of(owner);
     let r = r.max(32);
     let r2 = (r as i64) * (r as i64);
+    // dégâts à la distance dont voici le carré
+    let at = |d2: i64| if falloff { (dmg as i64 * (2 * r2 - d2.min(r2)) / (2 * r2)) as i32 } else { dmg };
     // unité que cette zone peut blesser, la distance mise à part
     let open = |units: &Units, players: &[Player], o: usize| {
         if !units.alive[o] || units.cold[o].carried_by != NONE || (!all && players[units.owner[o] as usize].team == team) {
@@ -1412,13 +1416,17 @@ pub fn area_damage_with(w: &mut World, x: i32, y: i32, r: i32, dmg: i32, owner: 
             let rr = r + crate::ameliorations::radius(units, o);
             let d2 = dist2(x, y, units.x[o], units.y[o]);
             if d2 <= (rr as i64) * (rr as i64) {
-                let d = if falloff { (dmg as i64 * (2 * r2 - d2.min(r2)) / (2 * r2)) as i32 } else { dmg };
-                hits.push((o, d));
+                hits.push((o, at(d2)));
             }
         });
     }
+    // bâtiments atteints, et bases posées, au nom de leur emprise
+    let mut bh: Vec<(usize, i32)> = Vec::new();
     for (o, d) in hits {
-        damage_unit(w, o, d, owner);
+        match crate::ancrage::dock_of(w, o) {
+            Some(b) => bh.push((b, d)),
+            None => damage_unit(w, o, d, owner),
+        }
     }
     // grandes unités : touchées dès que le souffle atteint leur coque, loin de la case de leur centre où la grille les range
     for k in 0..w.giants.len() {
@@ -1427,55 +1435,57 @@ pub fn area_damage_with(w: &mut World, x: i32, y: i32, r: i32, dmg: i32, owner: 
             continue;
         }
         let d2 = crate::composants::gap2(w, o, x, y);
-        if d2 <= r2 {
-            let d = if falloff { (dmg as i64 * (2 * r2 - d2) / (2 * r2)) as i32 } else { dmg };
-            w.hit_blast = Some((x, y, r));
-            damage_unit(w, o, d, owner);
-            w.hit_blast = None;
+        if d2 > r2 {
+            continue;
         }
+        if let Some(b) = crate::legataires::dock_of(w, o) {
+            bh.push((b, at(d2)));
+            continue;
+        }
+        w.hit_blast = Some((x, y, r));
+        damage_unit(w, o, at(d2), owner);
+        w.hit_blast = None;
     }
-    if mask & M_SURF == 0 && !all {
-        return;
-    }
-    let mut bh: Vec<(usize, i32)> = Vec::new();
-    w.grid.query_buildings(x, y, r + 4 * TILE, |b| {
-        let bb = &w.buildings[b];
-        if !bb.alive || (!all && w.team_of(bb.owner) == team) {
-            return;
-        }
-        // nid qu'une Reine de l'équipe apprivoise : épargné
-        if !all && bb.kind == B_NEST && crate::nature::tamed_by_team(w, b, team) {
-            return;
-        }
-        let (bw, bhh) = bb.size();
-        let nx = x.clamp(bb.x * TILE, (bb.x + bw) * TILE);
-        let ny = y.clamp(bb.y * TILE, (bb.y + bhh) * TILE);
-        let d2 = dist2(x, y, nx, ny);
-        if d2 <= r2 {
-            let d = if falloff { (dmg as i64 * (2 * r2 - d2.min(r2)) / (2 * r2)) as i32 } else { dmg };
-            bh.push((b, d));
-        }
-    });
-    // petits éléments : tapis et bras
-    let rt = r / TILE + 1;
-    let (cx, cy) = (x / TILE, y / TILE);
-    for ty in (cy - rt).max(0)..=(cy + rt).min(w.map.h - 1) {
-        for tx in (cx - rt).max(0)..=(cx + rt).min(w.map.w - 1) {
-            let o = w.map.occ[w.map.idx(tx, ty)];
-            if o == 0 {
-                continue;
-            }
-            let b = (o - 1) as usize;
+    if mask & M_SURF != 0 || all {
+        w.grid.query_buildings(x, y, r + 4 * TILE, |b| {
             let bb = &w.buildings[b];
-            if !matches!(bb.def().class, BClass::Belt | BClass::Inserter) || (!all && w.team_of(bb.owner) == team) {
-                continue;
+            if !bb.alive || (!all && w.team_of(bb.owner) == team) {
+                return;
             }
-            if dist2(x, y, tx * TILE + TILE / 2, ty * TILE + TILE / 2) <= r2 {
-                bh.push((b, dmg / 2));
+            // nid qu'une Reine de l'équipe apprivoise : épargné
+            if !all && bb.kind == B_NEST && crate::nature::tamed_by_team(w, b, team) {
+                return;
+            }
+            let (bw, bhh) = bb.size();
+            let nx = x.clamp(bb.x * TILE, (bb.x + bw) * TILE);
+            let ny = y.clamp(bb.y * TILE, (bb.y + bhh) * TILE);
+            let d2 = dist2(x, y, nx, ny);
+            if d2 <= r2 {
+                bh.push((b, at(d2)));
+            }
+        });
+        // petits éléments : tapis et bras
+        let rt = r / TILE + 1;
+        let (cx, cy) = (x / TILE, y / TILE);
+        for ty in (cy - rt).max(0)..=(cy + rt).min(w.map.h - 1) {
+            for tx in (cx - rt).max(0)..=(cx + rt).min(w.map.w - 1) {
+                let o = w.map.occ[w.map.idx(tx, ty)];
+                if o == 0 {
+                    continue;
+                }
+                let b = (o - 1) as usize;
+                let bb = &w.buildings[b];
+                if !matches!(bb.def().class, BClass::Belt | BClass::Inserter) || (!all && w.team_of(bb.owner) == team) {
+                    continue;
+                }
+                if dist2(x, y, tx * TILE + TILE / 2, ty * TILE + TILE / 2) <= r2 {
+                    bh.push((b, dmg / 2));
+                }
             }
         }
     }
-    bh.sort_unstable();
+    // (base posée, atteinte comme unité et par son emprise : la plus forte valeur passe devant, l'autre tombe)
+    bh.sort_unstable_by_key(|&(b, d)| (b, std::cmp::Reverse(d)));
     bh.dedup_by_key(|e| e.0);
     // (emprise d'une Cité : le souffle va à la Cité, et à ses composants)
     w.hit_blast = Some((x, y, r));

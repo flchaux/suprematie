@@ -1,6 +1,8 @@
 // Visualiseur en ligne (/visualiseur) : un modèle 3D d'unité ou de bâtiment à la fois, choisi dans une liste rangée par
 // race, avec ses caractéristiques tirées des tables de la simulation (dataJson). Page à part, sans lien depuis le jeu.
-// L'adresse garde le choix (#units/clé, #buildings/clé). Construction des modèles : comme tools/viewer/main.ts.
+// L'adresse garde le choix (#units/clé, #buildings/clé). Construction des modèles : comme tools/viewer/main.ts. Une grande unité a le
+// cadre « Composants » du jeu : ce qu'on y choisit s'entoure sur le modèle, ce qu'on y détruit brûle et se tait au stand de tir.
+import { mount } from "svelte";
 import * as THREE from "three/webgpu";
 import { Sim, BClass, RECEIVER_CLASSES, NATURE_COLOR, type GameData, type BuildingDef, type UnitDef, type WeaponDef } from "@supreme/shared";
 import { buildingSize, buildModel, fallbackModel, condShown, PLAYER_COLORS, PLAYER_COLOR_NAMES, strikeTime, unitSize, withHatches, withVariant, type BuiltModel } from "../models/generator.ts";
@@ -11,11 +13,17 @@ import { loadScultaModels } from "../models/scultaLoad.ts";
 import { UNIT_MODELS } from "../../../../assets/models/units.ts";
 import { BUILDING_MODELS } from "../../../../assets/models/buildings.ts";
 import { unitStats, weaponName, targetsOf, fmtStat, fmtSecs, fmtTiles, fmtRange, fmtShot, TICKS_PER_SEC, type WeaponStats } from "../game/unitStats.ts";
+import { AIM_NONE } from "../game/composants.ts";
+import { partPivot } from "../game/composantsPlace.ts";
 import { UNIT_DESCS } from "../game/unitDescs.ts";
 import { BUILDING_DESCS } from "../game/buildingDescs.ts";
 import { sprite } from "../ui/sprites.ts";
 import { entryOrder, type Entry } from "./entries.ts";
 import { animState, animsFor, bodyDrop, bodySurge, pivotMatrix, pivotRoles, strideOf, type AnimKey, type PivotRole } from "./animate.ts";
+import { cadre } from "./cadre.svelte.ts";
+import Composants from "./Composants.svelte";
+import { shownParts, type ShownParts } from "./composants.ts";
+import { codeAt, partAtRest, shownUnit, slabPoint, type ShownUnit } from "./grandeUnite.ts";
 import { gunsOf, Stand, type StandGun } from "./stand.ts";
 import { DALLE_Y, extPlace, slotKey } from "../../../../assets/models/legataires.ts";
 import { TILE } from "./shots.ts";
@@ -65,6 +73,11 @@ let current: Entry | null = null;
 let colorIdx = 0;
 let dep = 0;
 let variant = 0;
+/** composants de la grande unité montrée (null : elle n'en a pas) : ce qu'on y détruit le reste tant qu'on ne change pas d'unité */
+let parts: ShownParts | null = null;
+/** désignations (game/composants.ts) de ce qui est choisi, et de ce que montre la souris dans la liste ou sur le modèle */
+let chosen = AIM_NONE;
+let over = AIM_NONE;
 
 // --- caméra en orbite (glisser, molette, pincer) ---
 let yaw = -0.6;
@@ -76,16 +89,41 @@ let aimY = 0;
 let aimZ = 0;
 const pointers = new Map<number, { x: number; y: number }>();
 let pinch = 0;
+/** où est la souris au-dessus du modèle (pixels de la vue ; null : ailleurs), et où a commencé un appui qui n'a pas encore glissé */
+let mouse: { x: number; y: number } | null = null;
+let press: { x: number; y: number } | null = null;
+/** la souris a bougé depuis l'image précédente ; elle est venue d'elle-même sur un composant, et la rotation automatique l'attend */
+let moved = false;
+let held = false;
+/** glissement (pixels) à partir duquel un appui fait tourner la vue au lieu de choisir un composant */
+const DRAG_PX = 5;
+const inView = (e: PointerEvent) => {
+  const r = view.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+};
 view.addEventListener("pointerdown", (e) => {
   // (pas sur les réglages posés sur la vue : le clic doit leur arriver)
   if (!startsOrbit(e.target)) return;
   view.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  press = pointers.size === 1 && !e.button ? { x: e.clientX, y: e.clientY } : null;
   view.style.cursor = "grabbing";
+  if (e.pointerType !== "mouse") leaveModel();
 });
 view.addEventListener("pointermove", (e) => {
   const p = pointers.get(e.pointerId);
-  if (!p) return;
+  if (!p) {
+    // (un doigt ne survole pas)
+    if (e.pointerType === "mouse" && startsOrbit(e.target)) {
+      mouse = inView(e);
+      moved = true;
+    } else leaveModel();
+    return;
+  }
+  if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > DRAG_PX) {
+    press = null;
+    leaveModel();
+  }
   if (pointers.size === 2) {
     const [a, b] = [...pointers.values()];
     p.x = e.clientX;
@@ -105,8 +143,18 @@ const release = (e: PointerEvent) => {
   pinch = 0;
   view.style.cursor = "grab";
 };
-view.addEventListener("pointerup", release);
-view.addEventListener("pointercancel", release);
+view.addEventListener("pointerup", (e) => {
+  release(e);
+  if (press) clickModel(inView(e));
+  press = null;
+});
+view.addEventListener("pointercancel", (e) => {
+  release(e);
+  press = null;
+});
+view.addEventListener("pointerleave", (e) => {
+  if (e.pointerType === "mouse") leaveModel();
+});
 view.addEventListener("wheel", (e) => {
   e.preventDefault();
   dist = clampDist(dist * Math.exp(e.deltaY * 0.001));
@@ -127,8 +175,8 @@ resize();
 // --- construction du modèle ---
 function sizeOf(e: Entry): { size: number; game: number } {
   if (e.set === "units") {
-    const u = data.units[e.index];
-    return { size: Math.max(0.6, (u.radius * 2.4) / 256), game: unitSize(u) };
+    const size = unitSize(data.units[e.index]);
+    return { size, game: size };
   }
   const b = data.buildings[e.index];
   return { size: Math.max(b.w, b.h) * Math.max(1, b.reach ?? 1), game: buildingSize(b.w) };
@@ -155,7 +203,10 @@ function showModel(e: Entry): void {
   const roles = pivotRoles(built);
   // Cité au stand de tir : deux de ses dalles bâties, une tourelle et une batterie, qui tirent depuis leur dalle
   const standCite = isCite(key) && fireOn.checked;
-  const shown = withVariant(standCite ? (k) => CITE_STAND_KEYS.includes(k) : () => false, Math.min(built.variants - 1, variant));
+  const shownWith = (has: (k: string) => boolean) => withVariant(has, Math.min(built.variants - 1, variant));
+  const shown = shownWith((k) => standCite && CITE_STAND_KEYS.includes(k));
+  const kept = parts?.slabs ?? [];
+  if (parts) parts.slabs = standCite ? CITE_STAND.map(([n, kind]) => kept.find((s) => s.slot === n - 1) ?? { slot: n - 1, kind, gone: false }) : [];
   const pieces: Piece[] = [];
   built.pivots.forEach((p, i) => {
     const role = roles[i];
@@ -164,7 +215,8 @@ function showModel(e: Entry): void {
     pm.mesh.count = 1;
     setTeamColor(pm, 0, color);
     turntable.add(pm.mesh);
-    pieces.push({ mesh: pm.mesh, role });
+    const slab = standCite ? CITE_STAND.find(([n, kind]) => !condShown(role.cond, shownWith((k) => CITE_STAND_KEYS.includes(k) && k !== slotKey(n, kind)))) : undefined;
+    pieces.push({ mesh: pm.mesh, role, part: partPivot(key, p.name), slab: slab ? slab[0] - 1 : -1 });
   });
   const shownRoles = pieces.map((pc) => pc.role);
   const u = e.set === "units" ? data.units[e.index] : null;
@@ -182,7 +234,9 @@ function showModel(e: Entry): void {
     fall: null,
     stride: strideOf(shownRoles, built, s),
     strikeT: strikeTime(u?.tier ?? 0),
+    unit: parts && shownUnit(parts, key, built, s),
   };
+  stand.show(model.unit);
   const hasDep = shownRoles.some((r) => r.dep || r.mode === 1 || r.mode === 2 || r.mode === 3);
   // animations que ce modèle sait jouer : la précédente si elle existe encore, sinon le repos
   const anims = animsFor(shownRoles, b ? { turret: b.cls === BClass.Turret || b.cls === BClass.TacDefense || b.cls === BClass.TacLauncher } : null);
@@ -211,6 +265,7 @@ function showModel(e: Entry): void {
   shooter = u ? data.units.indexOf(u) : -1;
   // (arme donnée par une recherche : l'onde du disrupteur du bouclier mobile des Anciens)
   setGuns(u ? (u.techGun ? [...u.weapons, u.techGun[1]] : u.weapons) : b && b.weapon >= 0 ? [b.weapon] : [], u?.droneBay, u && isCite(u.key) ? citeSlabGuns(s) : []);
+  syncParts();
 }
 
 /**
@@ -237,7 +292,7 @@ function citeSlabGuns(s: number): StandGun[] {
     const at = extPlace(n);
     const a = (at.angle * Math.PI) / 180;
     const pos: [number, number, number] = [at.dist * Math.sin(a) * s, at.dist * Math.cos(a) * s, Math.round((DALLE_Y + SLAB_GUN_H) * s * 256)];
-    return (slab[kind - 1] ?? []).flatMap((wi): StandGun[] => (data.weapons[wi] ? [{ wi, w: data.weapons[wi], at: pos }] : []));
+    return (slab[kind - 1] ?? []).flatMap((wi): StandGun[] => (data.weapons[wi] ? [{ wi, w: data.weapons[wi], at: pos, slab: n - 1 }] : []));
   });
 }
 /** Bâtiment de dalle dont l'arme `wi` est une arme (0 : aucun). */
@@ -304,9 +359,13 @@ function aimGuns(reset: boolean): void {
   setRange(Number(rangeIn.value));
 }
 function setRange(d: number): void {
-  stand.setDist(d);
-  rangeOut.textContent = `${d} cases${stand.firing() ? "" : " (hors de portée)"}`;
+  placeTarget(d);
   frameShot();
+}
+/** Cible à `d` cases, et ce que les armes en service en atteignent. */
+function placeTarget(d: number): void {
+  stand.setDist(d);
+  rangeOut.textContent = `${d} cases${stand.disarmed() ? " (armes hors service)" : stand.firing() ? "" : " (hors de portée)"}`;
 }
 /** Cadrage du tir : le modèle et la cible dans le champ. */
 function frameShot(): void {
@@ -319,7 +378,8 @@ function frameShot(): void {
   dist = clampDist(Math.max(fitDist, (half / Math.sin((camera.fov * Math.PI) / 360)) * 1.1));
 }
 function setFire(on: boolean): void {
-  const was = fireOn.checked;
+  // (pas la case : un clic l'a déjà changée)
+  const was = stand.on;
   fireOn.checked = on;
   // (Cité : ses tourelles de dalle se montrent au stand)
   if (was !== on && current && isCite(current.key)) showModel(current);
@@ -344,15 +404,99 @@ stand.onHit = (r, kind, power) => {
   if (soundOn.checked) sfx.explosion(r, kind, Math.max(0.15, 0.7 - stand.dist / 120), 0, power);
 };
 
+// --- composants des grandes unités : le cadre du jeu (Composants.svelte), leurs feux et leurs anneaux (grandeUnite.ts) ---
+const tip = $("tip");
+const tmpV = new THREE.Vector3();
+stand.silent = (g) => parts?.silent(g) ?? false;
+mount(Composants, { target: $("parts"), props: { pick: choose, hover: point, set: breakParts } });
+/** Montre ce que désigne `code` : entouré sur le modèle, éclairé dans la liste. */
+function point(code: number): void {
+  if (code === over) return;
+  over = cadre.lit = code;
+  if (model?.unit) model.unit.aims = [chosen, over];
+}
+/** Choisit ce que désigne `code`, ou plus rien s'il l'était déjà. */
+function choose(code: number): void {
+  chosen = code === chosen ? AIM_NONE : code;
+  syncParts();
+}
+/** Détruit (`lost`) ou remet en service ce que désigne `code`. */
+function breakParts(code: number, lost: boolean): void {
+  const unit = model?.unit;
+  if (!unit) return;
+  const { ranks, slabs } = unit.parts.set(code, lost);
+  if (lost) {
+    for (const k of ranks) stand.burst(partAtRest(unit, k, tmpV), 0.3 + (0.4 * unit.parts.t.shapes[k].grip) / TILE);
+    for (const s of slabs) stand.burst(slabPoint(unit, s.slot, tmpV), 1);
+    if (soundOn.checked) sfx.explosion(1, 0, 0.7);
+  }
+  syncParts();
+}
+/** Après un choix, une perte ou un changement de modèle : le cadre, les anneaux, les pièces du modèle, les armes du stand. */
+function syncParts(): void {
+  if (!parts?.has(chosen)) chosen = AIM_NONE;
+  cadre.v = parts?.view(chosen) ?? null;
+  cadre.aim = chosen;
+  cadre.text = parts?.text(chosen) ?? "";
+  cadre.stands = parts?.stands(chosen) ?? false;
+  cadre.broken = parts?.broken ?? false;
+  $("hintParts").hidden = !parts;
+  if (model?.unit) model.unit.aims = [chosen, over];
+  poseModel();
+  placeTarget(stand.dist);
+}
+/** Nom de ce que désigne `code`, à côté du point (x, y) de la vue, du côté où il y a la place ; rien s'il ne désigne pas une seule chose. */
+function showTip(code: number, { x, y }: { x: number; y: number }): void {
+  const text = parts?.label(code) ?? "";
+  tip.hidden = !text;
+  if (tip.textContent !== text) tip.textContent = text;
+  const side = (flip: boolean) => (flip ? "calc(-100% - 12px)" : "16px");
+  tip.style.transform = `translate(${x}px, ${y}px) translate(${side(x > view.clientWidth / 2)}, ${side(y > view.clientHeight - 70)})`;
+}
+/** Composant du modèle que montre le point `at` de la vue. */
+function partUnder(at: { x: number; y: number }): number {
+  return model?.unit ? codeAt(model.unit, camera, at.x, at.y, view.clientWidth, view.clientHeight) : AIM_NONE;
+}
+/** Clic sur le modèle : choisit le composant qui est là ; ailleurs, plus rien n'est choisi. */
+function clickModel(at: { x: number; y: number }): void {
+  const code = partUnder(at);
+  choose(code);
+  showTip(chosen, at);
+}
+/** La souris n'est plus sur le modèle. */
+function leaveModel(): void {
+  mouse = null;
+  held = false;
+  tip.hidden = true;
+  point(AIM_NONE);
+  if (!pointers.size) view.style.cursor = "grab";
+}
+/** À chaque image (le modèle tourne sous une souris immobile) : le composant qu'elle montre. */
+function hoverModel(): void {
+  if (!mouse || !model?.unit) return;
+  const code = partUnder(mouse);
+  point(code);
+  showTip(code, mouse);
+  // (un composant que la rotation amène sous une souris immobile ne l'arrête pas)
+  if (moved || code === AIM_NONE) held = code !== AIM_NONE;
+  moved = false;
+  if (!pointers.size) view.style.cursor = code === AIM_NONE ? "grab" : "pointer";
+}
+
 // --- animation ---
-interface Piece { mesh: THREE.InstancedMesh; role: PivotRole }
-let model: { built: BuiltModel; s: number; body: THREE.InstancedMesh; pieces: Piece[]; roles: PivotRole[]; building: boolean; turretAt: THREE.Vector3; speed: number; stride: number; strikeT: number; /** force du pas (gait.ts, stepWeight), machine ; poses de pied comptées */ weight: number; metal: boolean; fall: number | null } | null = null;
+/** Pièce du modèle ; `part` : composants qui la font disparaître s'ils sont tous détruits (partPivot ; 0 : aucun) ; `slab` : dalle (de 0) du
+ * bâtiment dont elle fait partie (-1 : aucun). */
+interface Piece { mesh: THREE.InstancedMesh; role: PivotRole; part: number; slab: number }
+let model: { built: BuiltModel; s: number; body: THREE.InstancedMesh; pieces: Piece[]; roles: PivotRole[]; building: boolean; turretAt: THREE.Vector3; speed: number; stride: number; strikeT: number; /** force du pas (gait.ts, stepWeight), machine ; poses de pied comptées */ weight: number; metal: boolean; fall: number | null; /** grande unité, avec ses composants */ unit: ShownUnit | null } | null = null;
 let animKey: AnimKey = "rest";
 let playing = true;
 let animT = 0;
 const tmpRoot = new THREE.Matrix4();
 const tmpPiv = new THREE.Matrix4();
 const tmpM = new THREE.Matrix4();
+/** échelle d'une pièce qui a disparu, comme en jeu (render/entities/units.ts) */
+const GONE = new THREE.Vector3(0.001, 0.001, 0.001);
+const isGone = (pc: Piece): boolean => !!parts && ((pc.part !== 0 && (parts.down & pc.part) === pc.part) || (pc.slab >= 0 && parts.slabs.some((s) => s.slot === pc.slab && s.gone)));
 /** Pose le modèle à l'instant `animT` de l'animation choisie (les pièces « rotor »… tournent toujours). */
 function poseModel(): void {
   if (!model) return;
@@ -373,8 +517,14 @@ function poseModel(): void {
   sendInstances(model.body);
   for (const pc of model.pieces) {
     pivotMatrix(pc.role, st, model.s, model.turretAt, model.building, tmpPiv);
-    pc.mesh.setMatrixAt(0, tmpM.copy(tmpRoot).multiply(tmpPiv));
+    tmpM.copy(tmpRoot).multiply(tmpPiv);
+    if (isGone(pc)) tmpM.scale(GONE);
+    pc.mesh.setMatrixAt(0, tmpM);
     sendInstances(pc.mesh);
+  }
+  if (model.unit) {
+    model.unit.at.copy(tmpRoot);
+    model.unit.torso = st.torso;
   }
   if (animKey === "deploy") $<HTMLInputElement>("dep").value = String(st.dep);
 }
@@ -446,13 +596,15 @@ function factoryName(u: UnitDef): string {
 
 function showStats(e: Entry): void {
   const icon = sprite(e.set, e.key);
+  // (le cadre des composants est entre le titre et le reste)
+  let top = "";
   let html = "";
   if (e.set === "units") {
     const u = data.units[e.index];
     const st = unitStats(data, e.index);
     const tags = [raceName(u.race), u.tier ? `palier ${u.tier}` : "", u.commander ? "commandant" : "", u.strides ? "enjambe les petites unités" : "", st.cat].filter(Boolean).join(" · ");
-    html += `<div class="title">${icon ? `<img src="${icon}" alt="" />` : ""}<div><h2>${esc(u.name)}</h2><div class="sub">${esc(tags)}</div></div></div>`;
-    if (UNIT_DESCS[u.key]) html += `<p class="desc">${esc(UNIT_DESCS[u.key])}</p>`;
+    top = `<div class="title">${icon ? `<img src="${icon}" alt="" />` : ""}<div><h2>${esc(u.name)}</h2><div class="sub">${esc(tags)}</div></div></div>`;
+    if (UNIT_DESCS[u.key]) top += `<p class="desc">${esc(UNIT_DESCS[u.key])}</p>`;
     html += `<h3>Caractéristiques</h3><table>`;
     html += row("Points de vie", fmtStat(st.hp));
     html += row("Vitesse", st.speed ? `${fmtStat(st.speed)} cases/s` : "immobile");
@@ -483,8 +635,8 @@ function showStats(e: Entry): void {
   } else {
     const b = data.buildings[e.index];
     const tags = [raceName(b.race), `${b.w} × ${b.h} cases`].filter(Boolean).join(" · ");
-    html += `<div class="title">${icon ? `<img src="${icon}" alt="" />` : ""}<div><h2>${esc(b.name)}</h2><div class="sub">${esc(tags)}</div></div></div>`;
-    if (BUILDING_DESCS[b.key]) html += `<p class="desc">${esc(BUILDING_DESCS[b.key])}</p>`;
+    top = `<div class="title">${icon ? `<img src="${icon}" alt="" />` : ""}<div><h2>${esc(b.name)}</h2><div class="sub">${esc(tags)}</div></div></div>`;
+    if (BUILDING_DESCS[b.key]) top += `<p class="desc">${esc(BUILDING_DESCS[b.key])}</p>`;
     html += `<h3>Caractéristiques</h3><table>`;
     html += row("Points de vie", fmtStat(b.hp));
     if (b.powerUse) html += row("Consommation", `${fmtStat(b.powerUse)} kW`);
@@ -502,6 +654,7 @@ function showStats(e: Entry): void {
     html += `</table>`;
   }
   html += `<h3>Modèle</h3><table>${row("Clé", `<code>${esc(e.key)}</code>`)}${row("Triangles", fmtStat(Number(stats.dataset.tris ?? 0)))}</table>`;
+  $("head").innerHTML = top;
   stats.innerHTML = html;
 }
 
@@ -528,6 +681,9 @@ function select(e: Entry | undefined): void {
   dep = e.set === "units" && !e.key.startsWith("egg_") && !e.key.startsWith("chrysalis") ? 0 : 1;
   $<HTMLInputElement>("dep").value = String(dep);
   variant = 0;
+  parts = e.set === "units" ? shownParts(data, e.index) : null;
+  chosen = AIM_NONE;
+  leaveModel();
   showModel(e);
   showStats(e);
   if (pick.value !== e.key) pick.value = e.key;
@@ -595,7 +751,7 @@ let last = performance.now();
 void renderer.setAnimationLoop(() => {
   const now = performance.now();
   const dt = Math.min(0.1, (now - last) / 1000);
-  if (spin.checked && !pointers.size) yaw -= dt * 0.35;
+  if (spin.checked && !pointers.size && !held) yaw -= dt * 0.35;
   last = now;
   shotAge += dt;
   if (playing || stand.on) {
@@ -614,4 +770,5 @@ void renderer.setAnimationLoop(() => {
   }
   stand.update(dt, camera);
   renderer.render(scene, camera);
+  hoverModel();
 });

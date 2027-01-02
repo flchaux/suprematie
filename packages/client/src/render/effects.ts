@@ -150,6 +150,17 @@ export class Effects {
     return this.fire.n + this.flames.n + this.smoke.n + this.ambient.n + this.ambientGlow.n;
   }
 
+  /** Éteint tout d'un coup (visualiseur : un autre modèle prend la place, le stand se ferme). */
+  clear(): void {
+    for (const p of [this.fire, this.flames, this.smoke, this.ambient, this.ambientGlow]) {
+      p.alive.fill(0);
+      p.n = 0;
+    }
+    for (const p of [this.glow, this.scorch, this.waves, this.acidPool, this.debris]) p.alive.fill(0);
+    this.fires.fill(0);
+    this.pools.length = 0;
+  }
+
   inView(x: number, z: number, margin = 6): boolean {
     const [x0, z0, x1, z1] = this.view;
     return this.enabled && x > x0 - margin && x < x1 + margin && z > z0 - margin && z < z1 + margin;

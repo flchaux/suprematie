@@ -1089,6 +1089,8 @@ mod legataires_composants_tests;
 #[cfg(test)]
 mod composants_tests;
 #[cfg(test)]
+mod souffle_tests;
+#[cfg(test)]
 mod legataires_visee_tests;
 #[cfg(test)]
 mod legataires_modes_tests;

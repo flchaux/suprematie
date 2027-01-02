@@ -46,7 +46,7 @@ import { Sites } from "./entities/sites.ts";
 import { drawWells, WELLS_MAX } from "./entities/wells.ts";
 import { berthOf, warmFlagship } from "./entities/porteur.ts";
 import { giantRings } from "./entities/geants.ts";
-import { SUB_RINGS } from "./entities/pieces.ts";
+import { partRings } from "./entities/pieces.ts";
 import { partsTables, type PartsTable } from "../game/composants.ts";
 import { drawCarriers, drawItems, type Lift } from "./entities/cargo.ts";
 import { drawProjectiles, projectileMeshes, type BeamSource, type MuzzleAim } from "./entities/projectiles.ts";
@@ -537,17 +537,18 @@ export class Entities {
     this.wrecks.receiveShadow = true;
     this.group.add(this.wrecks);
     // anneaux et barres : à plat, par-dessus le décor, dans l'ordre `order`
-    const marks = (flat: THREE.BufferGeometry, opts: Record<string, unknown>, max: number, order: number, tinted = true): THREE.InstancedMesh => {
+    const marks = (flat: THREE.BufferGeometry, opts: Record<string, unknown>, max: number, order: number): THREE.InstancedMesh => {
       const m = new THREE.InstancedMesh(flat.rotateX(-Math.PI / 2), basic({ ...opts, depthTest: false }), max);
       m.renderOrder = order;
       m.count = 0;
       m.frustumCulled = false;
-      if (tinted) m.setColorAt(0, new THREE.Color());
+      m.setColorAt(0, new THREE.Color());
       this.group.add(m);
       return m;
     };
     this.rings = marks(new THREE.RingGeometry(0.85, 1, 24), { color: 0x7dff9a, transparent: true }, 4000, 5);
-    this.subRings = marks(new THREE.RingGeometry(0.9, 1, 40), { color: 0xffc850, transparent: true }, SUB_RINGS, 5, false);
+    this.subRings = partRings();
+    this.group.add(this.subRings);
     this.wideRings = giantRings();
     this.group.add(this.wideRings);
     this.bars = marks(new THREE.PlaneGeometry(1, 0.12), {}, 6000, 6);

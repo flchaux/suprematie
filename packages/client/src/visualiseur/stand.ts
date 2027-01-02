@@ -1,7 +1,8 @@
 // Stand de tir du visualiseur : le modèle affiché tire sur une cible posée devant lui (+z), avec les projectiles, rayons,
 // éclairs, traînées et explosions du jeu. Les tirs sont créés comme dans la simulation (shots.ts) à 20 ticks par seconde,
 // puis dessinés par la passe des projectiles du jeu (render/entities/projectiles.ts) et les effets (render/effects.ts),
-// sur une carte plate où le tireur est au centre.
+// sur une carte plate où le tireur est au centre. Les composants d'une grande unité (grandeUnite.ts) y brûlent et s'y entourent,
+// stand ouvert ou non.
 import * as THREE from "three/webgpu";
 import { PROJ_WORDS, DRONE_BOUNCE, type GameData, type WeaponDef } from "@supreme/shared";
 import { buildModel, fallbackModel, unitSize, buildingSize, buildingScale } from "../models/generator.ts";
@@ -10,7 +11,11 @@ import { BUILDING_MODELS } from "../../../../assets/models/buildings.ts";
 import { groundHeight, type MapData } from "../render/terrain.ts";
 import { Effects } from "../render/effects.ts";
 import { AIR_MID } from "../render/shotHeight.ts";
+import { sendInstances } from "../render/entities/common.ts";
+import { partRings, type PartsHost } from "../render/entities/pieces.ts";
 import { drawProjectiles, projectileMeshes, type ProjHost, type ProjModel } from "../render/entities/projectiles.ts";
+import type { Mounted } from "./composants.ts";
+import { drawUnit, type ShownUnit } from "./grandeUnite.ts";
 import { fireWeapon, inReach, airOnly, P_BITE, SPECIAL_BEAM, TILE, writeShots, type Shot } from "./shots.ts";
 import { SPIN_DECAY, spinCooldown } from "../render/barillet.ts";
 
@@ -47,9 +52,9 @@ function lazyModel(make: () => ReturnType<typeof buildModel>, scaleOf: (b: Retur
 
 /** Arme donnée au stand : son indice dans data.weapons, ou l'indice et un réglage propre (drones des Anciens : portée,
  * salve et cadence de legataires/munitions.rs, qui ne sont pas ceux de la table des armes ; tourelle d'une dalle de la
- * Cité : `at`, sa bouche hors du centre du modèle, [x, z] en cases et hauteur en 1/256 de case ; `gun` : rang du canon
- * dans `UnitDef.weapons`, quand la liste du stand n'est pas celle de l'unité). */
-export type StandGun = number | { wi: number; w: WeaponDef; hp?: number; at?: [number, number, number]; gun?: number };
+ * Cité : `at`, sa bouche hors du centre du modèle, [x, z] en cases et hauteur en 1/256 de case, `slab`, sa dalle, de 0 ;
+ * `gun` : rang du canon dans `UnitDef.weapons`, quand la liste du stand n'est pas celle de l'unité). */
+export type StandGun = number | { wi: number; w: WeaponDef; hp?: number; at?: [number, number, number]; slab?: number; gun?: number };
 
 /** Une seule arme de l'unité au stand : les canons de l'arme `wi` parmi `weapons` (`UnitDef.weapons`), chacun à son rang,
  * donc à son affût. */
@@ -59,16 +64,12 @@ export function gunsOf(data: GameData, weapons: readonly number[], wi: number): 
 }
 
 /** Arme que le stand fait tirer : son indice et le temps (secondes) avant son prochain tir. */
-interface Gun {
+interface Gun extends Mounted {
   wi: number;
-  /** rang du canon dans la liste des armes (`UnitDef.weapons`) */
-  gun: number;
   w: WeaponDef;
   wait: number;
   /** arme à lancée : ticks de lancée (render/barillet.ts, spinCooldown) */
   spin: number;
-  /** drone des Anciens : ses points de vie au tir (0 : projectile ordinaire) */
-  hp: number;
   /** tourelle d'une dalle de la Cité : sa bouche ([x, z] en cases, hauteur en 1/256 de case), null : le tireur */
   at: [number, number, number] | null;
 }
@@ -101,6 +102,12 @@ export class Stand {
   /** ticks joués depuis l'ouverture (les canons d'une arme à plusieurs bouches tirent chacun leur tour) */
   private tickN = 0;
   onHit: (r: number, kind: number, power: number) => void = () => {};
+  /** l'arme est-elle hors service ? (le composant ou le bâtiment de dalle qui la porte est détruit) */
+  silent: (g: Mounted) => boolean = () => false;
+  /** grande unité montrée (null : une autre, sans composants), et ce qui reçoit ses feux et ses anneaux */
+  private unit: ShownUnit | null = null;
+  private parts: PartsHost;
+  private origin: THREE.Vector3;
 
   constructor(public data: GameData) {
     const maxRange = Math.max(10, ...data.weapons.map((w) => w.range));
@@ -123,9 +130,12 @@ export class Stand {
       unitHeight: (_k, x, z) => groundHeight(map, x, z),
     };
     this.fx = new Effects(map);
+    // (sans eau : un navire brûle là où est son composant, même sous la ligne de flottaison)
+    this.parts = { map: { waterLevel: -Infinity }, subRings: partRings(), effects: this.fx };
+    this.origin = new THREE.Vector3(this.c, this.ground, this.c);
     const inner = new THREE.Group();
-    inner.position.set(-this.c, -this.ground, -this.c);
-    inner.add(meshes.proj, meshes.drops, meshes.slugs, meshes.beamCore, meshes.beamGlow, this.fx.group);
+    inner.position.copy(this.origin).negate();
+    inner.add(meshes.proj, meshes.drops, meshes.slugs, meshes.beamCore, meshes.beamGlow, this.fx.group, this.parts.subRings);
     // altitude d'un avion visé par une arme antiaérienne : la plus courante des unités volantes
     const alts = data.units.map((u) => u.altitude).filter((a) => a > 0).sort((a, b) => a - b);
     this.airH = alts[alts.length >> 1] ?? 3 * TILE;
@@ -137,7 +147,19 @@ export class Stand {
     this.plane = new THREE.Mesh(new THREE.OctahedronGeometry(0.35), new THREE.MeshStandardNodeMaterial({ color: 0xff8a5a, roughness: 0.5 }));
     this.target.add(this.ring, this.post, this.plane);
     this.group.add(inner, this.target);
-    this.group.visible = false;
+    this.setOn(false);
+  }
+
+  /** Grande unité montrée ; null : une autre. Le feu et la fumée du modèle précédent ne restent pas. */
+  show(unit: ShownUnit | null): void {
+    if (unit?.model.unitKey !== this.unit?.model.unitKey) this.fx.clear();
+    this.unit = unit;
+    this.group.visible = this.on || !!unit;
+  }
+
+  /** Explosion de rayon `r` (cases) en `p`, dans le repère du modèle : un composant qu'on détruit. */
+  burst(p: THREE.Vector3, r: number): void {
+    this.fx.explosion(this.origin.x + p.x, this.origin.z + p.z, r, 0, Math.max(0.01, p.y));
   }
 
   /** Armes à faire tirer (indices dans data.weapons, ou arme et réglage propre : drones) ; une même arme peut revenir
@@ -146,7 +168,7 @@ export class Stand {
     // (le canon garde son rang dans la liste : affût du modèle, Model.mounts)
     this.guns = list.flatMap((g, i) => {
       const own = typeof g === "number" ? { wi: g, w: this.data.weapons[g] } : g;
-      return own.w ? [{ wi: own.wi, gun: own.gun ?? i, w: own.w, wait: 0.15 + i * 0.12, spin: 0, hp: own.hp ?? 0, at: own.at ?? null }] : [];
+      return own.w ? [{ wi: own.wi, gun: own.gun ?? i, w: own.w, wait: 0.15 + i * 0.12, spin: 0, hp: own.hp ?? 0, at: own.at ?? null, slab: own.slab ?? -1 }] : [];
     });
     this.shooter = shooter;
     this.host.beamFrom.clear();
@@ -161,9 +183,19 @@ export class Stand {
     return { min: Math.max(1, ...ws.map((w) => (airOnly(w) ? 0 : (w.minRange ?? 0)))), max: Math.max(...ws.map((w) => w.range)) };
   }
 
-  /** Armes qui atteignent la cible à la distance courante. */
+  /** Armes en service qui atteignent la cible à la distance courante. */
+  private reached(): Gun[] {
+    return this.guns.filter((g) => inReach(g.w, this.dist) && !this.silent(g));
+  }
+
+  /** Combien d'armes tirent ? */
   firing(): number {
-    return this.guns.filter((g) => inReach(g.w, this.dist)).length;
+    return this.reached().length;
+  }
+
+  /** Toutes les armes sont-elles hors service ? */
+  disarmed(): boolean {
+    return this.guns.length > 0 && this.guns.every((g) => this.silent(g));
   }
 
   setDist(d: number): void {
@@ -173,8 +205,11 @@ export class Stand {
 
   setOn(on: boolean): void {
     this.on = on;
-    this.group.visible = on;
-    if (!on) this.clear();
+    this.group.visible = on || !!this.unit;
+    this.target.visible = on;
+    if (on) return;
+    this.clear();
+    this.fx.clear();
   }
 
   private clear(): void {
@@ -184,7 +219,7 @@ export class Stand {
 
   /** Cible : au sol, ou en vol si toutes les armes à portée ne visent que les avions. */
   private place(): void {
-    const reached = this.guns.filter((g) => inReach(g.w, this.dist));
+    const reached = this.reached();
     const air = reached.length > 0 && reached.every((g) => airOnly(g.w));
     this.h1 = air ? this.airH : 0;
     // (l'onde du disrupteur se centre sur le tireur, pas sur la cible)
@@ -222,6 +257,10 @@ export class Stand {
       fx: this.fx,
       tickDelta: ticks,
     });
+    const rings = this.parts.subRings;
+    rings.count = 0;
+    if (this.unit) drawUnit(this.parts, this.unit, this.origin, dt);
+    sendInstances(rings);
     this.fx.update(dt, camera);
   }
 
@@ -258,6 +297,7 @@ export class Stand {
     const tx = x;
     const ty = y + Math.round(this.dist * TILE);
     for (const g of this.guns) {
+      if (this.silent(g)) continue;
       g.wait -= 1 / TPS;
       // arme à lancée : elle accélère tant que la cible est à sa portée, ralentit sinon (comme la simulation)
       if (g.w.spin) g.spin = inReach(g.w, this.dist) ? Math.min(g.w.spin, g.spin + 1) : Math.max(0, g.spin - SPIN_DECAY);

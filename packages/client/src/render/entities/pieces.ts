@@ -6,11 +6,11 @@ import { partDown, type ModView } from "@supreme/shared";
 import { AIM_NONE, covers, type PartsTable } from "../../game/composants.ts";
 import { fitted, partPivot, partSpot, type Turn } from "../../game/composantsPlace.ts";
 import { parseCond } from "../../models/generator.ts";
-import type { Entities } from "../entities.ts";
+import type { Effects } from "../effects.ts";
 import type { Host } from "../hangars.ts";
 import { rayMesh } from "../silhouette.ts";
 import type { ExitPoint } from "../sorties.ts";
-import { HSCALE } from "../terrain.ts";
+import { HSCALE, type MapData } from "../terrain.ts";
 import { TILE } from "./common.ts";
 import type { KindMesh } from "./kindMesh.ts";
 
@@ -37,14 +37,45 @@ const P = new THREE.Vector3();
 const SPOT = { x: 0, y: 0, z: 0 };
 const TURN: Turn = { f: 0, r: 0, a: 0 };
 
+/** Ce qu'il faut du modèle d'une grande unité pour y placer ses composants : celui du jeu, ou celui que montre le visualiseur. */
+export type PartsModel = Pick<KindMesh, "built" | "scale" | "unitKey" | "hearths" | "turn" | "top">;
+/** Ce qui reçoit leurs feux et leurs anneaux : le rendu du jeu (Entities), ou le stand du visualiseur (visualiseur/stand.ts). */
+export interface PartsHost {
+  map: Pick<MapData, "waterLevel">;
+  subRings: THREE.InstancedMesh;
+  effects: Pick<Effects, "wreckedPart">;
+}
+
+/** Maillage des anneaux dorés : à plat, par-dessus le décor et les modèles. */
+export function partRings(): THREE.InstancedMesh {
+  const m = new THREE.InstancedMesh(new THREE.RingGeometry(0.9, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicNodeMaterial({ color: 0xffc850, transparent: true, depthTest: false }), SUB_RINGS);
+  m.renderOrder = 5;
+  m.count = 0;
+  m.frustumCulled = false;
+  return m;
+}
+
+/** Ajoute à l'image un anneau doré de rayon `r` (cases) autour de `p`. */
+export function addRing(rings: THREE.InstancedMesh, p: THREE.Vector3, r: number): void {
+  if (rings.count < rings.instanceMatrix.count) rings.setMatrixAt(rings.count++, AT.makeScale(r, 1, r).setPosition(p));
+}
+
 /** Où en est la pièce du modèle `km` qui tourne vers la cible, `torso` étant son angle (radians) ; null : ses composants ne bougent
  * pas. L'objet rendu resert à l'appel suivant. */
-export function turnOf(km: KindMesh, torso: number): Turn | null {
+export function turnOf(km: Pick<PartsModel, "turn">, torso: number): Turn | null {
   if (!km.turn) return null;
   TURN.f = km.turn.z * TILE;
   TURN.r = -km.turn.x * TILE;
   TURN.a = torso;
   return TURN;
+}
+
+/** Place dans le monde du composant `k` d'une unité dont le corps est posé en `at` (échelle `scale` comprise), écrite dans `out` ; `turn`, `p` :
+ * voir partSpot. */
+export function partPoint(t: PartsTable, k: number, scale: number, turn: Turn | null, at: THREE.Matrix4, out: THREE.Vector3, p?: readonly number[]): THREE.Vector3 {
+  // (repère de l'unité : x vers l'avant, z vers sa droite ; celui du modèle : z vers l'avant, x vers sa gauche)
+  partSpot(t, k, 0, turn, SPOT, p);
+  return out.set(-SPOT.z, SPOT.y, SPOT.x).divideScalar(scale).applyMatrix4(at);
 }
 
 /**
@@ -53,7 +84,7 @@ export function turnOf(km: KindMesh, torso: number): Turn | null {
  * défaut (un canon sous une flèche, une jambe sous le buste), de ce que voit la caméra en regardant vers lui, ou vers la cheville de la
  * jambe, le point le plus en dehors ; sinon à sa place. Cherché une fois, à la première perte.
  */
-function hearthOf(km: KindMesh, t: PartsTable, k: number, gone: number): readonly number[] {
+function hearthOf(km: PartsModel, t: PartsTable, k: number, gone: number): readonly number[] {
   const { built, scale, unitKey, hearths } = km;
   const known = hearths[2 * k + (gone ? 1 : 0)];
   if (known) return known;
@@ -103,7 +134,7 @@ function hearthOf(km: KindMesh, t: PartsTable, k: number, gone: number): readonl
  * Composants d'une unité de table `t`, dont le corps vient d'être posé en `at` (échelle comprise), le haut du corps tourné de `torso` :
  * feux de ceux qui sont détruits (`view.down`), anneaux de ceux que visent nos tirs (`view.aim`).
  */
-export function drawParts(e: Entities, km: KindMesh, t: PartsTable, view: ModView, at: THREE.Matrix4, torso: number, dt: number): void {
+export function drawParts(e: PartsHost, km: PartsModel, t: PartsTable, view: Pick<ModView, "down" | "aim" | "mods">, at: THREE.Matrix4, torso: number, dt: number): void {
   if (!view.down && view.aim === undefined) return;
   const turn = turnOf(km, torso);
   const aim = view.aim ?? AIM_NONE;
@@ -111,15 +142,9 @@ export function drawParts(e: Entities, km: KindMesh, t: PartsTable, view: ModVie
   for (let k = 0; k < t.parts.length; k++) {
     const lost = partDown(view.down, k);
     if ((!lost && !covers(t, aim, k)) || !fitted(t, k, view.mods)) continue;
-    // (repère de l'unité : x vers l'avant, z vers sa droite ; celui du modèle : z vers l'avant, x vers sa gauche)
     const { grip, burns, piece } = t.shapes[k];
-    partSpot(t, k, 0, turn, SPOT, lost ? hearthOf(km, t, k, piece && (view.down! & piece) === piece ? piece : 0) : undefined);
-    P.set(-SPOT.z, SPOT.y, SPOT.x).divideScalar(km.scale).applyMatrix4(at);
-    if (lost) {
-      if (P.y > water - DEEP) e.effects.wreckedPart(P.x, Math.max(P.y, water), P.z, Math.min(FIRE_MAX, FIRE + (FIRE_GRIP * grip) / TILE), burns, dt);
-    } else if (e.subRings.count < e.subRings.instanceMatrix.count) {
-      const r = grip / TILE;
-      e.subRings.setMatrixAt(e.subRings.count++, AT.makeScale(r, 1, r).setPosition(P));
-    }
+    partPoint(t, k, km.scale, turn, at, P, lost ? hearthOf(km, t, k, piece && (view.down! & piece) === piece ? piece : 0) : undefined);
+    if (!lost) addRing(e.subRings, P, grip / TILE);
+    else if (P.y > water - DEEP) e.effects.wreckedPart(P.x, Math.max(P.y, water), P.z, Math.min(FIRE_MAX, FIRE + (FIRE_GRIP * grip) / TILE), burns, dt);
   }
 }
