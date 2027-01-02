@@ -1003,7 +1003,7 @@ const QUEUE_MAX: u16 = 100;
 const REPAIR_RANGE: i32 = 10;
 const SHOP_REPAIR_RANGE: i32 = 8;
 /// Éperon : dégâts par tick au contact.
-const SPUR_DMG: i32 = 30;
+pub(crate) const SPUR_DMG: i32 = 30;
 
 #[derive(Clone, Copy, Default, Debug)]
 pub struct ArkTurret {
@@ -1620,7 +1620,9 @@ pub(crate) fn repair(w: &mut World, x: i32, y: i32, owner: u8, range: i32, modul
 }
 
 /// Éperon : unités au sol et bâtiments ennemis touchés par l'Arche en mouvement.
-fn spur(w: &mut World, s: usize) {
+/// Une base posée (Cité des Anciens, Arche déployée) est une unité et, par son emprise au sol, un bâtiment : le même corps.
+/// L'éperon la blesse une fois, par son emprise, qui contient sa coque et qu'il atteint de plus loin.
+pub(crate) fn spur(w: &mut World, s: usize) {
     let (x, y, owner) = (w.units.x[s], w.units.y[s], w.units.owner[s]);
     let team = w.team_of(owner);
     let r = radius(&w.units, s);
@@ -1640,7 +1642,9 @@ fn spur(w: &mut World, s: usize) {
     w.shooter = w.unit_id(s);
     w.hit_from = (x, y);
     for o in hits {
-        if w.team_of(w.units.owner[o]) != team {
+        // (base posée : avec les bâtiments, plus bas)
+        let grounded = crate::ancrage::dock_of(w, o).is_some() || crate::legataires::dock_of(w, o).is_some();
+        if !grounded && w.team_of(w.units.owner[o]) != team {
             crate::combat::damage_unit(w, o, SPUR_DMG, owner);
         }
     }
