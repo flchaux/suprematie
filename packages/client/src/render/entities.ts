@@ -23,7 +23,6 @@ import { buildingScale, buildingSize, buildModel, fallbackModel, unitSize, withH
 import { playerColorOf } from "../game/colors.ts";
 import { FLOOR_H } from "./liftAnim.ts";
 import { updateAmbiance } from "./ambiance.ts";
-import { inBackground } from "./warmUp.ts";
 import { SiteWork } from "./siteWork.ts";
 import { TEX_PER_TILE_UNIT, TEX_PER_TILE_BUILDING } from "./materials.ts";
 import { HAB_UNIT } from "./habillage.ts";
@@ -44,7 +43,8 @@ import { drawBuildings } from "./entities/buildings.ts";
 import { Assemblies } from "./entities/assembly.ts";
 import { Sites } from "./entities/sites.ts";
 import { drawWells, WELLS_MAX } from "./entities/wells.ts";
-import { berthOf, warmFlagship } from "./entities/porteur.ts";
+import { berthOf } from "./entities/porteur.ts";
+import { warmFlagship, warmModels } from "./entities/prepare.ts";
 import { giantRings } from "./entities/geants.ts";
 import { partRings } from "./entities/pieces.ts";
 import { partsTables, type PartsTable } from "../game/composants.ts";
@@ -711,15 +711,13 @@ export class Entities {
 
   /**
    * Construit en tâche de fond, pendant les temps morts du navigateur, les modèles pas encore apparus :
-   * la première apparition d'une sorte d'entité ne fige pas l'image (render/warmUp.ts).
+   * la première apparition d'une sorte d'entité ne fige pas l'image (entities/prepare.ts).
    */
   warmUp(): void {
     const all: KindMesh[] = [...this.unitMeshes, ...this.buildingMeshes];
     for (const l of this.levelMeshes.values()) all.push(...l);
     for (const m of [this.wallSeg, this.armoredWallSeg, this.reactiveWallSeg, this.rootSeg, this.brambleSeg, this.pipeSeg, this.liftMast, this.liftTray, ...this.beltQuays.values()]) if (m) all.push(m);
-    // (lire son échelle construit un modèle ; le vaisseau amiral se prépare à part : warmFlagship)
-    const flagship = this.unitMeshes[this.flagshipKind];
-    inBackground(all.filter((k) => k !== flagship).map((k) => () => (k.scale, null)));
+    warmModels(this, all);
   }
 
   /** Niveau de détail réduit pour tous les modèles (pièces fines retirées), selon la distance de la caméra. */

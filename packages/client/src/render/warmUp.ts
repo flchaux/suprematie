@@ -1,6 +1,6 @@
 // Travaux en tâche de fond, pendant les temps morts du navigateur : les modèles pas encore apparus s'y construisent, et la
-// première apparition d'une sorte d'entité ne fige pas l'image. Un très gros modèle (vaisseau amiral) avance par étapes
-// (models/steps.ts).
+// première apparition d'une sorte d'entité ne fige pas l'image. Un très gros modèle (vaisseau amiral, cuirassé stellaire) avance
+// par étapes (models/steps.ts). Liste des travaux : render/entities/prepare.ts.
 import type { Steps } from "../models/steps.ts";
 
 type Idle = { timeRemaining(): number };

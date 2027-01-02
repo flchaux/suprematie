@@ -1,6 +1,8 @@
-//! Souffle d'une explosion sur une base posée, Cité des Anciens ou Arche déployée (combat::area_damage_with). Son emprise au sol
-//! est un bâtiment, mais le même corps qu'elle : un souffle qui atteint les deux ne la blesse qu'une fois.
+//! Souffle d'une explosion (combat::area_damage_with) et éperon d'une Arche (ameliorations::spur) sur une base posée, Cité des
+//! Anciens ou Arche déployée. Son emprise au sol est un bâtiment, mais le même corps qu'elle : ce qui atteint les deux ne la
+//! blesse qu'une fois.
 
+use crate::ameliorations::{radius, spur, SPUR_DMG};
 use crate::combat::{area_damage, area_damage_with};
 use crate::data::*;
 use crate::fixed::{dist, TILE};
@@ -34,7 +36,7 @@ fn lost(w: &mut World, s: usize, blast: impl Fn(&mut World)) -> i32 {
 fn off_the_corner(w: &World, s: usize, dock: usize, out: i32) -> (i32, i32, i32) {
     let half = w.buildings[dock].size().0 * TILE / 2;
     let (x, y) = (w.units.x[s] + half + out, w.units.y[s] + half + out);
-    (x, y, dist(x, y, w.units.x[s], w.units.y[s]) - crate::ameliorations::radius(&w.units, s))
+    (x, y, dist(x, y, w.units.x[s], w.units.y[s]) - radius(&w.units, s))
 }
 
 /// Au centre de la base, le souffle atteint l'unité et son emprise : il compte une fois. De même pour une explosion qui touche
@@ -87,4 +89,44 @@ fn a_blast_wounds_a_folded_ark_once() {
     w.step(&[]);
     let (x, y) = (w.units.x[s], w.units.y[s]);
     assert_eq!(lost(&mut w, s, |w| area_damage(w, x, y, 200, 100, 1, M_SURF, false)), 100);
+}
+
+/// Points de vie que perd la base `s` à un passage de l'éperon d'une Arche ennemie, amenée tout autour d'elle (32 directions),
+/// les deux coques à `gap` sous-unités l'une de l'autre : les valeurs rencontrées, sans répétition.
+fn gored(w: &mut World, s: usize, gap: i32) -> Vec<i32> {
+    let id = w.spawn_unit(U_ARK, 1, w.units.x[s], w.units.y[s]);
+    let ark = w.unit(id).unwrap();
+    let d = (radius(&w.units, ark) + radius(&w.units, s) + gap) as i64;
+    let mut seen: Vec<i32> = (0..32u16)
+        .map(|k| {
+            let (c, n) = (w.trig.cos(k * 2048) as i64, w.trig.sin(k * 2048) as i64);
+            w.units.x[ark] = w.units.x[s] + (c * d / 16384) as i32;
+            w.units.y[ark] = w.units.y[s] + (n * d / 16384) as i32;
+            lost(w, s, |w| spur(w, ark))
+        })
+        .collect();
+    seen.sort_unstable();
+    seen.dedup();
+    seen
+}
+
+/// L'éperon d'une Arche ennemie touche la base et son emprise : à chaque passage, il la blesse une fois, comme toute unité. De
+/// tous les côtés, collé à elle, puis aussi loin qu'il atteint une unité (32 sous-unités entre les coques).
+#[test]
+fn a_spur_wounds_a_grounded_base_once() {
+    let wounds = RACES.map(|race| {
+        let (mut w, s, _) = grounded(race);
+        [-40, 32].map(|gap| gored(&mut w, s, gap))
+    });
+    assert_eq!(wounds, [[[SPUR_DMG]; 2]; 2], "Cité, Arche");
+}
+
+/// Une Arche repliée n'a plus d'emprise : l'éperon la touche elle, une fois par passage.
+#[test]
+fn a_spur_wounds_a_folded_ark_once() {
+    let (mut w, s, _) = grounded(RACE_TRANSH);
+    crate::ancrage::lift_now(&mut w, s);
+    assert!(crate::ancrage::dock_of(&w, s).is_none());
+    w.step(&[]);
+    assert_eq!(gored(&mut w, s, -40), [SPUR_DMG]);
 }
