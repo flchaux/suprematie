@@ -22,7 +22,7 @@ const fn extra(key: &'static str, role: Role, name: &'static str, plural: &'stat
 
 /// Plan d'une sorte d'unité, si elle a des composants.
 #[inline]
-pub fn plan(kind: u16) -> Option<&'static Plan> {
+pub const fn plan(kind: u16) -> Option<&'static Plan> {
     match kind {
         U_L_AMIRAL => Some(&AMIRAL),
         U_STAR_CRUISER => Some(&CUIRASSE),
@@ -45,6 +45,23 @@ pub fn plan(kind: u16) -> Option<&'static Plan> {
         U_CITE | U_CITE_VOL => Some(&CITE),
         _ => None,
     }
+}
+
+/// Sortes d'unités qui ont des composants : la réponse de `plan`, en table.
+static PLANNED: [bool; UNITS.len()] = {
+    let mut has = [false; UNITS.len()];
+    let mut k = 0;
+    while k < has.len() {
+        has[k] = plan(k as u16).is_some();
+        k += 1;
+    }
+    has
+};
+
+/// Une unité de cette sorte a-t-elle des composants ? (lu pour chaque unité à chaque tick, et autour de chaque explosion)
+#[inline]
+pub fn planned(kind: u16) -> bool {
+    PLANNED[kind as usize]
 }
 
 /// Hangars du vaisseau amiral : rang du premier (bâbord : les places paires), l'autre le suit.

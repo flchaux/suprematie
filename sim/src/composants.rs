@@ -20,7 +20,7 @@ use crate::fixed::{dist2, isqrt, TILE};
 use crate::legataires::visee::{AIM_SLAB, AIM_SLABS};
 use crate::rng::hash3;
 use crate::world::*;
-pub use plans::plan;
+pub use plans::{plan, planned};
 
 /// Ce que fait une sorte de composants : ce que l'unité perd avec eux.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -538,7 +538,7 @@ pub const VIEW_PARTS: u32 = 1 << 8;
 pub fn view_words(w: &World, player: i32, out: &mut Vec<i32>) -> i32 {
     let mut n = 0;
     for s in 0..w.units.alive.len() {
-        if plan(w.units.kind[s]).is_none() || !w.units.alive[s] || w.units.cold[s].carried_by != NONE {
+        if !planned(w.units.kind[s]) || !w.units.alive[s] || w.units.cold[s].carried_by != NONE {
             continue;
         }
         let down = w.units.cold[s].parts_down;

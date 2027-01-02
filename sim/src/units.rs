@@ -818,6 +818,89 @@ fn marching(units: &Units, s: usize) -> bool {
     }
 }
 
+/// Une unité parmi ses voisines : ce que la séparation lit d'elle (update_units).
+struct Crowded<'a> {
+    w: &'a World,
+    s: usize,
+    kind: u16,
+    id: u32,
+    x: i32,
+    y: i32,
+    r: i32,
+    team: u8,
+    air: bool,
+    strides: bool,
+    /// grosse unité (rayon de plus de 500), et vaisseau colossal
+    big: bool,
+    wide: bool,
+    /// elle a des ordres, et elle est en marche (`marching`)
+    moving: bool,
+    march: bool,
+}
+
+impl Crowded<'_> {
+    /// Poussée qu'elle reçoit de sa voisine `o` (0, 0 : aucune). Toujours intégrée à la boucle qui l'appelle : le calcul se fait
+    /// pour chaque voisine de chaque unité, et un vrai appel coûterait 3 % du tick.
+    #[inline(always)]
+    fn pushed_by(&self, o: usize) -> (i64, i64) {
+        let Crowded { w, s, kind, id, x, y, r, team, air, strides, big, wide, moving, march } = *self;
+        let units = &w.units;
+        // (bâtiment de dalle des Anciens : une cible posée sur la Cité, personne ne s'en écarte)
+        if o == s || units.kind[o] == U_L_DALLE || ((crate::essaim::burrows(units.kind[o]) || units.kind[o] == U_CHIMERA) && units.cold[o].deployed) || (crate::mine::is_mine(units.kind[o]) && units.cold[o].reveal == 0) {
+            return (0, 0);
+        }
+        // l'Arche et ses remorques, et les chenillards qui s'y attellent : c'est elle qui les place (voir convoi.rs)
+        if kind == U_ARK && ((units.kind[o] == U_ARK_CAR && units.cold[o].parent == id) || matches!(units.cold[o].orders.first(), Some(&Order::Tow { ark }) if ark == id)) {
+            return (0, 0);
+        }
+        let od = udef(units.kind[o]);
+        if (layer_of(units, o) == Layer::Air) != air {
+            return (0, 0);
+        }
+        if wide && od.radius <= 500 {
+            return (0, 0);
+        }
+        let ro = if units.kind[o] == U_ARK { crate::ameliorations::ark_radius(units.cold[o].mods) } else { od.radius };
+        let rr = r + ro;
+        let dx = (x - units.x[o]) as i64;
+        let dy = (y - units.y[o]) as i64;
+        let d2 = dx * dx + dy * dy;
+        if d2 >= (rr as i64) * (rr as i64) {
+            return (0, 0);
+        }
+        // grosse unité à pattes et petite unité : l'une enjambe l'autre, aucune ne pousse
+        if strides_over(strides, r, od.strides, ro) || strides_over(od.strides, ro, strides, r) {
+            return (0, 0);
+        }
+        if od.radius > 500 && !big {
+            return (0, 0); // poussé par le gros
+        }
+        // entre alliés, on se tolère de plus près : surtout en route, un peu à l'arrêt
+        let ally = w.team_of(units.owner[o]) == team;
+        let rr = if !ally || big {
+            rr
+        } else if march && marching(units, o) {
+            rr * SEP_MARCH / 100
+        } else {
+            rr * SEP_REST / 100
+        };
+        if d2 >= (rr as i64) * (rr as i64) {
+            return (0, 0);
+        }
+        let d = crate::fixed::isqrt(d2 as u64) as i64;
+        let overlap = rr as i64 - d;
+        let (ux, uy) = if d == 0 { (if s < o { -1 } else { 1 }, 0) } else { (dx * 64 / d, dy * 64 / d) };
+        let f = if march && ally {
+            SEP_MARCH_PUSH
+        } else if moving {
+            6
+        } else {
+            8
+        };
+        (ux * overlap * f / (64 * 8), uy * overlap * f / (64 * 8))
+    }
+}
+
 pub fn update_units(w: &mut World) {
     let t_sep = prof_now();
     let n = w.units.alive.len();
@@ -844,72 +927,20 @@ pub fn update_units(w: &mut World) {
         let team = w.team_of(w.units.owner[s]);
         let big = r > 500;
         let st = def.strides;
-        let id = w.unit_id(s);
-        let mut px = 0i64;
-        let mut py = 0i64;
-        let units = &w.units;
         let wide = colossal(k);
-        let mut apart = |o: usize| {
-            // (bâtiment de dalle des Anciens : une cible posée sur la Cité, personne ne s'en écarte)
-            if o == s || units.kind[o] == U_L_DALLE || ((crate::essaim::burrows(units.kind[o]) || units.kind[o] == U_CHIMERA) && units.cold[o].deployed) || (crate::mine::is_mine(units.kind[o]) && units.cold[o].reveal == 0) {
-                return;
-            }
-            // l'Arche et ses remorques, et les chenillards qui s'y attellent : c'est elle qui les place (voir convoi.rs)
-            if k == U_ARK && ((units.kind[o] == U_ARK_CAR && units.cold[o].parent == id) || matches!(units.cold[o].orders.first(), Some(&Order::Tow { ark }) if ark == id)) {
-                return;
-            }
-            let od = udef(units.kind[o]);
-            if (layer_of(units, o) == Layer::Air) != air {
-                return;
-            }
-            if wide && od.radius <= 500 {
-                return;
-            }
-            let ro = if units.kind[o] == U_ARK { crate::ameliorations::ark_radius(units.cold[o].mods) } else { od.radius };
-            let rr = r + ro;
-            let dx = (x - units.x[o]) as i64;
-            let dy = (y - units.y[o]) as i64;
-            let d2 = dx * dx + dy * dy;
-            if d2 >= (rr as i64) * (rr as i64) {
-                return;
-            }
-            // grosse unité à pattes et petite unité : l'une enjambe l'autre, aucune ne pousse
-            if strides_over(st, r, od.strides, ro) || strides_over(od.strides, ro, st, r) {
-                return;
-            }
-            if od.radius > 500 && !big {
-                return; // poussé par le gros
-            }
-            // entre alliés, on se tolère de plus près : surtout en route, un peu à l'arrêt
-            let ally = w.team_of(units.owner[o]) == team;
-            let rr = if !ally || big {
-                rr
-            } else if march && marching(units, o) {
-                rr * SEP_MARCH / 100
-            } else {
-                rr * SEP_REST / 100
-            };
-            if d2 >= (rr as i64) * (rr as i64) {
-                return;
-            }
-            let d = crate::fixed::isqrt(d2 as u64) as i64;
-            let overlap = rr as i64 - d;
-            let (ux, uy) = if d == 0 { (if s < o { -1 } else { 1 }, 0) } else { (dx * 64 / d, dy * 64 / d) };
-            let f = if march && ally {
-                SEP_MARCH_PUSH
-            } else if moving {
-                6
-            } else {
-                8
-            };
-            px += ux * overlap * f / (64 * 8);
-            py += uy * overlap * f / (64 * 8);
-        };
+        let here = Crowded { w, s, kind: k, id: w.unit_id(s), x, y, r, team, air, strides: st, big, wide, moving, march };
+        let (mut px, mut py) = (0i64, 0i64);
         if wide {
             // (les autres gros vaisseaux, qu'il touche de loin)
-            w.giants.iter().for_each(|&o| apart(o as usize));
+            for &o in &w.giants {
+                let p = here.pushed_by(o as usize);
+                (px, py) = (px + p.0, py + p.1);
+            }
         } else {
-            w.grid.fine.query(x, y, r + 200, apart);
+            w.grid.fine.query(x, y, r + 200, |o| {
+                let p = here.pushed_by(o);
+                (px, py) = (px + p.0, py + p.1);
+            });
         }
         push[s].0 += px as i32;
         push[s].1 += py as i32;

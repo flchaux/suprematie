@@ -45,19 +45,32 @@ fn pick(w: &World, s: usize, owner: u8, x: i32, y: i32, ok: impl Fn(u32) -> bool
 
 /// Cible d'un ordre du joueur `owner` qui s'en prend à `t`, donné à une unité en (x, y) : sur une Cité, ce qu'il y a désigné, où que
 /// ce soit ; un bâtiment de dalle attaqué lui-même reste la cible.
+#[inline]
 pub fn goal(w: &World, owner: u8, x: i32, y: i32, t: u32) -> u32 {
     if w.cites.is_empty() || t == NONE {
         return t;
     }
+    goal_on_cite(w, owner, x, y, t)
+}
+
+/// `goal`, dans une partie où il y a une Cité (à part : presque tous les appels s'arrêtent avant).
+fn goal_on_cite(w: &World, owner: u8, x: i32, y: i32, t: u32) -> u32 {
     cite_at(w, t).and_then(|s| pick(w, s, owner, x, y, |_| true)).unwrap_or(t)
 }
 
 /// Cible d'une arme du joueur `owner`, en (x, y), qui a choisi `t` d'elle-même : si `t` est une Cité ou un de ses bâtiments, ce que
 /// le joueur y a désigné, quand `ok` dit que l'arme peut l'atteindre.
+#[inline]
 pub fn focus(w: &World, owner: u8, x: i32, y: i32, t: u32, ok: impl Fn(u32) -> bool) -> u32 {
     if w.cites.is_empty() || t == NONE {
         return t;
     }
+    focus_on_cite(w, owner, x, y, t, ok)
+}
+
+/// `focus`, dans une partie où il y a une Cité.
+#[inline(never)]
+fn focus_on_cite(w: &World, owner: u8, x: i32, y: i32, t: u32, ok: impl Fn(u32) -> bool) -> u32 {
     let slab = || w.unit(t).filter(|&u| w.units.kind[u] == U_L_DALLE).and_then(|u| batiments::host_of(w, u));
     cite_at(w, t).or_else(slab).and_then(|s| pick(w, s, owner, x, y, ok)).unwrap_or(t)
 }

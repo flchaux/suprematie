@@ -1064,7 +1064,7 @@ pub fn collect_shields(w: &mut World) {
         if !w.units.alive[s] || w.units.cold[s].carried_by != NONE {
             continue;
         }
-        if crate::composants::plan_of(w, s).is_some() {
+        if crate::composants::planned(w.units.kind[s]) {
             w.giants.push(s as u32);
         }
         let d = udef(w.units.kind[s]);
@@ -1401,7 +1401,7 @@ pub fn area_damage_with(w: &mut World, x: i32, y: i32, r: i32, dmg: i32, owner: 
         let players = &w.players;
         w.grid.fine.query(x, y, r + 320, |o| {
             // (grandes unités à composants : plus bas)
-            if crate::composants::plan(units.kind[o]).is_some() || !open(units, players, o) {
+            if crate::composants::planned(units.kind[o]) || !open(units, players, o) {
                 return;
             }
             let rr = r + crate::ameliorations::radius(units, o);
@@ -1630,7 +1630,7 @@ fn stun_area(w: &mut World, owner: u8, wi: usize, x: i32, y: i32) {
     let mut stun_u = Vec::new();
     let units = &w.units;
     w.grid.fine.query(x, y, wd.aoe + 320, |o| {
-        if units.alive[o] && crate::composants::plan(units.kind[o]).is_none() && dist2(x, y, units.x[o], units.y[o]) <= r2 {
+        if units.alive[o] && !crate::composants::planned(units.kind[o]) && dist2(x, y, units.x[o], units.y[o]) <= r2 {
             stun_u.push(o);
         }
     });
@@ -1656,7 +1656,7 @@ fn stun_area(w: &mut World, owner: u8, wi: usize, x: i32, y: i32) {
 
 /// Un coup direct arrivé en (x, y) touche-t-il l'unité `u` ? À 96 sous-unités près, l'écart des tirs d'une salve.
 pub(crate) fn on_target(w: &World, u: usize, x: i32, y: i32) -> bool {
-    if crate::composants::plan_of(w, u).is_some() {
+    if crate::composants::planned(w.units.kind[u]) {
         return crate::composants::gap2(w, u, x, y) <= 96 * 96;
     }
     let r = crate::ameliorations::radius(&w.units, u) + 96;
