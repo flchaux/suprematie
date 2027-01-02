@@ -103,11 +103,19 @@ describe("wiki : pages", () => {
     expect(renderRoute(d, state(), { page: "ressource", key: "nope" })).toContain("introuvable");
   });
 
-  it("liste les composants du vaisseau amiral, et d'aucune autre unité", () => {
-    const html = renderRoute(d, state(), { page: "unite", key: "l_amiral" });
-    for (const k of d.shipParts!.kinds) expect(html, k.key).toContain(k.plural);
-    expect(html.match(/Composants<\/h2>/g)).toHaveLength(1);
-    expect(renderRoute(d, state(), { page: "unite", key: "l_prisme" })).not.toContain("Composants</h2>");
+  it("liste les composants des grandes unités, et d'aucune autre", () => {
+    const page = (key: string) => renderRoute(d, state(), { page: "unite", key });
+    for (const [key, t] of Object.entries(d.unitParts!.units)) {
+      const html = page(key);
+      expect(html.match(/Composants<\/h2>/g), key).toHaveLength(1);
+      t.kinds.forEach((k, i) => expect(html, `${key} ${k.key}`).toContain(t.parts.filter((p) => p[0] === i).length > 1 ? k.plural : k.name));
+    }
+    expect(page("l_prisme")).not.toContain("Composants</h2>");
+    // un équipement dit lequel ; une unité vivante a un corps ; la Cité a aussi ses bâtiments de dalle
+    expect(page("shepherd")).toMatch(/Arme d'épaule <span class="sub">\(avec .+\)<\/span>/);
+    expect(page("behemoth")).toContain("l'autre au corps");
+    expect(page("cite")).toContain("il reste à rebâtir une fois détruit");
+    expect(page("colossus")).not.toContain("bâtiment de dalle");
   });
 
   it("a un tableau de correspondance pour chaque produit fabriqué", () => {

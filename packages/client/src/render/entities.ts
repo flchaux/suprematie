@@ -44,7 +44,10 @@ import { drawBuildings } from "./entities/buildings.ts";
 import { Assemblies } from "./entities/assembly.ts";
 import { Sites } from "./entities/sites.ts";
 import { drawWells, WELLS_MAX } from "./entities/wells.ts";
-import { berthOf, flagshipRings, warmFlagship } from "./entities/porteur.ts";
+import { berthOf, warmFlagship } from "./entities/porteur.ts";
+import { giantRings } from "./entities/geants.ts";
+import { SUB_RINGS } from "./entities/pieces.ts";
+import { partsTables, type PartsTable } from "../game/composants.ts";
 import { drawCarriers, drawItems, type Lift } from "./entities/cargo.ts";
 import { drawProjectiles, projectileMeshes, type BeamSource, type MuzzleAim } from "./entities/projectiles.ts";
 import { drawWrecks } from "./entities/wrecks.ts";
@@ -149,6 +152,9 @@ export class Entities {
   itemColors: THREE.Color[] = [];
   /** type d'unité du chariot de convoi des Transhumants (-1 : aucun) */
   cartKind: number;
+  /** composants de chaque type d'unité (game/composants.ts ; null : il n'en a pas), et ceux de la Cité des Anciens */
+  parts: (PartsTable | null)[];
+  citeParts: PartsTable | null;
   /** vaisseau amiral des Anciens et vaisseaux d'attaque de ses hangars (entities/porteur.ts) : types d'unité, pose des vaisseaux
    * amiraux dessinés, chemins des places du modèle (relevés une fois) */
   flagshipKind: number;
@@ -224,9 +230,10 @@ export class Entities {
   wreckMeshes = new Map<number, { mesh: THREE.InstancedMesh; scale: number; height: number }>();
   wreckMat: THREE.MeshStandardNodeMaterial | null = null;
   rings: THREE.InstancedMesh;
-  /** cercle du composant choisi de la sélection (dalle de la Cité, game/subSelect.ts) : plus fin, doré */
+  /** cercles plus fins, dorés : dalle de la Cité choisie (game/subSelect.ts), composants d'une grande unité que visent nos tirs
+   * (entities/pieces.ts, entities/slabs.ts) */
   subRings: THREE.InstancedMesh;
-  /** anneau de sélection du vaisseau amiral des Anciens (entities/porteur.ts) */
+  /** anneaux de sélection des vaisseaux géants (entities/geants.ts) */
   wideRings: THREE.InstancedMesh;
   /** composant choisi de la sélection (fixé par le client à chaque image) : hôte et dalle, ou rien */
   sub: { host: number; kind: string; index: number } | null = null;
@@ -341,6 +348,8 @@ export class Entities {
     this.modIds = new Map((data.mods ?? []).map((m, i) => [m.key, i]));
     this.quickKeys = (data.mods ?? []).filter((m) => m.quick).map((m) => m.key);
     this.cartKind = data.units.findIndex((u) => u.key === "t_cart");
+    this.parts = partsTables(data);
+    this.citeParts = this.parts.find((t) => t?.cite) ?? null;
     this.flagshipKind = data.units.findIndex((u) => u.key === "l_amiral");
     this.wingKind = data.units.findIndex((u) => u.key === "l_lame");
     this.assemblies = new Assemblies(this.group, data, TEX_PER_TILE_UNIT);
@@ -352,7 +361,9 @@ export class Entities {
       const scaleOf = (built: Built) => target / Math.max(built.box.max.x - built.box.min.x, built.box.max.z - built.box.min.z, 0.01);
       // habillage du biome : unités terrestres seulement, surtout au bas du modèle (pas les aériennes ni les navales)
       const land = u.layer === Layer.Land;
-      this.unitMeshes.push(new KindMesh(this.group, () => buildModel(UNIT_MODELS[u.key] ?? fallbackModel(0.5), target), scaleOf, TEX_PER_TILE_UNIT, true, land ? HAB_UNIT : 0, land));
+      const km = new KindMesh(this.group, () => buildModel(UNIT_MODELS[u.key] ?? fallbackModel(0.5), target), scaleOf, TEX_PER_TILE_UNIT, true, land ? HAB_UNIT : 0, land);
+      km.unitKey = u.key;
+      this.unitMeshes.push(km);
     }
     const bScale = (b: (typeof data.buildings)[number]) => (built: Built) => buildingScale(b.w, built.box.max.x - built.box.min.x, built.box.max.z - built.box.min.z, b.reach);
     for (const b of data.buildings) {
@@ -525,32 +536,22 @@ export class Entities {
     this.group.add(this.alleys.group);
     this.wrecks.receiveShadow = true;
     this.group.add(this.wrecks);
-    const ring = new THREE.RingGeometry(0.85, 1, 24).rotateX(-Math.PI / 2);
-    this.rings = new THREE.InstancedMesh(ring, basic({ color: 0x7dff9a, depthTest: false, transparent: true }), 4000);
-    this.rings.renderOrder = 5;
-    this.rings.count = 0;
-    this.rings.frustumCulled = false;
-    this.rings.setColorAt(0, new THREE.Color());
-    this.group.add(this.rings);
-    this.subRings = new THREE.InstancedMesh(new THREE.RingGeometry(0.9, 1, 40).rotateX(-Math.PI / 2), basic({ color: 0xffc850, depthTest: false, transparent: true }), 128);
-    this.subRings.renderOrder = 5;
-    this.subRings.count = 0;
-    this.subRings.frustumCulled = false;
-    this.group.add(this.subRings);
-    this.wideRings = flagshipRings();
+    // anneaux et barres : à plat, par-dessus le décor, dans l'ordre `order`
+    const marks = (flat: THREE.BufferGeometry, opts: Record<string, unknown>, max: number, order: number, tinted = true): THREE.InstancedMesh => {
+      const m = new THREE.InstancedMesh(flat.rotateX(-Math.PI / 2), basic({ ...opts, depthTest: false }), max);
+      m.renderOrder = order;
+      m.count = 0;
+      m.frustumCulled = false;
+      if (tinted) m.setColorAt(0, new THREE.Color());
+      this.group.add(m);
+      return m;
+    };
+    this.rings = marks(new THREE.RingGeometry(0.85, 1, 24), { color: 0x7dff9a, transparent: true }, 4000, 5);
+    this.subRings = marks(new THREE.RingGeometry(0.9, 1, 40), { color: 0xffc850, transparent: true }, SUB_RINGS, 5, false);
+    this.wideRings = giantRings();
     this.group.add(this.wideRings);
-    this.bars = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 0.12).rotateX(-Math.PI / 2), basic({ depthTest: false }), 6000);
-    this.bars.renderOrder = 6;
-    this.bars.count = 0;
-    this.bars.frustumCulled = false;
-    this.bars.setColorAt(0, new THREE.Color());
-    this.group.add(this.bars);
-    this.siteBars = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), basic({ depthTest: false }), SITE_BARS_MAX);
-    this.siteBars.renderOrder = 6;
-    this.siteBars.count = 0;
-    this.siteBars.frustumCulled = false;
-    this.siteBars.setColorAt(0, new THREE.Color());
-    this.group.add(this.siteBars);
+    this.bars = marks(new THREE.PlaneGeometry(1, 0.12), {}, 6000, 6);
+    this.siteBars = marks(new THREE.PlaneGeometry(1, 1), {}, SITE_BARS_MAX, 6);
     // icônes stratégiques : carré (terre), triangle (air), losange (mer), petit carré (bâtiment)
     const shapes = [
       new THREE.PlaneGeometry(1, 1),

@@ -24,7 +24,7 @@ import type { JEvent } from "./journal.ts";
 import { energyMessage } from "./energyAlerts.ts";
 import { linkFailText } from "./linkFail.ts";
 import { fuseRefusalText } from "./chimere.ts";
-import { aimCode, partNews } from "./composants.ts";
+import { partNews, partsOf } from "./composants.ts";
 import type { AlertKind } from "./alertPings.ts";
 import { PROJ_BITE } from "../render/meleeStrike.ts";
 import { shieldHit } from "../render/shieldImpacts.ts";
@@ -296,21 +296,22 @@ export function handleEvents(gc: GameClient, f: Frame, extra?: Int32Array | null
           sfx.error();
         }
         break;
-      case EV.L_PART: {
-        // [vaisseau, composant | joueur << 8 | retour en service << 16, x, y] : composants d'un vaisseau amiral, le nôtre ou
-        // un vaisseau ennemi en vue ; un même texte une seule fois par image (plusieurs canons détruits d'un coup)
-        const t = gc.data!.shipParts;
+      case EV.PART: {
+        // [unité, composant | joueur << 8 | retour en service << 16 | type d'unité << 17, x, y] : composants d'une grande unité, la
+        // nôtre ou une ennemie en vue ; un même texte une seule fois par image (plusieurs canons détruits d'un coup)
+        const t = partsOf(gc.data!, c >>> 17);
         const owner = (c >> 8) & 0xff;
         const own = owner === ui.me;
         if (!t || ui.me < 0 || (!own && (gc.teamOf(owner) === gc.teamOf(ui.me) || !seen(d / TILE, e / TILE)))) break;
         const k = c & 0xff;
+        const back = ((c >>> 16) & 1) === 1;
         // (l'image porte l'état d'après ; ce que visaient nos tirs est encore dans la précédente)
-        const down = frameMods(f).get(a >>> 0)?.down ?? 0;
-        const text = partNews(t, k, down, c >> 16 === 1, own, sc.entities?.modViews.get(a >>> 0)?.aim === aimCode(t, k));
+        const view = frameMods(f).get(a >>> 0);
+        const text = partNews(t, k, view?.down ?? 0, view?.mods, back, own, sc.entities?.modViews.get(a >>> 0)?.aim === t.codes[k]);
         if (!text || text === partShown) break;
         partShown = text;
-        pushMessage(text, own && c >> 16 !== 1 ? "alert" : "good", { x: d / TILE, z: e / TILE });
-        if (own && c >> 16 !== 1) sfx.error();
+        pushMessage(text, own && !back ? "alert" : "good", { x: d / TILE, z: e / TILE });
+        if (own && !back) sfx.error();
         break;
       }
       case EV.DEBRIS:

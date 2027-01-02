@@ -11,7 +11,7 @@ import { ui, pushMessage } from "./state.svelte.ts";
 import { sfx } from "../audio/sound.ts";
 import type { GameClient } from "./client.ts";
 import { TILE, O } from "./clientConsts.ts";
-import { ownedUnitAt, shipPartUnder, spotAt } from "./clientSelection.ts";
+import { ownedUnitAt, spotAt } from "./clientSelection.ts";
 import { planUnder } from "./clientPlans.ts";
 import { planMoveCursor } from "./planMove.ts";
 import { harvestYield, isCollector, isHarvester, isMiner } from "./harvest.ts";
@@ -25,7 +25,7 @@ import { hasRamp, rampButton } from "./soute.ts";
 import { recycles } from "./cite.ts";
 import { citeDockOf, citeModeClick, hidesGround, isArtefact, studyArtefact } from "./clientLegat.ts";
 import { boarders } from "./hangar.ts";
-import { aimCode, partName } from "./composants.ts";
+import { aimUnder, showPartTip } from "./clientComposants.ts";
 import { buildingDamaged, mecanosOf, unitDamaged } from "./mecanoRepair.ts";
 
 // ---------- mécano des Transhumants : réparation des alliés ----------
@@ -185,14 +185,6 @@ export function updateCursor(c: GameClient, force = false): void {
   showPartTip(c, kind);
 }
 
-/** Bulle du composant d'un vaisseau amiral ennemi sous la souris, quand un clic droit l'attaquerait (ui/Game.svelte). */
-function showPartTip(c: GameClient, kind: CursorKind): void {
-  const { x, y, inside, down } = c.mouse;
-  const k = kind === "attack" && inside && !down ? (shipPartUnder(c, x, y)?.k ?? -1) : -1;
-  if (k >= 0) ui.partTip = { x, y, name: partName(c.data!.shipParts!, k) };
-  else if (ui.partTip) ui.partTip = null;
-}
-
 /**
  * Ce que ferait un clic à l'écran (x, y), pour le curseur : mêmes règles que le clic droit
  * (contextCommand) et que les modes d'ordre (modeClick).
@@ -341,9 +333,7 @@ export function contextCommand(c: GameClient, x: number, y: number, queue: boole
   }
   if (target && c.teamOf(target.owner) !== c.teamOf(ui.me)) {
     c.cmd(Ord.target(O.ATTACK, ids, target.id, queue));
-    // vaisseau amiral : nos tirs y visent le composant cliqué (là où la coque est nue, rien ne change)
-    const part = shipPartUnder(c, x, y);
-    if (part && part.id === target.id && part.k >= 0) c.cmd(Ord.aimPart(part.id, aimCode(c.data.shipParts!, part.k)));
+    aimUnder(c, target, x, y);
     c.scene?.addMarker(g.x, g.z, 0xff5050);
     sfx.confirm();
     return;

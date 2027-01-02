@@ -186,9 +186,9 @@ export const EV = {
   /** reconstruction refusée sur les décombres d'un bâtiment détruit (joueur, x, y, secondes restantes ; sim
    * buildings/pose.rs, DEBRIS_TICKS ; dalle de la Cité : legataires/batiments.rs) */
   DEBRIS: 137,
-  /** Anciens : composant d'un vaisseau amiral détruit, ou de retour en service (vaisseau, composant | joueur << 8 | 1 << 16 s'il
-   * reprend du service, x, y ; sim legataires/composants.rs, EV_PART) */
-  L_PART: 138,
+  /** composant d'une grande unité détruit, ou de retour en service (unité, composant | joueur << 8 | 1 << 16 s'il reprend du service |
+   * type de l'unité << 17, x, y ; sim/src/composants.rs, EV_PART) */
+  PART: 138,
   /** mine IEM qui saute (sim/src/mine.rs) : (x, y, rayon en cases, joueur de la mine) */
   EMP: 112,
   /** mine à charge creuse qui saute (sim/src/mine.rs) : (x, y, rayon en cases, joueur de la mine) ; l'explosion
@@ -227,8 +227,9 @@ export const INVASION_PHASE = { FALL: 0, LAND: 1, LEAVE: 2, DEATH: 3, REPELLED: 
 
 /** Raisons de EV.LINK_FAILED (R_… dans sim/src/liaisons.rs). Détail : FULL, véhicules au plus par gare ; COST, objet |
  * quantité qui manque << 8 ; UNIT_CAP, plafond d'unités ; WAITS, liaison faite mais en attente (LINK_WAIT) ; RECHARGE,
- * ticks restants ; UNPOWERED et BUSY, 1 le départ, 2 l'arrivée ; TOO_FAR, distance en cases | portée << 16. */
-export const LINK_FAIL = { NOT_TARGET: 0, SRC_BUILDING: 1, DST_BUILDING: 2, FOREIGN: 3, FULL: 4, COST: 5, UNIT_CAP: 6, WAITS: 7, RECHARGE: 8, UNPOWERED: 9, BUSY: 10, TOO_FAR: 11, GONE: 12 } as const;
+ * ticks restants ; UNPOWERED et BUSY, 1 le départ, 2 l'arrivée ; TOO_FAR, distance en cases | portée << 16 ; BROKEN : le moteur
+ * hyperespace du croiseur, un de ses composants, est hors service. */
+export const LINK_FAIL = { NOT_TARGET: 0, SRC_BUILDING: 1, DST_BUILDING: 2, FOREIGN: 3, FULL: 4, COST: 5, UNIT_CAP: 6, WAITS: 7, RECHARGE: 8, UNPOWERED: 9, BUSY: 10, TOO_FAR: 11, GONE: 12, BROKEN: 13 } as const;
 /** Mécaniques de EV.LINK_FAILED (M_… dans sim/src/liaisons.rs). */
 export const LINK_MECH = { TRAIN: 0, DRONE: 1, ARMORED: 2, GATE: 3, BURROW: 4, RINGS: 5, JUMP: 6, TELEPORT: 7 } as const;
 /** Détails de LINK_FAIL.WAITS (W_… dans sim/src/liaisons.rs) : voie coupée, aucun rail à la gare de départ, à celle
@@ -517,8 +518,8 @@ export interface ModView {
   /** Vaisseau amiral des Anciens : vaisseaux d'attaque à bord (les premières places de ses hangars), charge de son bouclier (0 à 1) */
   aboard?: number;
   charge?: number;
-  /** Vaisseau amiral : ses composants détruits, un bit par rang (`partDown` ; 38 bits, plus qu'un masque de 32), et ce que visent nos
-   * tirs sur lui (code d'`aimPart`, orders.ts ; absent : rien en particulier) */
+  /** Grande unité : ses composants détruits, un bit par rang (`partDown` ; jusqu'à 38, plus qu'un masque de 32), et ce que visent nos
+   * tirs sur elle (code d'`aimPart`, orders.ts ; absent : rien en particulier) */
   down?: number;
   aim?: number;
 }
@@ -541,12 +542,12 @@ export const CITE_VIEW_MODS = 1 << 9;
 /** Drapeau (troisième mot) d'une entrée de vaisseau amiral des Anciens (sim legataires::porteur::view_words) ; deuxième mot :
  * vaisseaux d'attaque à bord | charge du bouclier (‰) << 8. */
 export const CARRIER_VIEW_FLAG = 1 << 29;
-/** Sous CARRIER_VIEW_FLAG : composants du vaisseau amiral ; deuxième mot : rangs 0 à 31 des détruits ; troisième : rangs 32 et
- * suivants (bits 0 à 7), ce que visent nos tirs + 1 (bits 9 à 15 ; 0 : rien) (sim legataires::porteur::VIEW_PARTS). */
+/** Sous CARRIER_VIEW_FLAG : composants d'une grande unité, quelle qu'elle soit ; deuxième mot : rangs 0 à 31 des détruits ; troisième :
+ * rangs 32 et suivants (bits 0 à 7), ce que visent nos tirs + 1 (bits 9 à 16 ; 0 : rien) (sim composants::view_words). */
 export const CARRIER_VIEW_PARTS = 1 << 8;
-/** Rang du hangar de bâbord du vaisseau amiral parmi ses composants ; celui de tribord suit (sim legataires::composants::HANGAR). */
+/** Rang du hangar de bâbord du vaisseau amiral parmi ses composants ; celui de tribord suit (sim composants::plans::AMIRAL_HANGAR). */
 export const HANGAR_PART = 32;
-/** Le composant `k` d'un vaisseau amiral est-il détruit ? (`down` : ModView.down) */
+/** Le composant `k` d'une grande unité est-il détruit ? (`down` : ModView.down) */
 export const partDown = (down: number | undefined, k: number): boolean => down !== undefined && Math.floor(down / 2 ** k) % 2 === 1;
 /** Place du vaisseau d'attaque de rang `i` à bord d'un vaisseau amiral : sur un flanc puis sur l'autre, ou sur le seul flanc dont le
  * hangar tient encore (sim legataires::porteur::slot_at). */
@@ -592,12 +593,16 @@ export function frameMods(f: Frame): Map<number, ModView> {
     }
     if (hi & CARRIER_VIEW_FLAG) {
       const ref = f.buf[o] >>> 0;
-      const v = m.get(ref);
-      // (ses composants suivent l'entrée du vaisseau)
-      if (hi & CARRIER_VIEW_PARTS && v) {
-        v.down = (lo >>> 0) + (hi & 0xff) * 2 ** 32;
-        if ((hi >> 9) & 0x7f) v.aim = ((hi >> 9) & 0x7f) - 1;
-      } else m.set(ref, { mods: [], job: 0, aboard: lo & 0xff, charge: Math.min(1, ((lo >>> 8) & 0x7ff) / 1000) });
+      if (!(hi & CARRIER_VIEW_PARTS)) {
+        m.set(ref, { mods: [], job: 0, aboard: lo & 0xff, charge: Math.min(1, ((lo >>> 8) & 0x7ff) / 1000) });
+        continue;
+      }
+      // (ses composants viennent après ses autres entrées, si elle en a)
+      let v = m.get(ref);
+      if (!v) m.set(ref, (v = { mods: [], job: 0 }));
+      v.down = (lo >>> 0) + (hi & 0xff) * 2 ** 32;
+      const aim = (hi >> 9) & 0xff;
+      if (aim) v.aim = aim - 1;
       continue;
     }
     if (hi & CITE_VIEW_FLAG) {

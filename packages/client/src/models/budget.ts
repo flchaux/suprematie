@@ -14,7 +14,7 @@ export const TRI_BUDGET = {
   /** commandant (un par joueur : robot de commandement, Reine, Arche) */
   commander: [10000, 2600],
   /**
-   * vaisseau amiral des Anciens (`l_amiral`, 23 cases de long) : un seul par joueur, et l'utilisateur l'a voulu très
+   * vaisseau amiral des Anciens (`l_amiral`, 16 cases de long) : un seul par joueur, et l'utilisateur l'a voulu très
    * détaillé (« peu importe le nombre de triangles », 31 décembre 2026)
    */
   flagship: [240000, 52000],

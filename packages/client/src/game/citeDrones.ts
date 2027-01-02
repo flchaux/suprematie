@@ -20,8 +20,8 @@ export const USE_CHOICES: { v: number; label: string; tip: string }[] = [
 ];
 
 /** Fabrication que montre le cadre « Drones » : stock et plafond, drone en cours, cadence, pause, ce qui l'arrête, et le
- * compte qui la paie. */
-export type DroneForge = Pick<CiteInfo, "drones" | "droneCap" | "droneWork" | "droneRate" | "dronePause" | "droneBlock" | "masse" | "energie">;
+ * compte qui la paie ; `ship` : à bord du vaisseau amiral, pas dans la Cité. */
+export type DroneForge = Pick<CiteInfo, "drones" | "droneCap" | "droneWork" | "droneRate" | "dronePause" | "droneBlock" | "masse" | "energie"> & { ship?: boolean };
 
 /** Avancement du drone en cours (0 à 1). */
 export function droneProgress(ct: Pick<CiteInfo, "droneWork">): number {
@@ -49,7 +49,7 @@ export function droneFlow(ct: Pick<CiteInfo, "droneRate" | "masse" | "energie">)
 }
 
 /** État de la fabrication : texte et ton (good en marche, warn arrêtée par choix ou stock plein, bad bloquée). */
-export function droneStatus(ct: Pick<CiteInfo, "droneBlock" | "droneWork" | "droneRate">): { text: string; tone: "good" | "warn" | "bad" } {
+export function droneStatus(ct: Pick<DroneForge, "droneBlock" | "droneWork" | "droneRate" | "ship">): { text: string; tone: "good" | "warn" | "bad" } {
   switch (ct.droneBlock) {
     case BLOCK.TECH:
       return { text: "Demande la recherche Drones", tone: "bad" };
@@ -64,7 +64,7 @@ export function droneStatus(ct: Pick<CiteInfo, "droneBlock" | "droneWork" | "dro
     case BLOCK.ENERGIE:
       return { text: `Drone prêt, il attend ${DRONE_E} énergie pour être payé`, tone: "bad" };
     case BLOCK.BROKEN:
-      return { text: "Forge détruite : le lien de la Cité la répare", tone: "bad" };
+      return { text: ct.ship ? "Forge détruite : le lien de la Cité la répare" : "Soute à drones détruite : la Cité la répare avec son énergie", tone: "bad" };
   }
   const eta = droneEta(ct);
   return { text: eta === Infinity ? "En fabrication" : `En fabrication · prêt dans ${eta} s`, tone: "good" };
@@ -96,7 +96,7 @@ export interface ShipForge {
 
 /** Cadre « Drones » du vaisseau amiral : sa soute `rk`, sa fabrication `f`, et le compte du joueur. */
 export function shipForge(rk: Rack, f: ShipForge, masse: number, energie: number): DroneForge {
-  return { drones: rk[0], droneCap: rk[1], droneWork: f.work, droneRate: f.rate, dronePause: f.pause, droneBlock: f.block, masse, energie };
+  return { drones: rk[0], droneCap: rk[1], droneWork: f.work, droneRate: f.rate, dronePause: f.pause, droneBlock: f.block, masse, energie, ship: true };
 }
 
 /** Ce que devient sa soute, tirée à `range` cases : qui tire, qui s'y recharge. */

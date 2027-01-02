@@ -17,6 +17,7 @@ pub mod plans;
 
 use crate::data::*;
 use crate::fixed::{dist2, isqrt, TILE};
+use crate::legataires::visee::{AIM_SLAB, AIM_SLABS};
 use crate::rng::hash3;
 use crate::world::*;
 pub use plans::plan;
@@ -565,14 +566,20 @@ pub fn info(w: &World, s: usize) -> String {
     )
 }
 
-/// Tables des composants pour le client (`data_json`) : réparation qui remet en service (‰), codes des désignations, et, par clé
-/// d'unité, sortes, composants [sorte, vers l'avant, vers la droite, hauteur] et nombre d'armes (les premiers composants).
+/// Tables des composants pour le client (`data_json`) : réparation qui remet en service (‰), codes des désignations (ceux des
+/// bâtiments de dalle d'une Cité compris), et, par clé d'unité, sortes (`needs` : les équipements dont un au moins doit être
+/// installé), composants [sorte, vers l'avant, vers la droite, hauteur] et nombre d'armes (les premiers composants).
 pub fn data_json() -> String {
+    let kind = |d: &UnitDef, k: &PartKind| {
+        let needs = if k.needs.is_empty() { String::new() } else { format!(",\"needs\":{:?}", k.needs) };
+        format!("{{\"key\":\"{}\",\"role\":\"{}\",\"name\":\"{}\",\"plural\":\"{}\",\"hp\":{},\"lost\":\"{}\"{needs}}}", k.key, k.role.key(), k.name, k.plural, rated(k, d), k.lost)
+    };
     let text = |d: &UnitDef, p: &Plan| {
-        let kinds: Vec<String> = p.kinds.iter().map(|k| format!("{{\"key\":\"{}\",\"role\":\"{}\",\"name\":\"{}\",\"plural\":\"{}\",\"hp\":{},\"lost\":\"{}\"}}", k.key, k.role.key(), k.name, k.plural, rated(k, d), k.lost)).collect();
+        let kinds: Vec<String> = p.kinds.iter().map(|k| kind(d, k)).collect();
         let parts: Vec<String> = p.parts.iter().map(|q| format!("[{},{},{},{}]", q.kind, q.f, q.r, q.h)).collect();
         format!("{{\"kinds\":[{}],\"parts\":[{}],\"arms\":{}}}", kinds.join(","), parts.join(","), p.arms)
     };
     let units: Vec<String> = UNITS.iter().enumerate().filter_map(|(k, d)| plan(k as u16).map(|p| format!("\"{}\":{}", d.key, text(d, p)))).collect();
-    format!("{{\"back\":{},\"aimKind\":{},\"aimArms\":{},\"aimHull\":{},\"units\":{{{}}}}}", BACK_PM, AIM_KIND, AIM_ARMS, AIM_HULL, units.join(","))
+    let codes = format!("\"aimKind\":{AIM_KIND},\"aimArms\":{AIM_ARMS},\"aimHull\":{AIM_HULL},\"aimSlabs\":{AIM_SLABS},\"aimSlab\":{AIM_SLAB}");
+    format!("{{\"back\":{BACK_PM},{codes},\"units\":{{{}}}}}", units.join(","))
 }

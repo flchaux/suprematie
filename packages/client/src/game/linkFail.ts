@@ -75,6 +75,8 @@ export function linkFailText(why: number, mech: number, detail: number, itemName
       return `${no}les anneaux de ${detail === 1 ? m.here : m.there} sont déjà en marche`;
     case LINK_FAIL.TOO_FAR:
       return `${no}${m.there} est à ${detail & 0xffff} cases (${detail >> 16} au plus${mech === LINK_MECH.RINGS ? " ; au-delà, il faut une porte de transit" : ""})`;
+    case LINK_FAIL.BROKEN:
+      return `${no}le moteur hyperespace du croiseur est hors service`;
     case LINK_FAIL.GONE:
       return `${no}${m.there} a été détruite`;
     default:

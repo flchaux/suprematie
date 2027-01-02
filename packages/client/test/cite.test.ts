@@ -133,6 +133,11 @@ describe("armes de la Cité", () => {
     ]);
     expect(g.rows.map((r) => r.dps)).toEqual([40, 40, 110, 150]);
     expect([g.ground, g.air]).toEqual([150, 300]);
+    // un canon du centre, l'un de ses composants, est détruit : il reste listé, sans compter
+    const hit = citeGuns(ct, d, [0]);
+    expect(hit.rows.map((r) => r.down)).toEqual([true, false, false, false]);
+    expect([hit.ground, hit.air]).toEqual([110, 300]);
+    expect(citeGuns(ct, d, [1]).rows[1]).toMatchObject({ name: "Antiaérien central", down: true, busy: false });
     // Canons renforcés (+30 %) et Cadence (recharge en 3/4 du temps)
     const up = citeGuns({ ...ct, gunPct: [130, 75] }, d);
     expect(up.rows[2].dps).toBeCloseTo((110 * 1.3) / (15 / 20), 6);

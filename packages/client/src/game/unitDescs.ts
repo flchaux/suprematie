@@ -41,7 +41,7 @@ export const UNIT_DESCS: Record<string, string> = {
   hyper_cruiser: "Lasers à longue portée contre le sol et la mer, antiaérien, radar. Saute vers une balise d'hyperespace.",
   roach: "Char géant très résistant, contre le sol, la mer et l'air.",
   dragon: "Souffle de feu au sol, perle d'énergie contre le sol, la mer et l'air.",
-  star_cruiser: "Le plus résistant : longue portée contre le sol et la mer, antiaérien. Très lent.",
+  star_cruiser: "Un géant de 17 cases, le plus résistant : huit batteries laser à longue portée contre le sol et la mer, huit tourelles antiaériennes. Très lent.",
   guardian: "Blindé de face (−45 % de dégâts) : gardez-le tourné vers l'ennemi.",
   flame_tank: "Lance-flammes de courte portée qui brûle les groupes : fort contre l'infanterie et les organismes, faible contre les blindés et les bâtiments.",
   rocket_battery: "Salve de roquettes dispersées à longue portée, contre les groupes. Ne tire pas de près, ni en roulant : 1,5 s de mise en batterie à l'arrêt.",
@@ -120,7 +120,7 @@ export const UNIT_DESCS: Record<string, string> = {
   l_lame: "Vaisseau d'attaque à deux canons, bon contre tout. Il emporte deux drones, pris à la Cité à sa sortie et repris près d'elle. Les hangars du vaisseau amiral le portent, le réparent et lui rendent ses drones : clic droit dessus. Demande deux dalles de hangars.",
   l_prisme: "Croiseur : grand vaisseau de ligne. Son rayon continu fond les bâtiments, et il emporte six drones, pris à la Cité à sa sortie et repris près d'elle. Un bouclier épouse sa coque et se recharge partout, plus vite dans le lien. Demande quatre dalles de hangars.",
   l_dalle: "Bâtiment posé sur une dalle de la Cité. Détruit, la dalle redevient vide. La bulle de la Cité le protège quand il est dans son rayon.",
-  l_amiral: "Un seul à la fois, et hors de prix : un géant de 23 cases aux 31 canons. Ses hangars portent douze vaisseaux d'attaque, dont six compris dans son prix : ils sortent combattre et rentrent se faire réparer. Il fabrique ses drones à bord, où qu'il soit : 48 en soute, un nouveau toutes les 8 secondes. Vos vaisseaux à 24 cases de lui sont dans le lien. L'ennemi peut détruire un à un ses canons, ses hangars, son bouclier et ses propulseurs, que le lien de la Cité répare. Demande le dock amiral, bâti sur une dalle de la Cité.",
+  l_amiral: "Un seul à la fois, et hors de prix : un géant de 16 cases aux 31 canons. Ses hangars portent huit vaisseaux d'attaque, dont six compris dans son prix : ils sortent combattre et rentrent se faire réparer. Il fabrique ses drones à bord, où qu'il soit : 48 en soute, un nouveau toutes les 8 secondes. Vos vaisseaux à 24 cases de lui sont dans le lien. L'ennemi peut détruire un à un ses canons, ses hangars, son bouclier et ses propulseurs, que le lien de la Cité répare. Demande le dock amiral, bâti sur une dalle de la Cité.",
   l_char: "Char lourd des Anciens, au sol seulement : deux canons à plasma et une bulle épaisse. Il se répare dans le lien.",
   l_colon: "Vaisseau sans arme : il va au point choisi, s'y pose et devient un avant-poste. Trois avant-postes au plus.",
   // œufs pondus par les graines-mères (voir sim/src/ponte.rs)

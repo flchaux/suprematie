@@ -21,7 +21,7 @@ describe("clic droit sur un vaisseau de la flotte", () => {
   const sel = [{ id: 1, kind: kind(WING) }, { id: 2, kind: kind("l_prisme") }, { id: 3, kind: kind(WING) }];
 
   it("le vaisseau amiral prend les vaisseaux d'attaque ; les autres l'escortent", () => {
-    expect(carryOf(def(FLAGSHIP))).toBe(12);
+    expect(carryOf(def(FLAGSHIP))).toBe(8);
     const { aboard, rest } = boarders(data.units, def(FLAGSHIP), sel);
     expect(aboard.map((u) => u.id)).toEqual([1, 3]);
     expect(rest.map((u) => u.id)).toEqual([2]);
@@ -34,7 +34,7 @@ describe("clic droit sur un vaisseau de la flotte", () => {
 });
 
 describe("fiche du vaisseau amiral", () => {
-  const h: HangarInfo = { mode: HANGAR.AUTO, places: 12, out: 0, fight: false };
+  const h: HangarInfo = { mode: HANGAR.AUTO, places: 8, out: 0, fight: false };
 
   it("une case par place : à bord, en vol, libre", () => {
     expect(hangarCells({ ...h, places: 6, out: 2 }, 3)).toEqual(["in", "in", "in", "out", "out", ""]);
@@ -53,11 +53,11 @@ describe("fiche du vaisseau amiral", () => {
     expect(say({ out: 2, fight: true, mode: HANGAR.IN }, 4)).toBe("Ils rentrent");
   });
 
-  it("un hangar détruit : six places ; les deux : plus aucune", () => {
+  it("un hangar détruit : quatre places ; les deux : plus aucune", () => {
     const say = (x: Partial<HangarInfo>, aboard: number) => hangarState({ ...h, ...x }, aboard).text;
-    expect(hangarCells({ ...h, places: 6, out: 4 }, 6)).toEqual(Array(6).fill("in"));
-    expect(say({ places: 6, out: 4, mode: HANGAR.IN }, 6)).toBe("Plus de place à bord pour les autres");
-    expect(say({ places: 6, out: 2, mode: HANGAR.IN }, 4)).toBe("Ils rentrent");
+    expect(hangarCells({ ...h, places: 4, out: 2 }, 4)).toEqual(Array(4).fill("in"));
+    expect(say({ places: 4, out: 2, mode: HANGAR.IN }, 4)).toBe("Plus de place à bord pour les autres");
+    expect(say({ places: 4, out: 3, mode: HANGAR.IN }, 3)).toBe("Ils rentrent");
     expect(hangarCells({ ...h, places: 0, out: 6 }, 0)).toEqual([]);
     expect(say({ places: 0, out: 6 }, 0)).toMatch(/^Les deux hangars sont détruits/);
   });

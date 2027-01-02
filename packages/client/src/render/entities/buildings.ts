@@ -20,7 +20,7 @@ import { LevelNeighbours, markBeltLevel, markGroundTile, occupiedBelow, sideFeed
 import type { Entities } from "../entities.ts";
 import { ANG, TAME_RING, UP, dirQuat, tmpC, tmpM, tmpM2, tmpQ, tmpQ2, tmpQ3, tmpS, tmpV, tmpV2, type FrameCtx } from "./common.ts";
 import type { KindMesh } from "./kindMesh.ts";
-import type { AssemblyState } from "./assembly.ts";
+import { FACTORY_EXP, type AssemblyState } from "./assembly.ts";
 import { DIAG_CLASSES, SITE_BARS_MAX, pushSiteBar } from "./markers.ts";
 /** Hauteur de la lentille d'un relai des Anciens, en unités du modèle (assets/models/legataires_unites.ts, `relai`). */
 const RELAY_EMITTER_H = 2.45;
@@ -41,8 +41,6 @@ const padAt = new THREE.Vector3();
 const m4Crane = new THREE.Matrix4();
 /** mouvement d'une pièce de travail (render/workAnim.ts) */
 const m4Work = new THREE.Matrix4();
-/** usine des unités expérimentales (FactoryKind::Exp dans sim/src/data.rs) */
-const FACTORY_EXP = 4;
 /** anneaux lumineux sur le mât d'un ascenseur de tapis, et leur course au-dessus du palier bas (cases) */
 const LIFT_DASHES = 3;
 const LIFT_DASH_Y0 = 0.1;

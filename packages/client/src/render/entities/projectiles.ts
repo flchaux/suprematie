@@ -590,7 +590,7 @@ function beamSource(e: ProjHost, wi: number): BeamSource {
   const air = def ? def.layer === Layer.Air || def.layer === Layer.Hover : false;
   // rayon de proue du vaisseau amiral des Anciens : bleu clair, à la taille du navire
   const blue = def?.key === "l_amiral";
-  const big = blue ? 3 : def && def.tier === 6 ? 1.5 : 1;
+  const big = blue ? 2.1 : def && def.tier === 6 ? 1.5 : 1;
   const twin = def && km ? TWIN_MUZZLES[def.key] : undefined;
   s = twin ? { h: twin[1] * km!.scale, fwd: twin[2] * km!.scale, air, big, side: twin[0] * km!.scale } : { h, fwd, air, big, side: 0, blue };
   e.beamFrom.set(wi, s);

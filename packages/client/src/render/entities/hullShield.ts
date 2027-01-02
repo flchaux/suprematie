@@ -6,7 +6,7 @@ import * as THREE from "three/webgpu";
 import { texture as tslTexture, float, normalGeometry, normalView, positionGeometry, time, vec2, vec3 } from "three/tsl";
 import { UF } from "@supreme/shared";
 import type { Entities } from "../entities.ts";
-import { shellOf, topSpots, WIDE_GAP } from "../hullShell.ts";
+import { isWide, shellOf, topSpots, WIDE_GAP } from "../hullShell.ts";
 import { hexTexture } from "./energyFx.ts";
 import { sendInstances, tmpC, tmpV } from "./common.ts";
 import type { KindMesh } from "./kindMesh.ts";
@@ -23,7 +23,7 @@ const HIT_DROP = 1;
 /** Coque du vaisseau amiral : durée et force de l'éclat d'un coup. */
 const FLASH_TIME = 0.7;
 const FLASH = 1.5;
-/** Places du dessus d'une très grande unité où elle brûle et explose. */
+/** Places du dessus d'un vaisseau géant où il brûle et explose. */
 const SPOTS = 12;
 const ENERGY_TINT = new THREE.Color(0x88ddff);
 
@@ -112,18 +112,29 @@ export class HullShields {
     return this.detail ? (this.fancy ??= hullShieldMaterial()) : this.plain;
   }
 
-  /** Coque de la sorte `kind`, dans le repère de son modèle (construite au premier appel). */
-  shell(kind: number, km: KindMesh): THREE.BufferGeometry {
-    return (this.meshes.get(kind) ?? this.make(kind, km)).geometry;
+  private surfaces = new Map<number, { geo: THREE.BufferGeometry; gap: number }>();
+  /** Surface qui suit le modèle d'un vaisseau géant, dans son repère, et son écart : celle que touche le curseur (entities/geants.ts).
+   * Un très gros modèle prend sa coque, bien plus légère que lui ; un autre, son modèle allégé. */
+  surface(kind: number, km: KindMesh): { geo: THREE.BufferGeometry; gap: number } {
+    let s = this.surfaces.get(kind);
+    if (!s) {
+      const lo = km.built.bodyLo ?? km.built.body;
+      s = isWide(lo) ? { geo: (this.meshes.get(kind) ?? this.make(kind, km)).geometry, gap: WIDE_GAP } : { geo: lo, gap: 0 };
+      this.surfaces.set(kind, s);
+    }
+    return s;
   }
 
   private tops = new Map<number, Float32Array>();
   private readonly spots = new Float32Array(SPOTS * 3);
-  /** Places (monde, x y z) du dessus d'une très grande unité de la sorte `kind`, corps en `at` : ses foyers, ses explosions.
-   * Le tableau rendu resert à l'appel suivant. */
+  /** Places (monde, x y z) du dessus d'un vaisseau géant de la sorte `kind`, corps en `at` : ses foyers, ses explosions. Le tableau
+   * rendu resert à l'appel suivant. */
   spotsOf(kind: number, km: KindMesh, at: THREE.Matrix4): Float32Array {
     let top = this.tops.get(kind);
-    if (!top) this.tops.set(kind, (top = topSpots(this.shell(kind, km), WIDE_GAP, SPOTS)));
+    if (!top) {
+      const { geo, gap } = this.surface(kind, km);
+      this.tops.set(kind, (top = topSpots(geo, gap, SPOTS)));
+    }
     for (let i = 0; i < top.length; i += 3) tmpV.fromArray(top, i).applyMatrix4(at).toArray(this.spots, i);
     return this.spots;
   }

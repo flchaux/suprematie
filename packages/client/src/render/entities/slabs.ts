@@ -1,12 +1,14 @@
 // Bâtiments de dalle des Anciens (unité « l_dalle », sim/src/legataires/batiments.rs) : une cible posée sur chaque
 // dalle bâtie de la Cité. Le bâtiment lui-même est une pièce du modèle de la Cité ; l'unité n'a pas de modèle. On la
 // place au-dessus de sa dalle (hauteur de la Cité dessinée, plus le dessus des dalles), pour le clic et ses repères :
-// cercle quand elle est sélectionnée, et sa barre de vie. La bulle de la Cité n'est pas sur ses bâtiments : sa barre
-// bleue est sous celle de la Cité (`citeBubbleOf`, lu par entities/units.ts). Une tourelle ou une batterie vise
-// d'elle-même : la tête de son bâtiment tourne vers sa cible (render/slabTurn.ts).
+// cercle quand elle est sélectionnée, anneau doré quand nos tirs la visent parmi celles de sa Cité, et sa barre de
+// vie. La bulle de la Cité n'est pas sur ses bâtiments : sa barre bleue est sous celle de la Cité (`citeBubbleOf`, lu
+// par entities/units.ts). Une tourelle ou une batterie vise d'elle-même : la tête de son bâtiment tourne vers sa
+// cible (render/slabTurn.ts).
 import { SHIELD_WORDS, shieldCharge, slabAim, slabSlot } from "@supreme/shared";
 import { extPlace, type ExtPlace } from "../../../../../assets/models/legataires.ts";
 import { SLABS, slabTurnTarget } from "../slabTurn.ts";
+import { coversSlab } from "../../game/composants.ts";
 import { SLAB_TOP } from "../../game/subSelect.ts";
 import type { Entities } from "../entities.ts";
 import { ANG, TILE, tmpC, tmpM, tmpQ, tmpS, tmpV, type FrameCtx } from "./common.ts";
@@ -70,6 +72,11 @@ export function drawSlab(e: Entities, ctx: FrameCtx, o: number, id: number, kind
     e.rings.setMatrixAt(rings, tmpM);
     e.rings.setColorAt(rings, ctx.teamOf(owner) !== ctx.myTeam ? tmpC.setRGB(1, 0.3, 0.3) : tmpC.setRGB(0.5, 1, 0.6));
     rings++;
+  }
+  const view = host >= 0 ? e.modViews.get(host) : undefined;
+  if (e.citeParts && view?.aim !== undefined && coversSlab(e.citeParts, view.aim, slot, view.slots?.[slot] ?? 0) && e.subRings.count < e.subRings.instanceMatrix.count) {
+    tmpM.compose(tmpV.set(x, y + 0.05, z), tmpQ.identity(), tmpS.set(r, 1, r));
+    e.subRings.setMatrixAt(e.subRings.count++, tmpM);
   }
   const frac = Math.max(0, Math.min(1, buf[o + 7] / def.hp));
   const sub = e.sub;

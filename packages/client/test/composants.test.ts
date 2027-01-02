@@ -1,27 +1,60 @@
-// Composants du vaisseau amiral des Anciens, côté interface (game/composants.ts) : le panneau qui les liste, ce que visent nos
-// tirs, le composant sous le curseur et l'annonce de ceux qui tombent. La table est celle de la simulation.
+// Composants des grandes unités, côté interface (game/composants.ts) : leurs noms, le panneau qui les liste, ce que visent nos tirs et
+// l'annonce de ceux qui tombent. Les tables sont celles de la simulation ; leur place sur les modèles : composantsPlace.test.ts.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { HANGAR_PART, O, Sim, berthSlot, frameMods, parseFrame, partDown, type GameData } from "@supreme/shared";
+import { HANGAR_PART, O, RACE_LEGAT, Sim, UNIT_WORDS, berthSlot, frameMods, parseFrame, partDown, type GameData } from "@supreme/shared";
 import * as Ord from "@supreme/shared/orders.ts";
-import { AIM_NONE, aimCode, aimOf, aimText, covers, partAt, partName, partNews, partPivot, partsView, shownAim, type PartsInfo } from "../src/game/composants.ts";
+import { AIM_NONE, aimOf, aimText, covers, coversSlab, partNews, partsOf, partsTables, partsView, roleLost, shownAim, type PartsInfo, type PartsTable, type PartsView } from "../src/game/composants.ts";
 
 const sim = await Sim.load(readFileSync(new URL("../public/sim.wasm", import.meta.url)));
 const data = JSON.parse(sim.dataJson()) as GameData;
-const t = data.shipParts!;
+const table = (key: string): PartsTable => partsOf(data, data.units.findIndex((u) => u.key === key))!;
 const KIND = data.units.findIndex((u) => u.key === "l_amiral");
-const MAX = t.parts.map((p) => t.kinds[p[0]].hp);
-const fresh = (): PartsInfo => ({ hp: [...MAX], max: [...MAX], down: [], marks: [] });
-/** Fiche du vaisseau dont les composants `ks` sont détruits. */
-const wrecked = (...ks: number[]): PartsInfo => ({ hp: MAX.map((m, k) => (ks.includes(k) ? 0 : m)), max: [...MAX], down: ks, marks: [] });
+const t = table("l_amiral");
+const HULL = { hp: data.units[KIND].hp, max: data.units[KIND].hp };
+const full = (t: PartsTable): number[] => t.parts.map((p) => t.kinds[p[0]].hp);
+const MAX = full(t);
+const fresh = (t: PartsTable): PartsInfo => ({ hp: full(t), max: full(t), down: [], marks: [] });
+/** Fiche de l'unité dont les composants `ks` sont détruits. */
+const wrecked = (t: PartsTable, ...ks: number[]): PartsInfo => ({ ...fresh(t), hp: full(t).map((m, k) => (ks.includes(k) ? 0 : m)), down: ks });
 const mask = (ks: readonly number[]): number => ks.reduce((n, k) => n + 2 ** k, 0);
-const kindOf = (key: string): number => t.kinds.findIndex((k) => k.key === key);
-const ranks = (key: string): number[] => t.parts.map((_, k) => k).filter((k) => t.parts[k][0] === kindOf(key));
+const ranks = (t: PartsTable, key: string): number[] => t.parts.map((_, k) => k).filter((k) => t.kinds[t.parts[k][0]].key === key);
+const kindOf = (t: PartsTable, key: string): number => t.kinds.findIndex((k) => k.key === key);
+const rows = (v: PartsView) => v.groups.flatMap((g) => g.rows);
+const cells = (v: PartsView) => rows(v).flatMap((r) => r.sides.flatMap((s) => s.cells));
+/** Espaces fines des nombres. */
+const thin = (s: string): string => s.replace(/(\d) (\d)/g, "$1\u202f$2");
+
+describe("les noms", () => {
+  const names = (key: string) => table(key).names;
+
+  it("bâbord et tribord sur un vaisseau, gauche et droite sur un marcheur ou un organisme, accordés", () => {
+    expect([names("l_amiral")[1], names("l_amiral")[2], names("l_amiral")[32]]).toEqual(["Batterie à plasma bâbord 1", "Batterie à plasma tribord 1", "Hangar bâbord"]);
+    expect(names("star_cruiser").slice(16)).toEqual(["Propulseur central", "Propulseur bâbord", "Propulseur tribord", "Tour de commandement"]);
+    expect([names("spider")[3], names("spider")[6], names("spider")[1]]).toEqual(["Patte avant gauche", "Patte centrale droite", "Affût antiaérien gauche"]);
+    expect(names("hyper_cruiser").slice(0, 2)).toEqual(["Tourelle laser avant", "Tourelle laser arrière"]);
+    expect(names("dragon")[2]).toBe("Anneau du corps 1");
+    expect(names("behemoth")[3]).toBe("Patte avant droite");
+  });
+
+  it("tous différents sur une même unité", () => {
+    for (const t of partsTables(data)) if (t) expect(new Set(t.names).size, t.unit).toBe(t.names.length);
+  });
+
+  it("seules les grandes unités en ont ; la Cité, posée ou en vol, sous le même nom", () => {
+    expect(partsTables(data).filter((t) => t)).toHaveLength(20);
+    expect(partsOf(data, data.units.findIndex((u) => u.key === "l_prisme"))).toBeNull();
+    expect([table("cite").unit, table("cite_vol").unit]).toEqual(["Cité", "Cité"]);
+  });
+});
 
 describe("le panneau", () => {
+  const view = (info: PartsInfo, click = false) => partsView(t, info, HULL, AIM_NONE, click);
+
   it("liste les 38 composants : 32 armes puis 6 systèmes, autant de points de vie que la coque", () => {
-    const v = partsView(t, fresh(), false);
-    expect([...v.arms, ...v.systems].map((r) => `${r.name} ${r.up}/${r.n}`)).toEqual([
+    const v = view(fresh(t));
+    expect(v.groups.map((g) => [g.label, g.code, g.up, g.n])).toEqual([["Armes", t.aimArms, 32, 32], ["Systèmes", AIM_NONE, 6, 6]]);
+    expect(rows(v).map((r) => `${r.name} ${r.up}/${r.n}`)).toEqual([
       "Rayon de proue 1/1",
       "Batteries à plasma 8/8",
       "Canons de flanc 10/10",
@@ -32,80 +65,139 @@ describe("le panneau", () => {
       "Propulseurs 2/2",
       "Passerelle 1/1",
     ]);
-    expect([v.armsUp, v.systemsUp]).toEqual([32, 6]);
-    expect([v.hp, v.max]).toEqual([data.units[KIND].hp, data.units[KIND].hp]);
+    expect([v.up, v.n]).toEqual([38, 38]);
+    expect(v.bars.map((b) => [b.label, b.hp, b.max])).toEqual([["Coque", HULL.hp, HULL.max], ["Composants", HULL.hp, HULL.max]]);
     // chaque composant a sa case, une seule
-    const cells = [...v.arms, ...v.systems].flatMap((r) => r.sides.flat().map((c) => c.k));
-    expect(cells.sort((a, b) => a - b)).toEqual(t.parts.map((_, k) => k));
+    expect(cells(v).map((c) => c.code).sort((a, b) => a - b)).toEqual([...t.codes].sort((a, b) => a - b));
   });
 
-  it("bâbord puis tribord, de la proue à la poupe ; un seul rang dans l'axe", () => {
-    const v = partsView(t, fresh(), false);
-    for (const r of [...v.arms, ...v.systems]) {
-      expect(r.sides).toHaveLength(r.n > 1 ? 2 : 1);
-      r.sides.forEach((side, s) => {
-        const at = side.map((c) => t.parts[c.k]);
-        if (r.n > 1) for (const p of at) expect(Math.sign(p[2]), r.name).toBe(s ? 1 : -1);
-        expect(at.map((p) => p[1])).toEqual(at.map((p) => p[1]).sort((a, b) => b - a));
+  it("bâbord, l'axe puis tribord, de la proue à la poupe", () => {
+    const at = (code: number) => t.parts[t.codes.indexOf(code)];
+    for (const r of rows(view(fresh(t)))) {
+      expect(r.sides.map((s) => s.tag), r.name).toEqual(r.n > 1 ? ["b", "t"] : [""]);
+      r.sides.forEach((s, i) => {
+        if (r.n > 1) for (const c of s.cells) expect(Math.sign(at(c.code)[2]), r.name).toBe(i ? 1 : -1);
+        const f = s.cells.map((c) => at(c.code)[1]);
+        expect(f).toEqual([...f].sort((a, b) => b - a));
       });
     }
+    // une sorte dont l'un est dans l'axe : trois côtés
+    const star = table("star_cruiser");
+    const v = partsView(star, fresh(star), HULL, AIM_NONE, false);
+    expect(rows(v).find((r) => r.name === "Propulseurs")!.sides.map((s) => [s.tag, s.title, s.cells.length])).toEqual([["b", "bâbord", 1], ["·", "dans l'axe", 1], ["t", "tribord", 1]]);
   });
 
   it("une case dit l'état de son composant, et ce qu'on perd avec", () => {
-    const [a, b, c] = ranks("batterie");
-    const info = fresh();
+    const [a, b, c] = ranks(t, "batterie");
+    const info = fresh(t);
     info.hp[a] = MAX[a] * 0.5;
     info.hp[b] = MAX[b] * 0.2;
     info.hp[c] = MAX[c] * 0.25;
     info.down = [c];
-    const v = partsView(t, info, false);
-    const row = v.arms[1];
-    const cell = (k: number) => row.sides.flat().find((x) => x.k === k)!;
-    expect([cell(a), cell(b), cell(c)].map((x) => x.state)).toEqual(["mid", "low", "down"]);
-    expect(cell(a).tip).toBe("Batterie à plasma bâbord 1 : 3 000 / 6 000 PV. À zéro : elle ne tire plus.".replace(/(\d) (\d)/g, "$1\u202f$2"));
+    const v = view(info);
+    const row = rows(v)[1];
+    const cell = (v: PartsView, k: number) => cells(v).find((x) => x.code === t.codes[k])!;
+    expect([a, b, c].map((k) => cell(v, k).state)).toEqual(["mid", "low", "down"]);
+    expect(cell(v, a).tip).toBe(thin("Batterie à plasma bâbord 1 : 3 000 / 6 000 PV. À zéro : elle ne tire plus."));
     // détruit : hors du compte, et sa réparation
-    expect(cell(c).tip).toBe("Batterie à plasma bâbord 2 : hors service (elle ne tire plus). Réparation : 25 %, de retour en service à 50 %.");
-    expect(partsView(t, wrecked(c), false).arms[1].sides.flat().find((x) => x.k === c)!.tip).toMatch(/Réparation dans le lien de la Cité\.$/);
+    expect(cell(v, c).tip).toBe("Batterie à plasma bâbord 2 : hors service (elle ne tire plus). Réparation : 25 %, de retour en service à 50 %.");
+    expect(cell(view(wrecked(t, c)), c).tip).toMatch(/Réparation dans le lien de la Cité\.$/);
     // seul de sa sorte : la ligne dit la même chose que sa case
-    expect(partsView(t, fresh(), true).arms[0].tip).toBe(partsView(t, fresh(), true).arms[0].sides[0][0].tip);
-    expect([row.up, row.n, v.armsUp]).toEqual([7, 8, 31]);
-    expect(v.hp).toBe(data.units[KIND].hp - MAX[a] * 0.5 - MAX[b] * 0.8 - MAX[c]);
+    const [beam] = rows(view(fresh(t), true));
+    expect(beam.tip).toBe(beam.sides[0].cells[0].tip);
+    expect([row.up, row.n, v.groups[0].up, v.up]).toEqual([7, 8, 31, 37]);
+    expect(v.bars[1].hp).toBe(HULL.hp - MAX[a] * 0.5 - MAX[b] * 0.8 - MAX[c]);
   });
 
   it("toutes ses armes détruites : zéro sur 32, ses systèmes restent", () => {
-    const v = partsView(t, wrecked(...t.parts.keys().filter((k) => k < t.arms)), true);
-    expect([v.armsUp, v.systemsUp]).toEqual([0, 6]);
-    expect(v.arms.every((r) => r.up === 0)).toBe(true);
-    expect(v.arms[1].tip).toBe("Batteries à plasma : hors service.");
+    const v = view(wrecked(t, ...t.parts.keys().filter((k) => k < t.arms)), true);
+    expect(v.groups.map((g) => g.up)).toEqual([0, 6]);
+    expect(v.groups[0].rows.every((r) => r.up === 0)).toBe(true);
+    expect(rows(v)[1].tip).toBe("Batteries à plasma : hors service.");
   });
 
-  it("un vaisseau ennemi se vise : la bulle le dit", () => {
-    expect(partsView(t, fresh(), true).systems[1].tip).toMatch(/Clic/);
-    expect(partsView(t, fresh(), false).systems[1].tip).not.toMatch(/Clic/);
+  it("une unité ennemie se vise : la bulle le dit, et la visée se voit", () => {
+    expect(rows(view(fresh(t), true))[5].tip).toMatch(/Clic/);
+    expect(rows(view(fresh(t)))[5].tip).not.toMatch(/Clic/);
+    const [a] = ranks(t, "batterie");
+    const v = partsView(t, wrecked(t, a), HULL, t.aimKind + kindOf(t, "batterie"), true);
+    expect(cells(v).filter((c) => c.aimed).map((c) => c.code)).toEqual(ranks(t, "batterie").slice(1).sort((x, y) => t.side[x] - t.side[y] || x - y));
+  });
+
+  it("un équipement que l'unité ne porte pas n'y est pas ; un organisme a un corps", () => {
+    const herder = table("shepherd");
+    const info = fresh(herder);
+    for (const k of [1, 5]) info.hp[k] = info.max[k] = 0;
+    const v = partsView(herder, info, HULL, AIM_NONE, false);
+    expect(rows(v).map((r) => r.name)).toEqual(["Bras émetteur", "Jambes", "Émetteur de commandement"]);
+    expect([v.up, v.n, v.bars[1].max]).toEqual([4, 4, info.max.reduce((n, x) => n + x, 0)]);
+    expect(rows(v)[1].sides.map((s) => s.title)).toEqual(["à gauche", "à droite"]);
+    const beast = table("behemoth");
+    expect(partsView(beast, fresh(beast), HULL, AIM_NONE, false).bars[0].label).toBe("Corps");
+  });
+});
+
+describe("la Cité des Anciens", () => {
+  const ct = table("cite");
+  const [HANGARS, TURRET, BATTERY, LONG_GUN, SYNTH] = [1, 2, 6, 10, 12];
+  // dalles 1 à 8 : deux tourelles, dont une entamée, une batterie, deux hangars, un synthétiseur ; les dalles 2 et 4 sont vides
+  const slabs = { slots: [TURRET, 0, BATTERY, 0, TURRET, HANGARS, HANGARS, SYNTH], slotHp: [3000, -1, 3000, -1, 600, 3000, 3000, 3000], slotMax: 3000 };
+  const view = (aim = AIM_NONE, info = fresh(ct)) => partsView(ct, info, { hp: 12000, max: 12000 }, aim, true, slabs);
+
+  it("ses six composants, puis les bâtiments de ses dalles, ceux qui tirent avec ses armes", () => {
+    const v = view();
+    expect(v.groups.map((g) => [g.label, g.rows.map((r) => `${r.name} ${r.n}`)])).toEqual([
+      ["Armes", ["Canon central 1", "Antiaérien central 1", "Tourelles 2", "Batterie antiaérienne 1"]],
+      ["Systèmes", ["Émetteur de la bulle 1", "Radar 1", "Moteurs 1", "Soute à drones 1"]],
+      ["Bâtiments des dalles", ["Hangars 2", "Synthétiseur de masse 1"]],
+    ]);
+    // en service : ses composants, pas ses bâtiments
+    expect([v.up, v.n]).toEqual([6, 6]);
+    expect(v.bars.map((b) => [b.label, b.hp, b.max])).toEqual([["Coque", 12000, 12000], ["Composants", 4000, 4000], ["Bâtiments", 15600, 18000]]);
+    const [, , turrets] = v.groups[0].rows;
+    expect(turrets.sides[0].cells.map((c) => [c.code, c.state, c.frac])).toEqual([[ct.aimSlab, "ok", 1], [ct.aimSlab + 4, "low", 0.2]]);
+    expect(turrets.sides[0].cells[1].tip).toContain(thin("Tourelle (dalle 5) : 600 / 3 000 PV. À zéro : la dalle est vide, il reste à rebâtir."));
+  });
+
+  it("une dalle, une sorte de bâtiment, toutes ses armes, sa coque : la visée les couvre et le dit", () => {
+    const aimed = (aim: number) => cells(view(aim)).filter((c) => c.aimed).map((c) => c.code);
+    expect(aimed(ct.aimSlab + 4)).toEqual([ct.aimSlab + 4]);
+    expect(aimed(ct.aimSlabs + TURRET)).toEqual([ct.aimSlab, ct.aimSlab + 4]);
+    expect(aimed(ct.aimArms)).toEqual([ct.codes[0], ct.codes[1], ct.aimSlab, ct.aimSlab + 4, ct.aimSlab + 2]);
+    expect(aimed(ct.aimHull)).toEqual([]);
+    expect([ct.aimSlab + 4, ct.aimSlabs + HANGARS, ct.aimKind + 2, ct.aimHull].map((c) => aimText(ct, c, slabs.slots))).toEqual(["tourelle de la dalle 5", "hangars", "émetteur de la bulle", "la coque seule"]);
+    // une dalle vide n'est jamais couverte ; le canon à longue portée est une arme, le hangar non
+    expect([coversSlab(ct, ct.aimSlab + 1, 1, 0), coversSlab(ct, ct.aimArms, 3, LONG_GUN), coversSlab(ct, ct.aimArms, 3, HANGARS)]).toEqual([false, true, false]);
+  });
+
+  it("sans bâtiment de dalle : ses composants seuls", () => {
+    const v = partsView(ct, fresh(ct), { hp: 1, max: 1 }, AIM_NONE, false, { slots: [0, 0], slotHp: [-1, -1], slotMax: 3000 });
+    expect([v.groups.length, v.bars.length]).toEqual([2, 2]);
+  });
+
+  it("dit si ce que fait un composant est perdu", () => {
+    const shield = ranks(ct, "emetteur")[0];
+    expect([roleLost(ct, fresh(ct), "shield"), roleLost(ct, wrecked(ct, shield), "shield"), roleLost(ct, null, "shield"), roleLost(ct, fresh(ct), "ramp")]).toEqual([false, true, false, false]);
+    // plusieurs propulseurs : tous
+    const [a, b] = ranks(t, "propulseur");
+    expect([roleLost(t, wrecked(t, a), "drive"), roleLost(t, wrecked(t, a, b), "drive")]).toEqual([false, true]);
   });
 });
 
 describe("la visée", () => {
   it("un composant, toute sa sorte, toutes les armes ou la coque", () => {
-    const [b0, b1] = ranks("batterie");
-    expect(partName(t, b0)).toBe("Batterie à plasma bâbord 1");
-    expect(partName(t, b1)).toBe("Batterie à plasma tribord 1");
-    expect(partName(t, HANGAR_PART)).toBe("Hangar bâbord");
-    expect(partName(t, ranks("bouclier")[0])).toBe("Générateur de bouclier");
-    expect(aimCode(t, b0)).toBe(b0);
+    const [b0, b1] = ranks(t, "batterie");
+    expect(t.codes[b0]).toBe(b0);
     // seul de sa sorte : la sorte (un même lieu, un seul code)
-    expect(aimCode(t, 0)).toBe(t.aimKind);
-    expect([b1, t.aimKind + kindOf("batterie"), t.aimArms, t.aimHull].map((c) => aimText(t, c))).toEqual(["batterie à plasma tribord 1", "batteries à plasma", "toutes les armes", "la coque seule"]);
+    expect(t.codes[0]).toBe(t.aimKind);
+    expect([b1, t.aimKind + kindOf(t, "batterie"), t.aimArms, t.aimHull].map((c) => aimText(t, c))).toEqual(["batterie à plasma tribord 1", "batteries à plasma", "toutes les armes", "la coque seule"]);
+    expect(aimText(table("medusa"), t.aimHull)).toBe("le corps seul");
     const under = (code: number) => t.parts.filter((_, k) => covers(t, code, k)).length;
-    expect([b0, t.aimKind + kindOf("batterie"), t.aimArms, t.aimHull, AIM_NONE].map(under)).toEqual([1, 8, 32, 0, 0]);
-  });
-
-  it("les noms sont tous différents", () => {
-    expect(new Set(t.parts.map((_, k) => partName(t, k))).size).toBe(t.parts.length);
+    expect([b0, t.aimKind + kindOf(t, "batterie"), t.aimArms, t.aimHull, AIM_NONE].map(under)).toEqual([1, 8, 32, 0, 0]);
   });
 
   it("chaque joueur a la sienne ; un clic se voit sans attendre la simulation", () => {
-    const info = { ...fresh(), marks: [0, 5, 2, t.aimArms] };
+    const info = { ...fresh(t), marks: [0, 5, 2, t.aimArms] };
     expect([aimOf(info, 0), aimOf(info, 1), aimOf(info, 2)]).toEqual([5, AIM_NONE, t.aimArms]);
     const wish = { id: 7, code: 3, until: 1000 };
     expect(shownAim(5, wish, 7, 999)).toBe(3);
@@ -113,57 +205,47 @@ describe("la visée", () => {
     expect(shownAim(5, wish, 8, 0)).toBe(5);
     expect(shownAim(5, null, 7, 0)).toBe(5);
   });
-
-  it("le rayon du curseur donne le composant qu'il montre, quel que soit le cap", () => {
-    // inclinaison habituelle de la caméra, puis presque à la verticale
-    for (const tilt of [0.95, 1.5]) {
-      const d = { x: 0, y: -Math.sin(tilt), z: -Math.cos(tilt) };
-      for (const facing of [0, 0.7, 2.4, -1.9]) {
-        const c = Math.cos(facing), s = Math.sin(facing);
-        /** Composant sous le curseur qui montre le point (f, r, h) du vaisseau, la coque étant touchée `before` cases plus tôt. */
-        const at = (f: number, r: number, h: number, down = 0, before = 1) =>
-          partAt(t, down, facing, { x: (f * c - r * s) / 256 - d.x * 60, y: h / 256 - d.y * 60, z: (f * s + r * c) / 256 - d.z * 60 }, d, 60 - before);
-        t.parts.forEach(([, f, r, h], k) => {
-          expect(at(f, r, h), partName(t, k)).toBe(k);
-          // de l'autre côté du vaisseau : la coque le cache
-          expect(at(f, r, h, 0, 6), partName(t, k)).not.toBe(k);
-        });
-        // le générateur de bouclier se vise sur toute la hauteur de sa flèche
-        const gen = ranks("bouclier")[0];
-        expect(at(t.parts[gen][1], 0, t.parts[gen][3] + 800)).toBe(gen);
-        // coque nue entre deux, et à côté du vaisseau
-        expect(at(1000, 900, 900)).toBe(-1);
-        expect(at(0, 4000, 900)).toBe(-1);
-        // détruit : plus rien à viser là
-        expect(at(t.parts[0][1], 0, t.parts[0][3], mask([0]))).not.toBe(0);
-      }
-    }
-  });
 });
 
 describe("les annonces", () => {
-  const news = (k: number, down: readonly number[], o: { back?: boolean; own?: boolean; aimed?: boolean } = {}) => partNews(t, k, mask(down), o.back ?? false, o.own ?? true, o.aimed ?? false);
-  const guns = ranks("canon");
+  const news = (t: PartsTable, k: number, down: readonly number[], o: { mods?: number[]; back?: boolean; own?: boolean; aimed?: boolean } = {}) => partNews(t, k, mask(down), o.mods, o.back ?? false, o.own ?? true, o.aimed ?? false);
+  const guns = ranks(t, "canon");
   const arms = t.parts.map((_, k) => k).filter((k) => k < t.arms);
 
   it("un système perdu, toujours ; un canon parmi d'autres, seulement si l'on ne visait que lui", () => {
-    const gen = ranks("bouclier")[0];
-    expect(news(gen, [gen])).toBe("Vaisseau amiral : générateur de bouclier hors service (plus de bouclier)");
-    expect(news(gen, [gen], { own: false })).toBe("Vaisseau amiral ennemi : générateur de bouclier hors service (plus de bouclier)");
-    expect(news(guns[2], [guns[2]])).toBeNull();
-    expect(news(guns[2], [guns[2]], { own: false, aimed: true })).toBe("Vaisseau amiral ennemi : canon de flanc bâbord 2 hors service");
+    const gen = ranks(t, "bouclier")[0];
+    expect(news(t, gen, [gen])).toBe("Vaisseau amiral : générateur de bouclier hors service (plus de bouclier)");
+    expect(news(t, gen, [gen], { own: false })).toBe("Vaisseau amiral ennemi : générateur de bouclier hors service (plus de bouclier)");
+    expect(news(t, guns[2], [guns[2]])).toBeNull();
+    expect(news(t, guns[2], [guns[2]], { own: false, aimed: true })).toBe("Vaisseau amiral ennemi : canon de flanc bâbord 2 hors service");
   });
 
   it("le dernier d'une sorte, puis la dernière arme", () => {
-    expect(news(guns[0], guns)).toBe("Vaisseau amiral : les 10 canons de flanc sont hors service");
-    expect(news(0, arms, { own: false })).toBe("Vaisseau amiral ennemi : plus aucune arme");
+    expect(news(t, guns[0], guns)).toBe("Vaisseau amiral : les 10 canons de flanc sont hors service");
+    expect(news(t, 0, arms, { own: false })).toBe("Vaisseau amiral ennemi : plus aucune arme");
+    // une seule arme : on dit laquelle
+    const hive = table("hive");
+    expect(news(hive, 0, [0], { own: false })).toBe("Ruche errante ennemie : glande à acide hors service (elle ne crache plus)");
+    // une arme qui n'est pas installée ne compte pas
+    const herder = table("shepherd");
+    const mortar = herder.kinds[1].needs!;
+    expect(news(herder, 0, [0], { mods: [] })).toBe("Berger : plus aucune arme");
+    expect(news(herder, 0, [0], { mods: [mortar[0]] })).toBe("Berger : bras émetteur hors service (il ne tire plus)");
+  });
+
+  it("deux jambes s'annoncent une à une, six pattes seulement à la dernière", () => {
+    const [giant, spider] = [table("colossus"), table("spider")];
+    expect(news(giant, 2, [2])).toBe("Colosse : jambe gauche hors service (vitesse à 60 %, puis à 25 % sans aucune)");
+    const legs = ranks(spider, "patte");
+    expect(news(spider, legs[0], [legs[0]])).toBeNull();
+    expect(news(spider, legs[5], legs)).toBe("Araignée de siège : les 6 pattes sont hors service");
   });
 
   it("de retour en service : les systèmes du nôtre", () => {
-    const pont = ranks("passerelle")[0];
-    expect(news(pont, [], { back: true })).toBe("Vaisseau amiral : passerelle de nouveau en service");
-    expect(news(pont, [], { back: true, own: false })).toBeNull();
-    expect(news(guns[0], [], { back: true })).toBeNull();
+    const pont = ranks(t, "passerelle")[0];
+    expect(news(t, pont, [], { back: true })).toBe("Vaisseau amiral : passerelle de nouveau en service");
+    expect(news(t, pont, [], { back: true, own: false })).toBeNull();
+    expect(news(t, guns[0], [], { back: true })).toBeNull();
   });
 });
 
@@ -179,36 +261,28 @@ describe("l'image et les ordres", () => {
   });
 
   it("la désignation part à la simulation et revient dans la fiche et dans l'image de celui qui vise", () => {
-    expect(Ord.aimPart(9, t.aimArms)).toEqual([O.L_PART, 9, t.aimArms]);
-    sim.init([4242, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100, 0, 1, 3, 0]);
+    expect(Ord.aimPart(9, t.aimArms)).toEqual([O.PART, 9, t.aimArms]);
+    sim.init([4242, 512, 0, 2, 0, 0, 100, 100, 1, 0, 100, 100, 0, 1, RACE_LEGAT, 0]);
     const send = (p: number, cmd: number[]) => sim.step([cmd.length + 1, cmd[0], p, ...cmd.slice(1)]);
-    send(0, Ord.adminSpawn(KIND, 1, 200 * 256, 200 * 256, 1));
-    // (la Cité du joueur a aussi son entrée : celle du vaisseau dit ce qu'il a à bord)
-    const view = (p: number) => {
-      const [id, v] = [...frameMods(parseFrame(sim.render(0, 0, 512, 512, 2, p, false)))].find(([, m]) => m.aboard !== undefined)!;
-      return { id, v };
-    };
-    const { id, v } = view(-1);
-    expect([v.down, v.aim]).toEqual([undefined, undefined]);
-    // l'ordre demande de voir le vaisseau : une navette à nous, qu'il abat en moins d'une seconde
-    const parts = () => (sim.infoUnit(id) as { parts: PartsInfo }).parts;
-    send(0, Ord.aimPart(id, t.aimKind + 1));
-    expect(aimOf(parts(), 0)).toBe(AIM_NONE);
-    send(0, Ord.adminSpawn(data.units.findIndex((u) => u.key === "l_navette"), 0, 225 * 256, 200 * 256, 1));
-    for (let i = 0; i < 10 && aimOf(parts(), 0) < 0; i++) send(0, Ord.aimPart(id, t.aimKind + 1));
-    const info = parts();
-    expect(aimOf(info, 0)).toBe(t.aimKind + 1);
-    expect([view(0).v.aim, view(1).v.aim, view(-1).v.aim]).toEqual([t.aimKind + 1, undefined, undefined]);
-    expect(info.hp).toEqual(MAX);
+    const mods = (p: number) => frameMods(parseFrame(sim.render(0, 0, 512, 512, 2, p, false)));
+    // le vaisseau amiral des Anciens, et un cuirassé stellaire, qui n'a pas d'autre entrée dans l'image
+    for (const [key, code] of [["l_amiral", t.aimKind + 1], ["star_cruiser", 1]] as const) {
+      const before = new Set([...mods(-1).keys()]);
+      const kind = data.units.findIndex((u) => u.key === key);
+      send(0, Ord.adminSpawn(kind, 1, 200 * 256, 200 * 256, 1));
+      const f = parseFrame(sim.render(0, 0, 512, 512, 2, -1, false));
+      const at = Array.from({ length: f.nUnits }, (_, i) => f.unitOff + i * UNIT_WORDS).find((o) => (f.buf[o + 1] & 0xff) === kind)!;
+      const id = f.buf[at] >>> 0;
+      const parts = () => (sim.infoUnit(id) as { parts: PartsInfo }).parts;
+      expect([mods(-1).get(id)?.aim, mods(-1).get(id)?.down ?? 0, before.has(id)], key).toEqual([undefined, 0, false]);
+      // l'ordre demande de voir l'unité : une navette à nous, qu'elle abat en moins d'une seconde
+      send(0, Ord.aimPart(id, code));
+      if (key === "l_amiral") expect(aimOf(parts(), 0)).toBe(AIM_NONE);
+      send(0, Ord.adminSpawn(data.units.findIndex((u) => u.key === "l_navette"), 0, 225 * 256, 200 * 256, 1));
+      for (let i = 0; i < 10 && aimOf(parts(), 0) < 0; i++) send(0, Ord.aimPart(id, code));
+      expect(aimOf(parts(), 0), key).toBe(code);
+      expect([mods(0).get(id)?.aim, mods(1).get(id)?.aim, mods(-1).get(id)?.aim], key).toEqual([code, undefined, undefined]);
+      expect(parts().hp, key).toEqual(full(table(key)));
+    }
   });
-});
-
-it("le pivot d'une batterie du modèle est la sienne : proue d'abord, d à bâbord", () => {
-  const bat = ranks("batterie");
-  expect(bat.map((k) => partName(t, k))).toHaveLength(8);
-  for (const k of bat) {
-    const [, side, n] = /(bâbord|tribord) (\d)$/.exec(partName(t, k))!;
-    expect(partPivot(`tourelle_${n}${side === "bâbord" ? "d" : "g"}`)).toBe(k);
-  }
-  expect([partPivot("tourelle"), partPivot("tourelle_5d"), partPivot("canon_1d")]).toEqual([-1, -1, -1]);
 });

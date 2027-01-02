@@ -60,6 +60,7 @@ describe("portes, terriers, anneaux, saut et téléportation", () => {
   it("saut et téléportation", () => {
     expect(linkFailText(R.UNPOWERED, M.JUMP, 2, item)).toBe("Saut hyperespace impossible : la balise n'est pas alimentée");
     expect(linkFailText(R.GONE, M.JUMP, 0, item)).toBe("Saut hyperespace impossible : la balise a été détruite");
+    expect(linkFailText(R.BROKEN, M.JUMP, 0, item)).toBe("Saut hyperespace impossible : le moteur hyperespace du croiseur est hors service");
     expect(linkFailText(R.RECHARGE, M.TELEPORT, 1180, item)).toBe("Téléportation impossible : le commandant se recharge encore 59 s");
   });
 });

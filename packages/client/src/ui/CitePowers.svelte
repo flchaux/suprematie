@@ -6,6 +6,7 @@
   import { CITE_ACT } from "@supreme/shared";
   import Icon from "./Icon.svelte";
   import CiteRings from "./CiteRings.svelte";
+  import { partsOf, roleLost } from "../game/composants.ts";
   import { DISCHARGE_PER_E, DISCHARGE_RANGE, PH_IMMERSED, PH_RISING, SAT_E, SAT_R, STRIKE_E, SURGE_PER_E, diveAction, type CiteInfo } from "../game/cite.ts";
 
   let { ct }: { ct: CiteInfo } = $props();
@@ -13,6 +14,8 @@
   const has = (key: string) => hasTechUI(d.techs.findIndex((t) => t.key === key));
   const under = $derived(ct.phase === PH_IMMERSED || ct.phase === PH_RISING);
   const wait = $derived(Math.ceil(ct.surgeCd / 20));
+  const parts = $derived(ui.selUnits.length === 1 ? partsOf(d, ui.selUnits[0].kind) : null);
+  const noEmitter = $derived(!!parts && roleLost(parts, ui.unitInfo?.parts, "shield"));
   const dive = $derived(has("l_immersion") ? diveAction(ct) : null);
   const any = $derived(has("l_surcharge") || has("l_decharge") || has("l_voile") || has("l_satellite") || has("l_orbite") || has("l_anneaux") || !!dive);
 </script>
@@ -21,7 +24,7 @@
   <div class="powers">
     <span class="kicker">Pouvoirs</span>
     {#if has("l_surcharge")}
-      <button class="icon-btn" disabled={ct.surgeCd > 0 || ct.energie <= 0 || under} title="Toute la réserve d'énergie passe dans la bulle : {SURGE_PER_E} points par énergie, au-delà du maximum, pendant 20 s. Recharge de 90 s, partagée avec la décharge." onclick={() => client.citeOrder(CITE_ACT.SURGE)}><Icon name="mod_shield" size={13} /> Surcharge <span class="num dim">+{ct.energie * SURGE_PER_E}</span></button>
+      <button class="icon-btn" disabled={ct.surgeCd > 0 || ct.energie <= 0 || under || noEmitter} title={noEmitter ? "L'émetteur de la bulle est hors service : pas de surcharge avant sa réparation." : `Toute la réserve d'énergie passe dans la bulle : ${SURGE_PER_E} points par énergie, au-delà du maximum, pendant 20 s. Recharge de 90 s, partagée avec la décharge.`} onclick={() => client.citeOrder(CITE_ACT.SURGE)}><Icon name="mod_shield" size={13} /> Surcharge <span class="num dim">+{ct.energie * SURGE_PER_E}</span></button>
     {/if}
     {#if has("l_decharge")}
       <button class="icon-btn" class:on={ui.mode === "citeDischarge"} disabled={ct.surgeCd > 0 || ct.energie <= 0 || under} title="Cliquez un point à {DISCHARGE_RANGE} cases au plus : toute la réserve d'énergie part dans un rayon, {DISCHARGE_PER_E} dégâts par énergie sur 3 cases. Recharge de 90 s, partagée avec la surcharge." onclick={() => client.setMode("citeDischarge")}><Icon name="target" size={13} /> Décharge <span class="num dim">{ct.energie * DISCHARGE_PER_E}</span></button>

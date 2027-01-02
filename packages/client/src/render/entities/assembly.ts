@@ -12,12 +12,19 @@ import { setTeamColor, teamGeometry, teamInstancedMesh, type TeamMesh } from "..
 import type { Effects } from "../effects.ts";
 import { sendRange } from "./common.ts";
 
+/** Usine des unités expérimentales (FactoryKind::Exp dans sim/src/data.rs). */
+export const FACTORY_EXP = 4;
 /** Montages dessinés à la fois au plus (usines géantes en vue qui travaillent). */
 export const ASSEMBLY_MAX = 12;
 /** Vitesse à laquelle l'avancement affiché rattrape celui de la simulation (par seconde). */
 const CATCH_UP = 5;
 /** Vitesse du pont roulant et de son chariot (part de l'écart rattrapée par seconde). */
 const CRANE_SPEED = 2.5;
+/** Plus grande unité (cases) montée à sa taille sur l'aire de l'usine, qui fait 9 cases de large. Une plus grande (cuirassé
+ * stellaire : 17) y est montée à cette taille-là et prend la sienne en sortant (`Emerging.from`, render/sorties.ts). */
+export const PAD_MAX = 12;
+/** Taille d'une unité de `size` cases sur l'aire de montage, en part de la sienne. */
+export const padFit = (size: number): number => Math.min(1, PAD_MAX / size);
 /** Plan translucide des pièces à venir. */
 const GHOST_COLOR = 0x7fd8ff;
 const GHOST_OPACITY = 0.13;
@@ -109,17 +116,18 @@ export class Assemblies {
 
   /**
    * Dessine le montage de l'usine `st` : aire de montage en (x, y, z) (monde), orientation `q`, échelle de l'unité
-   * `usc`, échelle de l'usine `bsc`, `origin` : point de l'aire dans le modèle de l'usine. Le pont roulant y vise la
+   * `unitSc`, échelle de l'usine `bsc`, `origin` : point de l'aire dans le modèle de l'usine. Le pont roulant y vise la
    * pièce en cours, dans les bornes `railX`, `railZ` (unités du modèle de l'usine). `hookY` : hauteur du crochet (monde).
    */
-  draw(st: AssemblyState, x: number, y: number, z: number, q: THREE.Quaternion, usc: number, bsc: number, origin: THREE.Vector3, railX: number, railZ: number, hookY: number, color: THREE.Color, dt: number, fx: Effects): void {
+  draw(st: AssemblyState, x: number, y: number, z: number, q: THREE.Quaternion, unitSc: number, bsc: number, origin: THREE.Vector3, railX: number, railZ: number, hookY: number, color: THREE.Color, dt: number, fx: Effects): void {
     const a = st.kind >= 0 ? this.assembly(st.kind) : null;
     if (!a || a.n === 0 || this.used >= ASSEMBLY_MAX) return;
     const slot = this.slot(this.used++);
     if (slot.asm !== a) this.bind(slot, a);
     // grain de la texture : celui de l'unité (le maillage sert à toutes les unités, chacune à son échelle)
-    (slot.done.mesh.userData.team as { texScale: number }).texScale = this.texPerTile * usc;
-    (slot.fly.mesh.userData.team as { texScale: number }).texScale = this.texPerTile * usc;
+    (slot.done.mesh.userData.team as { texScale: number }).texScale = this.texPerTile * unitSc;
+    (slot.fly.mesh.userData.team as { texScale: number }).texScale = this.texPerTile * unitSc;
+    const usc = unitSc * padFit(unitSize(this.data.units[st.kind]));
     const { k, start, end, total } = pieceStage(a, st.shown, piece);
     // l'unité repose sur l'aire (une unité volante dont le modèle passe sous le sol est relevée)
     const lift = Math.max(0, -a.box.min.y * usc);

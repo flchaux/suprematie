@@ -8,6 +8,8 @@
 // Un très gros modèle (vaisseau amiral : des dizaines de milliers de triangles) prend une coque plus lâche et plus douce
 // (`wideShell`) : la distance s'y compte de proche en proche depuis les cellules que le modèle touche, puis se lisse.
 import * as THREE from "three/webgpu";
+import type { Host } from "./hangars.ts";
+import { rayMesh } from "./silhouette.ts";
 
 /** Écart entre le modèle et sa coque, et pas de la grille, en unités du modèle. */
 export const SHELL_GAP = 0.11;
@@ -53,10 +55,12 @@ function corners(pos: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, 
   C.fromBufferAttribute(pos, idx ? idx.getX(t + 2) : t + 2);
 }
 
+/** Géométrie d'un très gros modèle : sa coque est lâche, et c'est elle que suit le curseur (HullShields.surface). */
+export const isWide = (src: THREE.BufferGeometry): boolean => (src.index ? src.index.count : src.getAttribute("position").count) / 3 > WIDE_FROM;
+
 /** Coque à la bonne mesure pour la géométrie `src` : ajustée, ou lâche pour un très gros modèle. */
 export function shellOf(src: THREE.BufferGeometry): THREE.BufferGeometry {
-  const n = (src.index ? src.index.count : src.getAttribute("position").count) / 3;
-  return n > WIDE_FROM ? wideShell(src) : hullShell(src);
+  return isWide(src) ? wideShell(src) : hullShell(src);
 }
 
 /** Coque à `gap` de la géométrie `src` (unités du modèle) : positions, normales vers le dehors, indices. */
@@ -266,29 +270,42 @@ function skin(f: Field): THREE.BufferGeometry {
   return g;
 }
 
+/** Le modèle dans son propre repère, et un rayon qui descend. */
+const SELF: Host = { id: -1, x: 0, y: 0, z: 0, yaw: 0, scale: 1, seen: 0 };
+const DOWN = { x: 0, y: -1, z: 0 };
+
 /**
- * `n` points (x, y, z) du dessus d'un modèle, bien écartés les uns des autres, tirés de sa coque à `gap` : là où brûle et
- * explose un vaisseau trop grand et trop découpé pour des places prises au hasard autour de son centre.
+ * `n` points (x, y, z) du dessus d'un modèle, bien écartés les uns des autres, tirés de la surface `g` qui passe à `gap` de lui (0 :
+ * le modèle lui-même) : là où brûle et explose un vaisseau trop grand et trop découpé pour des places prises au hasard autour de
+ * son centre.
  */
-export function topSpots(shell: THREE.BufferGeometry, gap: number, n: number): Float32Array {
-  const p = shell.getAttribute("position");
-  const nor = shell.getAttribute("normal");
+export function topSpots(g: THREE.BufferGeometry, gap: number, n: number): Float32Array {
+  const pos = g.getAttribute("position") as THREE.BufferAttribute;
+  const idx = g.index;
+  // le milieu des faces tournées vers le haut
   const top: number[] = [];
-  for (let i = 0; i < p.count; i++) if (nor.getY(i) > 0.75) top.push(i);
+  for (let t = 0, c = idx ? idx.count : pos.count; t + 2 < c; t += 3) {
+    corners(pos, idx, t);
+    P.subVectors(B, A).cross(Q.subVectors(C, A));
+    if (P.y > 0.75 * P.length()) top.push((A.x + B.x + C.x) / 3, (A.y + B.y + C.y) / 3, (A.z + B.z + C.z) / 3);
+  }
+  const m = top.length / 3;
   const out = new Float32Array(n * 3);
-  const d = new Float32Array(top.length).fill(Infinity);
+  const d = new Float32Array(m).fill(Infinity);
   // le premier : le plus haut ; puis chaque fois le plus loin de ceux déjà pris
   let k = 0;
-  for (let j = 1; j < top.length; j++) if (p.getY(top[j]) > p.getY(top[k])) k = j;
-  for (let c = 0; c < n && top.length; c++) {
-    const i = top[k];
-    out[c * 3] = p.getX(i) - nor.getX(i) * gap;
-    out[c * 3 + 1] = p.getY(i) - nor.getY(i) * gap;
-    out[c * 3 + 2] = p.getZ(i) - nor.getZ(i) * gap;
-    P.fromBufferAttribute(p, i);
+  for (let j = 1; j < m; j++) if (top[j * 3 + 1] > top[k * 3 + 1]) k = j;
+  const y0 = m ? top[k * 3 + 1] + 1 : 0;
+  for (let c = 0; c < n && m; c++) {
+    P.fromArray(top, k * 3);
+    // (une pièce peut en couvrir une autre : ce qu'on voit de dessus)
+    const t = rayMesh(SELF, pos.array, idx ? idx.array : null, { x: P.x, y: y0, z: P.z }, DOWN);
+    out[c * 3] = P.x;
+    out[c * 3 + 1] = (t < 0 ? P.y : y0 - t) - gap;
+    out[c * 3 + 2] = P.z;
     k = 0;
-    for (let j = 0; j < top.length; j++) {
-      d[j] = Math.min(d[j], Q.fromBufferAttribute(p, top[j]).distanceToSquared(P));
+    for (let j = 0; j < m; j++) {
+      d[j] = Math.min(d[j], Q.fromArray(top, j * 3).distanceToSquared(P));
       if (d[j] > d[k]) k = j;
     }
   }

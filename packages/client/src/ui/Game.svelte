@@ -7,7 +7,7 @@
   import BuildBar from "./BuildBar.svelte";
   import Selection from "./Selection.svelte";
   import SubPanel from "./SubPanel.svelte";
-  import ShipParts from "./ShipParts.svelte";
+  import UnitParts from "./UnitParts.svelte";
   import Upgrades from "./Upgrades.svelte";
   import Research from "./Research.svelte";
   import Stats from "./Stats.svelte";
@@ -136,8 +136,8 @@
       <Selection />
       <!-- composant choisi de la sélection (dalle de la Cité…) : sa fiche, à droite de celle de l'hôte -->
       <SubPanel />
-      <!-- vaisseau amiral des Anciens, le nôtre ou un autre : ses composants -->
-      <ShipParts />
+      <!-- grande unité, la nôtre ou une autre : ses composants -->
+      <UnitParts />
       <!-- Arche des Transhumants : ses améliorations à la place du menu de construction (la race ne construit pas) ;
            taille fixe, comme la fiche d'une usine (son atelier embarqué produit) : le contenu défile dedans -->
       {#if arkMods}<div class="panel arkpanel"><div class="arkscroll"><Upgrades mi={arkMods} refs={ui.selUnits[0].ids} reserve /></div></div>{:else if ui.canBuild}<BuildBar />{/if}

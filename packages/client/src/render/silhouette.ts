@@ -1,7 +1,6 @@
-// Silhouette d'une très grande unité dans l'image (vaisseau amiral des Anciens, haut dans le ciel) : elle cache ce qui est
-// derrière elle, le clic la touche là où on la voit, et la caméra peut passer à travers elle. Points et rayons du monde y sont
-// ramenés dans le repère de son modèle : sa boîte d'abord, puis les triangles de la coque de son bouclier, qui la suit de près.
-// Module pur, sans three.js.
+// Silhouette d'un vaisseau géant dans l'image (render/entities/geants.ts) : elle cache ce qui est derrière lui, le clic le touche
+// là où on le voit, et la caméra peut passer à travers lui. Points et rayons du monde y sont ramenés dans le repère de son modèle :
+// sa boîte d'abord, puis les triangles d'une surface qui le suit de près (HullShields.surface). Module pur, sans three.js.
 import type { Host } from "./hangars.ts";
 import type { ExitPoint } from "./sorties.ts";
 
@@ -53,15 +52,16 @@ export function rayBox(h: Host, box: ModelBox, o: ExitPoint, d: ExitPoint): numb
 }
 
 /**
- * Distance (cases) à laquelle le même rayon touche les triangles de sommets `pos` (x, y, z) et d'indices `idx`, dans le
- * repère du modèle de l'unité `h` ; -1 : il les manque.
+ * Distance (cases) à laquelle le même rayon touche les triangles de sommets `pos` (x, y, z) et d'indices `idx` (null : trois
+ * sommets à la suite par triangle), dans le repère du modèle de l'unité `h` ; -1 : il les manque.
  */
-export function rayMesh(h: Host, pos: ArrayLike<number>, idx: ArrayLike<number>, o: ExitPoint, d: ExitPoint): number {
+export function rayMesh(h: Host, pos: ArrayLike<number>, idx: ArrayLike<number> | null, o: ExitPoint, d: ExitPoint): number {
   toModel(h, o, d);
   const [ox, oy, oz] = O, [dx, dy, dz] = D;
   let best = Infinity;
-  for (let i = 0; i + 2 < idx.length; i += 3) {
-    const a = idx[i] * 3, b = idx[i + 1] * 3, c = idx[i + 2] * 3;
+  const n = idx ? idx.length : pos.length / 3;
+  for (let i = 0; i + 2 < n; i += 3) {
+    const a = (idx ? idx[i] : i) * 3, b = (idx ? idx[i + 1] : i + 1) * 3, c = (idx ? idx[i + 2] : i + 2) * 3;
     const ax = pos[a], ay = pos[a + 1], az = pos[a + 2];
     const ux = pos[b] - ax, uy = pos[b + 1] - ay, uz = pos[b + 2] - az;
     const vx = pos[c] - ax, vy = pos[c + 1] - ay, vz = pos[c + 2] - az;

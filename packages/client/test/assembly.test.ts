@@ -6,6 +6,8 @@ import { Sim } from "../../shared/src/sim.ts";
 import { BClass, RACE_SOUCHE, type GameData } from "../../shared/src/data.ts";
 import { ASSEMBLY_LAYERS, assemblyOrder, buildAssembly, pieceArrival, pieceAt, pieceDone, pieceStage, pieceStart, siteAttributes, SITE_MIN_PIECES, type PieceStage } from "../src/models/assembly.ts";
 import { buildingScale, buildingSize, buildModel, unitSize } from "../src/models/generator.ts";
+import { PAD_MAX, padFit } from "../src/render/entities/assembly.ts";
+import { emergePose, type Emerging } from "../src/render/sorties.ts";
 import { UNIT_MODELS } from "../../../assets/models/units.ts";
 import { BUILDING_MODELS, USINE_GEANTE } from "../../../assets/models/buildings.ts";
 
@@ -87,17 +89,33 @@ describe("montage pièce par pièce", () => {
     // le chemin de sortie part de l'aire de montage, au milieu
     const pad = built.exits![0][0];
     expect(Math.hypot(pad[0], pad[2])).toBeLessThan(0.5);
-    // bas du chariot et de sa moufle (monde) au-dessus du sommet de chaque expérimentale montée sur l'aire
+    // bas du chariot et de sa moufle (monde) au-dessus du sommet de chaque expérimentale, à la taille où elle est montée sur l'aire
     const chariot = built.pivots.find((p) => p.name === "grue_chariot")!;
     chariot.geometry.computeBoundingBox();
     const craneLow = (chariot.origin.y + chariot.geometry.boundingBox!.min.y) * sc;
     for (const u of experimentals) {
       const a = buildAssembly(UNIT_MODELS[u.key], unitSize(u));
-      const usc = unitSize(u) / Math.max(a.box.max.x - a.box.min.x, a.box.max.z - a.box.min.z);
+      const usc = (unitSize(u) * padFit(unitSize(u))) / Math.max(a.box.max.x - a.box.min.x, a.box.max.z - a.box.min.z);
       const top = pad[1] * sc + Math.max(0, -a.box.min.y * usc) + a.box.max.y * usc;
       expect(craneLow, u.key).toBeGreaterThan(top);
     }
     expect(USINE_GEANTE.hookY * sc).toBeGreaterThan(craneLow - 1);
+  });
+});
+
+describe("unité plus grande que l'aire de montage", () => {
+  it("y est montée plus petite et prend sa taille en sortant ; les autres sont montées à la leur", () => {
+    const size = (key: string) => unitSize(data.units.find((u) => u.key === key)!);
+    expect(size("star_cruiser") * padFit(size("star_cruiser"))).toBeCloseTo(PAD_MAX, 5);
+    expect(experimentals.filter((u) => padFit(unitSize(u)) < 1).map((u) => u.key)).toEqual(["star_cruiser"]);
+    const em: Emerging = { t0: 0, delay: 1, dur: 5, pts: [0, 0, 0, 10, 0, 0], egg: false, from: 0.7 };
+    const at = (t: number, e = em) => emergePose(e, t, { x: 10, y: 5, z: 0 }, { x: 0, y: 0, z: 0, dir: 0, scale: 1, waiting: false })!.scale;
+    const sizes = [0, 1, 2, 3.5, 5, 5.99].map((t) => at(t));
+    expect(sizes[0]).toBe(0.7);
+    expect(sizes[1]).toBe(0.7);
+    for (let i = 2; i < sizes.length; i++) expect(sizes[i]).toBeGreaterThan(sizes[i - 1]);
+    expect(sizes[5]).toBeGreaterThan(0.99);
+    expect(at(2, { ...em, from: undefined })).toBe(1);
   });
 });
 

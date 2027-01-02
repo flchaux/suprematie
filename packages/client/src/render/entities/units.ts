@@ -4,7 +4,7 @@
 // rayons des ingénieurs ; puis les fantômes (unités qui viennent de passer une porte ou des anneaux) et
 // les coques vides des œufs éclos.
 import * as THREE from "three/webgpu";
-import { PARASITE_WORDS, UNIT_WORDS, UF, Layer, TOURELLE_DEPLOY, TOURELLE_FOLD, partDown } from "@supreme/shared";
+import { PARASITE_WORDS, UNIT_WORDS, UF, Layer, TOURELLE_DEPLOY, TOURELLE_FOLD } from "@supreme/shared";
 import { condShown, depMatrix, doorMatrix, recoilPhase, strikePhase, strikeRotation, strikeTime, unitSize, variantOf, wheelAngle, withTow, withVariant } from "../../models/generator.ts";
 import { BIRTH_TIME, birthScale, CHRYSALIS_STILL, chrysalisPose, eggPose, HUSK_LIFE, huskPose } from "../eggAnim.ts";
 import { footfalls, GAIT_STILL, gaitAmp, halfStride, KNEEL_TIME, legAngles, legFold, splayAngles, splayStride, stanceDrop, stepSurge, stepWeight, surgeCadence, type LegAngles, type SplayAngles } from "../gait.ts";
@@ -20,7 +20,10 @@ import { dockPose, isBerthed, launchPose } from "../hangars.ts";
 import { setTeamColor } from "../materials.ts";
 import { drawHullShield, hasHullShield } from "./hullShield.ts";
 import { addStill } from "./kindMesh.ts";
-import { drawFlagship, flagshipFires, flagshipHides, flagshipParts, flagshipRing, flagshipShield } from "./porteur.ts";
+import { FACTORY_EXP, padFit } from "./assembly.ts";
+import { giantHides, giantRing, isGiant } from "./geants.ts";
+import { drawParts } from "./pieces.ts";
+import { drawFlagship, flagshipShield } from "./porteur.ts";
 import { barrelAngle, barrelSpin, spinWeaponOf } from "../barillet.ts";
 import { groundHeight, HSCALE } from "../terrain.ts";
 import type { Entities } from "../entities.ts";
@@ -195,9 +198,10 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     }
     if (!inView) continue;
     const km = e.unitMeshes[kind];
-    // vaisseau amiral des Anciens : la caméra passe à travers lui, il ne se dessine ni ne se clique plus
     const flagship = kind === e.flagshipKind;
-    if (flagship && flagshipHides(e, km, x, y, z, (buf[o + 6] & 0xffff) * ANG)) {
+    // vaisseau géant : quand la caméra passe à travers lui, il ne se dessine ni ne se clique plus
+    const giant = isGiant(def);
+    if (giant && giantHides(e, km, x, y, z, (buf[o + 6] & 0xffff) * ANG)) {
       e.screen[e.screen.length - 1].drawn = false;
       continue;
     }
@@ -529,6 +533,7 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
       END.z = pz;
       if (em.dur < 0) {
         em.egg = !!def.egg;
+        if (def.factory === FACTORY_EXP && em.door && !em.door.unit) em.from = padFit(unitSize(def));
         em.dur = exitTime(pathLength(em.pts, END), def.speed / 10, em.egg);
         em.delay = em.rank * (em.egg ? EGG_GAP : EXIT_GAP);
         if (em.door) em.door.t1 = Math.max(em.door.t1, em.t0 + em.delay + em.dur * 0.75);
@@ -590,8 +595,10 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
         st.spinA = barrelAngle(st.spinA ?? 0, st.spinV, dt, km.spinW);
       }
     }
-    // vaisseau amiral : une batterie détruite n'est plus là
-    const wrecked = flagship ? e.modViews.get(id)?.down : undefined;
+    // grande unité : la pièce d'un composant détruit n'est plus là (entities/pieces.ts)
+    const parts = e.parts[kind];
+    const view = parts ? e.modViews.get(id) : undefined;
+    const lost = view?.down ?? 0;
     for (let pi = 0; pi < km.pivots.length; pi++) {
       const p = km.pivots[pi];
       const role = rig ? rig.roles[pi] : 0;
@@ -680,7 +687,7 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
       if (p.tur && wormPitch !== 0) tmpM2.premultiply(tmpM3.makeTranslation(0, -WORM_DROP * Math.max(0, wormPitch / WORM_PITCH) * km.scale * og, 0)).multiply(tmpM3.makeRotationX(wormPitch));
       // droïde : la boule rentre quand il se déploie, les pièces déployées sortent
       const dep = st.dep ?? 0;
-      const vis = p.mode === 1 ? Math.max(0.001, 1 - dep) : p.mode === 2 || p.mode === 3 ? Math.max(0.001, dep) : p.part >= 0 && partDown(wrecked, p.part) ? 0.001 : 1;
+      const vis = p.mode === 1 ? Math.max(0.001, 1 - dep) : p.mode === 2 || p.mode === 3 ? Math.max(0.001, dep) : p.part !== 0 && (lost & p.part) === p.part ? 0.001 : 1;
       tmpM2.scale(tmpS.set(sc * vis, sc * vis, sc * vis));
       const base = PIV_BASE.copy(tmpM);
       base.scale(tmpS.set(1 / sc, 1 / sc, 1 / sc));
@@ -689,9 +696,17 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
       setTeamColor(p.tm, at, col);
     }
     km.n++;
+    const hp = buf[o + 7];
+    // vétérance : niveau 0 à 5 (+10 % de points de vie par niveau)
+    const lvl = (buf[o + 1] >>> 24) & 7;
+    const frac = Math.max(0, Math.min(1, hp / ((def.hp * (100 + 10 * lvl)) / 100)));
+    // grosse unité endommagée : fumée, puis foyers qui s'allument un à un (places fixes, tirées de son identifiant ; vaisseau géant :
+    // sur le dessus de sa coque, dont le corps est encore en `tmpM`) ; composants détruits ou visés
+    if (frac < 0.4 && def.radius >= 200) fx.burning(id, x, y, z, km.height, def.radius / TILE, 1 - frac / 0.4, dt, giant ? e.hulls.spotsOf(kind, km, tmpM) : undefined);
+    if (parts && view) drawParts(e, km, parts, view, tmpM, st.torso, dt);
     const r = Math.max(0.5, e.unitRadius(kind, id) / TILE + 0.15);
-    if (flagship) {
-      if (selected.has(id)) flagshipRing(e, x, y, z, r, enemy);
+    if (giant) {
+      if (selected.has(id)) giantRing(e, x, y, z, r, enemy);
     } else if (selected.has(id) && rings < 4000) {
       tmpM.compose(tmpV.set(x, y + 0.05, z), tmpQ.identity(), tmpS.set(r, 1, r));
       e.rings.setMatrixAt(rings, tmpM);
@@ -713,10 +728,6 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
         e.subRings.setMatrixAt(e.subRings.count++, tmpM);
       }
     }
-    const hp = buf[o + 7];
-    // vétérance : niveau 0 à 5 (+10 % de points de vie par niveau)
-    const lvl = (buf[o + 1] >>> 24) & 7;
-    const frac = Math.max(0, Math.min(1, hp / ((def.hp * (100 + 10 * lvl)) / 100)));
     if (lvl > 0 && !enemy && nr + lvl <= 3000) {
       // losanges dorés au-dessus de l'unité
       const sz = Math.max(0.22, Math.min(0.6, iconScale * 0.25));
@@ -731,7 +742,7 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
     const blue = cite || flagship;
     const bubble = cite ? citeBubbleOf(e, ctx, owner, CITE_BUB) : flagship && flagshipShield(e, id, CITE_BUB);
     if ((selected.has(id) || frac < 0.999 || (blue && (!bubble || CITE_BUB.charge < 0.999))) && bars < 5895) {
-      // (9 cases au plus : au-delà, la barre du vaisseau amiral le barrerait de part en part)
+      // (9 cases au plus : au-delà, celle d'un vaisseau géant le barrerait de part en part)
       const wdt = Math.max(0.8, Math.min(9, r * 1.6));
       tmpM.compose(tmpV.set(x, y + 1.2 + r * 0.6, z + r), tmpQ.identity(), tmpS.set(wdt, 1, 1));
       e.bars.setMatrixAt(bars, tmpM);
@@ -778,9 +789,6 @@ export function drawUnits(e: Entities, ctx: FrameCtx): void {
       e.bars.setColorAt(bars, m & CHRYSALIS_STILL ? tmpC.setRGB(0.45, 0.45, 0.42) : tmpC.setRGB(0.55, 1, 0.2));
       bars++;
     }
-    // grosse unité endommagée : fumée, puis foyers qui s'allument un à un (places fixes, tirées de son identifiant)
-    if (frac < 0.4 && def.radius >= 200) fx.burning(id, x, y, z, km.height, def.radius / TILE, 1 - frac / 0.4, dt, flagship ? flagshipFires(e, km, id) : undefined);
-    if (flagship) flagshipParts(e, id, dt);
     // rayon de construction des ingénieurs (pas de la Souche : ses ouvriers travaillent sur place, voir plus haut)
     if (flags & UF.WORKING && !digging) {
       const aux = buf[o + 8];

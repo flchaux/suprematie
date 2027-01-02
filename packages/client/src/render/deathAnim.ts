@@ -175,8 +175,9 @@ function settle(out: THREE.Matrix4, u: number, e: number, from: number, roll: nu
 }
 
 // ---------- vaisseau géant abattu ----------
-/** Rayon (cases) à partir duquel un vaisseau abattu s'abat sans vriller (vaisseau amiral des Anciens). */
-export const GIANT_R = 8;
+/** Rayon (cases) d'un vaisseau géant (vaisseau amiral des Anciens, cuirassé stellaire ; entities/geants.ts) : abattu, il tombe sans
+ * vriller. */
+export const GIANT_R = 7;
 /** Durée (s) de sa chute, de `h` cases de haut. */
 export const giantFall = (h: number): number => Math.max(3, Math.min(7, 2.4 + 0.2 * h));
 /**

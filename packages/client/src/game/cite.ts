@@ -150,6 +150,8 @@ export interface CiteGunRow {
   ground: boolean;
   /** elle a une cible et tire */
   busy: boolean;
+  /** arme du centre hors service (un des composants de la Cité, game/composants.ts) */
+  down: boolean;
 }
 
 /** Ticks de simulation par seconde. */
@@ -162,13 +164,15 @@ const M_AIR = 8;
  * canon et l'antiaérien du centre, puis chaque tourelle et batterie de ses dalles, avec les recherches d'armes de la
  * Cité (dégâts +30 %, cadence) ; dégâts par seconde au sol et en l'air en tout.
  */
-export function citeGuns(ct: CiteInfo, d: GameData): { rows: CiteGunRow[]; ground: number; air: number } {
+export function citeGuns(ct: CiteInfo, d: GameData, lost: readonly number[] = []): { rows: CiteGunRow[]; ground: number; air: number } {
   const [dmgPct, cdPct] = ct.gunPct ?? [100, 100];
   const rows: CiteGunRow[] = [];
   let ground = 0;
   let air = 0;
+  let core = 0;
   for (const [slot, wi, n, busy] of ct.guns ?? []) {
     const w = d.weapons[wi];
+    const down = slot < 0 && lost.includes(core++);
     if (!w) continue;
     const cd = Math.max(1, Math.floor((w.cooldown * cdPct) / 100));
     const dps = (n * w.dmg * Math.max(1, w.salvo) * dmgPct) / 100 / (cd / TPS);
@@ -176,7 +180,8 @@ export function citeGuns(ct: CiteInfo, d: GameData): { rows: CiteGunRow[]; groun
     const toGround = (w.mask & M_SURF) !== 0;
     const kind = slot >= 0 ? (ct.slots[slot] ?? 0) : 0;
     const name = slot < 0 ? (toGround ? "Canon central" : "Antiaérien central") : `${SLOT_KINDS[kind - 1]?.name ?? "Tourelle"} (dalle ${slot + 1})`;
-    rows.push({ slot, name, n, dps, range: w.range, air: toAir, ground: toGround, busy: busy === 1 });
+    rows.push({ slot, name, n, dps, range: w.range, air: toAir, ground: toGround, busy: busy === 1 && !down, down });
+    if (down) continue;
     if (toAir) air += dps;
     if (toGround) ground += dps;
   }
@@ -211,6 +216,7 @@ export function slotHealth(ct: CiteInfo, i: number): { hp: number; max: number; 
 export interface SlotKind {
   kind: number;
   name: string;
+  plural: string;
   icon: string;
   /** clé de son icône (sprites « buildings ») */
   sprite: string;
@@ -224,18 +230,18 @@ export interface SlotKind {
 }
 /** Bâtiments de dalle, dans l'ordre de leurs numéros (sim/src/legataires/batiments.rs : COSTS, SECS, TECH, MAX). */
 export const SLOT_KINDS: readonly SlotKind[] = [
-  { kind: 1, name: "Hangars", icon: "factory", sprite: "l_dalle_hangars", cost: [[MASSE, 120], [ENERGIE, 240]], secs: 20, desc: "Les hangars fabriquent 25 % plus vite. Les unités lourdes demandent un nombre de dalles de hangars." },
-  { kind: 2, name: "Tourelle", icon: "defense", sprite: "l_dalle_tourelle", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 25, desc: "Une tourelle qui vise et tire seule depuis sa dalle, au sol et en l'air. La bulle gagne 1 500 points." },
-  { kind: 3, name: "Laboratoire", icon: "research", sprite: "l_dalle_labo", cost: [[MASSE, 120], [ENERGIE, 360]], secs: 25, desc: "Un laboratoire de plus. Le cœur produit 5 énergie par seconde de plus, et la réserve d'énergie gagne 1 000." },
-  { kind: 4, name: "Réacteur", icon: "energy", sprite: "l_dalle_reacteur", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 25, desc: "Le cœur produit 8 énergie par seconde de plus. Il n'ajoute pas de laboratoire." },
-  { kind: 5, name: "Silo de masse", icon: "ore", sprite: "l_dalle_silo", cost: [[MASSE, 100], [ENERGIE, 200]], secs: 20, desc: "La réserve de masse gagne 750, et les collecteurs ramassent 10 % plus vite." },
-  { kind: 6, name: "Batterie antiaérienne", icon: "target", sprite: "l_dalle_antiair", cost: [[MASSE, 180], [ENERGIE, 300]], secs: 25, desc: "Deux antiaériens qui visent et tirent seuls depuis leur dalle." },
-  { kind: 7, name: "Forge à drones", icon: "factory", sprite: "l_forge", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 25, desc: "Les drones se fabriquent plus vite, et le stock gagne 6 drones. Trois forges au plus.", tech: "l_aiguilles", max: 3 },
-  { kind: 8, name: "Anneaux", icon: "teleport", sprite: "l_anneaux", cost: [[MASSE, 120], [ENERGIE, 300]], secs: 25, desc: "Les plateformes d'anneaux se relient à la Cité à toute distance, et se rechargent deux fois plus vite. Une seule.", tech: "l_anneaux", max: 1 },
-  { kind: 9, name: "Dock amiral", icon: "flag", sprite: "l_dalle_dock", cost: [[MASSE, 400], [ENERGIE, 800]], secs: 60, desc: "Les hangars peuvent fabriquer le vaisseau amiral, un géant qui porte douze vaisseaux d'attaque. Un seul.", tech: "l_amiral", max: 1 },
-  { kind: 10, name: "Canon à longue portée", icon: "target", sprite: "l_dalle_canon", cost: [[MASSE, 250], [ENERGIE, 500]], secs: 40, desc: "Un canon lourd sur la dalle : il tire au sol de 12 à 55 cases, posé comme en vol, payé par le poste « Armes ». Deux au plus.", tech: "l_canon_long", max: 2 },
-  { kind: 11, name: "Brûleur de masse", icon: "mod_flame", sprite: "l_dalle_bruleur", cost: [[MASSE, 120], [ENERGIE, 240]], secs: 20, desc: "Brûle jusqu'à 3 masse par seconde du compte, qui donnent chacune 4 énergie. Réglage dans l'onglet « Énergie » de la Cité." },
-  { kind: 12, name: "Synthétiseur de masse", icon: "ore", sprite: "l_dalle_synthe", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 25, desc: "Fait jusqu'à 1 masse par seconde avec 20 énergie chacune. Réglage dans l'onglet « Énergie » de la Cité.", tech: "l_synthese" },
+  { kind: 1, name: "Hangars", plural: "Hangars", icon: "factory", sprite: "l_dalle_hangars", cost: [[MASSE, 120], [ENERGIE, 240]], secs: 20, desc: "Les hangars fabriquent 25 % plus vite. Les unités lourdes demandent un nombre de dalles de hangars." },
+  { kind: 2, name: "Tourelle", plural: "Tourelles", icon: "defense", sprite: "l_dalle_tourelle", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 25, desc: "Une tourelle qui vise et tire seule depuis sa dalle, au sol et en l'air. La bulle gagne 1 500 points." },
+  { kind: 3, name: "Laboratoire", plural: "Laboratoires", icon: "research", sprite: "l_dalle_labo", cost: [[MASSE, 120], [ENERGIE, 360]], secs: 25, desc: "Un laboratoire de plus. Le cœur produit 5 énergie par seconde de plus, et la réserve d'énergie gagne 1 000." },
+  { kind: 4, name: "Réacteur", plural: "Réacteurs", icon: "energy", sprite: "l_dalle_reacteur", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 25, desc: "Le cœur produit 8 énergie par seconde de plus. Il n'ajoute pas de laboratoire." },
+  { kind: 5, name: "Silo de masse", plural: "Silos de masse", icon: "ore", sprite: "l_dalle_silo", cost: [[MASSE, 100], [ENERGIE, 200]], secs: 20, desc: "La réserve de masse gagne 750, et les collecteurs ramassent 10 % plus vite." },
+  { kind: 6, name: "Batterie antiaérienne", plural: "Batteries antiaériennes", icon: "target", sprite: "l_dalle_antiair", cost: [[MASSE, 180], [ENERGIE, 300]], secs: 25, desc: "Deux antiaériens qui visent et tirent seuls depuis leur dalle." },
+  { kind: 7, name: "Forge à drones", plural: "Forges à drones", icon: "factory", sprite: "l_forge", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 25, desc: "Les drones se fabriquent plus vite, et le stock gagne 6 drones. Trois forges au plus.", tech: "l_aiguilles", max: 3 },
+  { kind: 8, name: "Anneaux", plural: "Anneaux", icon: "teleport", sprite: "l_anneaux", cost: [[MASSE, 120], [ENERGIE, 300]], secs: 25, desc: "Les plateformes d'anneaux se relient à la Cité à toute distance, et se rechargent deux fois plus vite. Une seule.", tech: "l_anneaux", max: 1 },
+  { kind: 9, name: "Dock amiral", plural: "Docks amiraux", icon: "flag", sprite: "l_dalle_dock", cost: [[MASSE, 400], [ENERGIE, 800]], secs: 60, desc: "Les hangars peuvent fabriquer le vaisseau amiral, un géant qui porte huit vaisseaux d'attaque. Un seul.", tech: "l_amiral", max: 1 },
+  { kind: 10, name: "Canon à longue portée", plural: "Canons à longue portée", icon: "target", sprite: "l_dalle_canon", cost: [[MASSE, 250], [ENERGIE, 500]], secs: 40, desc: "Un canon lourd sur la dalle : il tire au sol de 12 à 55 cases, posé comme en vol, payé par le poste « Armes ». Deux au plus.", tech: "l_canon_long", max: 2 },
+  { kind: 11, name: "Brûleur de masse", plural: "Brûleurs de masse", icon: "mod_flame", sprite: "l_dalle_bruleur", cost: [[MASSE, 120], [ENERGIE, 240]], secs: 20, desc: "Brûle jusqu'à 3 masse par seconde du compte, qui donnent chacune 4 énergie. Réglage dans l'onglet « Énergie » de la Cité." },
+  { kind: 12, name: "Synthétiseur de masse", plural: "Synthétiseurs de masse", icon: "ore", sprite: "l_dalle_synthe", cost: [[MASSE, 150], [ENERGIE, 300]], secs: 25, desc: "Fait jusqu'à 1 masse par seconde avec 20 énergie chacune. Réglage dans l'onglet « Énergie » de la Cité.", tech: "l_synthese" },
 ];
 
 /**

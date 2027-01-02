@@ -66,6 +66,8 @@ export interface Emerging {
   dur: number;
   pts: number[];
   egg: boolean;
+  /** taille au départ, en part de la sienne (unité montée plus petite sur l'aire d'une usine géante ; absente : 1) */
+  from?: number;
   /** hangars du vaisseau amiral : départ ou rentrée par une place (render/hangars.ts), au lieu du chemin */
   berth?: Berth;
 }
@@ -148,14 +150,16 @@ export function poseAlong(pts: number[], k: number, end: V3 | null, out: ExitPos
 
 /**
  * Pose d'une unité qui sort, au temps `simT`, sa place dans la partie étant (x, y, z) : le long du chemin puis jusqu'à
- * elle. Un œuf naît petit dans la bouche et atteint sa taille aux deux tiers du chemin. `null` : sortie finie.
+ * elle. Un œuf naît petit dans la bouche et atteint sa taille aux deux tiers du chemin ; une très grande unité d'usine
+ * géante prend la sienne au long du chemin (`from`). `null` : sortie finie.
  */
 export function emergePose(em: Emerging, simT: number, end: V3, out: ExitPose): ExitPose | null {
   if (simT - em.t0 - em.delay >= em.dur) return null;
   const k = exitProgress(em, simT);
   poseAlong(em.pts, k, end, out);
   out.waiting = simT < em.t0 + em.delay;
-  out.scale = em.egg ? EGG_BIRTH + (1 - EGG_BIRTH) * smooth(Math.min(1, k / 0.66)) : 1;
+  const from = em.from ?? 1;
+  out.scale = em.egg ? EGG_BIRTH + (1 - EGG_BIRTH) * smooth(Math.min(1, k / 0.66)) : from + (1 - from) * k;
   return out;
 }
 

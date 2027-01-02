@@ -5,6 +5,7 @@ import { BClass, HYDROCARBON, METAL_ORE, RACE_INDUS, RACE_SOUCHE, RACE_TRANSH, i
 import { ITEM_DESCS } from "../game/itemDescs.ts";
 import { UNIT_DESCS } from "../game/unitDescs.ts";
 import { BUILDING_DESCS } from "../game/buildingDescs.ts";
+import { partsOf } from "../game/composants.ts";
 import { unitStats, fmtStat, fmtRange } from "../game/unitStats.ts";
 import { sprite, type SpriteCat } from "../ui/sprites.ts";
 import { FAUNA, FAUNA_GROUP } from "../visualiseur/entries.ts";
@@ -382,10 +383,19 @@ export function unitPage(d: GameData, s: WikiState, key: string): string {
   if (st.weapons.length) {
     out.push(`<section><h2>Armes</h2><div class="scroll"><table class="grid"><thead><tr><th>Arme</th><th class="r">Par tir</th><th class="r">Cadence</th><th class="r">DPS</th><th class="r">Portée</th><th>Cibles</th></tr></thead><tbody>${st.weapons.map((w) => `<tr><td>${esc(w.name ? `${w.name} (${w.fam.toLowerCase()})` : w.fam || "—")}${w.count > 1 ? ` ×${w.count}` : ""}</td><td class="r">${fmtStat(w.perShot)}</td><td class="r">${w.spin ? `${fmt(w.spin.from)} → ` : ""}${fmt(w.every)} s</td><td class="r">${fmtStat(w.dps)}</td><td class="r">${fmtRange(w.range, w.minRange)}</td><td>${esc(w.targets)}</td></tr>`).join("")}</tbody></table></div></section>`);
   }
-  const parts = key === "l_amiral" ? d.shipParts : undefined;
+  const parts = partsOf(d, k);
   if (parts) {
     const rows = parts.kinds.map((p, i) => ({ p, n: parts.parts.filter((x) => x[0] === i).length }));
-    out.push(`<section><h2>Composants</h2><p class="sub">Ses composants ont à eux tous ${fmtStat(rows.reduce((n, r) => n + r.n * r.p.hp, 0))} PV, en plus des ${fmtStat(st.hp)} de la coque. Une fois son bouclier percé, la moitié d'un coup va au composant touché, l'autre à la coque ; à zéro, le composant est détruit. Sur un vaisseau ennemi, un clic droit sur un composant ou un clic dans sa fiche y envoie tous vos tirs. Le lien de la Cité répare les composants comme la coque : détruits, ils reprennent du service à ${parts.back / 10} % de leurs points de vie.</p><div class="scroll"><table class="grid"><thead><tr><th>Composant</th><th class="r">Nombre</th><th class="r">PV de chacun</th><th>Détruit</th></tr></thead><tbody>${rows.map(({ p, n }) => `<tr><td>${esc(n > 1 ? p.plural : p.name)}</td><td class="r">${n}</td><td class="r">${fmtStat(p.hp)}</td><td>${esc(p.lost)}</td></tr>`).join("")}</tbody></table></div></section>`);
+    const body = parts.bio ? "du corps" : "de la coque";
+    const text = [
+      `Ses composants ont à eux tous ${fmtStat(rows.reduce((n, r) => n + r.n * r.p.hp, 0))} PV, en plus des ${fmtStat(st.hp)} ${body}.`,
+      `${key === "l_amiral" ? "Une fois son bouclier percé, la" : "La"} moitié d'un coup va au composant touché, l'autre ${parts.bio ? "au corps" : "à la coque"} ; à zéro, le composant est détruit.`,
+      `Sur une unité ennemie, un clic droit sur un composant ou un clic dans sa fiche y envoie tous vos tirs.`,
+      `Les composants se réparent ${parts.mend} : détruits, ils reprennent du service à ${parts.back / 10} % de leurs points de vie.`,
+      ...(parts.cite ? ["Un bâtiment de dalle a ses propres points de vie : un coup sur lui n'abîme que lui, et il reste à rebâtir une fois détruit."] : []),
+    ].join(" ");
+    const fit = (p: (typeof parts.kinds)[number]) => (p.needs ? ` <span class="sub">(avec ${p.needs.map((m) => esc(d.mods[m].name)).join(" ou ")})</span>` : "");
+    out.push(`<section><h2>Composants</h2><p class="sub">${text}</p><div class="scroll"><table class="grid"><thead><tr><th>Composant</th><th class="r">Nombre</th><th class="r">PV de chacun</th><th>Détruit</th></tr></thead><tbody>${rows.map(({ p, n }) => `<tr><td>${esc(n > 1 ? p.plural : p.name)}${fit(p)}</td><td class="r">${n}</td><td class="r">${fmtStat(p.hp)}</td><td>${esc(p.lost)}</td></tr>`).join("")}</tbody></table></div></section>`);
   }
   const needs = unitNeeds(d, k);
   if (needs.length && MAKERS.includes(u.race) && !FAUNA.has(key)) {

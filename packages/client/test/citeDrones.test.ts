@@ -23,6 +23,7 @@ describe("fabrication des drones de la Cité", () => {
     expect(droneStatus({ ...base, droneBlock: BLOCK.WATER }).tone).toBe("bad");
     expect(droneStatus({ ...base, droneBlock: BLOCK.MASSE }).text).toBe("Drone prêt, il attend 30 masse pour être payé");
     expect(droneStatus({ ...base, droneBlock: BLOCK.ENERGIE }).text).toBe("Drone prêt, il attend 90 énergie pour être payé");
+    expect(droneStatus({ ...base, droneRate: 0, droneBlock: BLOCK.BROKEN })).toEqual({ text: "Soute à drones détruite : la Cité la répare avec son énergie", tone: "bad" });
   });
 
   it("prix d'un drone et débit, en rouge quand le compte n'a pas le prix", () => {

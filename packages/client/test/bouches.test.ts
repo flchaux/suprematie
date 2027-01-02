@@ -178,6 +178,6 @@ describe("passe des projectiles : le tir part de la bouche", () => {
     const red = beam("colossus");
     expect(blue.c.b).toBeGreaterThan(blue.c.r * 2);
     expect(red.c.r).toBeGreaterThan(red.c.b * 2);
-    expect(blue.width).toBeCloseTo(red.width * 2, 5);
+    expect(blue.width).toBeCloseTo(red.width * 1.4, 5);
   });
 });
