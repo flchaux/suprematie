@@ -11,11 +11,8 @@ import type { UnitScreen } from "../render/entities.ts";
 import type { GameClient } from "./client.ts";
 import { TILE } from "./clientConsts.ts";
 import { cameraRay, ownedUnitAt } from "./clientSelection.ts";
-import { partAt } from "./composantsPlace.ts";
+import { PART_PX, partAt } from "./composantsPlace.ts";
 import { ui } from "./state.svelte.ts";
-
-/** Plus petit rayon à l'écran (pixels) d'un composant qu'on peut viser : vue de plus loin, c'est l'unité entière qu'on montre. */
-const PART_PX = 7;
 
 /** Composant en service que montre le point écran (x, y) sur la grande unité `u`, qui y est (`ownedUnitAt`) : son rang ; -1 : aucun
  * (coque nue, unité sans composants, vue de trop loin). */
