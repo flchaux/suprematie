@@ -19,6 +19,12 @@ import { drain, type Steps } from "../../models/steps.ts";
 
 export type Built = ReturnType<typeof buildModel>;
 
+/** Axe (modèle à l'échelle `scale`) de la pièce de l'unité `key` qui porte ses composants tournés vers la cible ; null : aucune. */
+export function turnAxis(built: Built, key: string, scale: number): THREE.Vector3 | null {
+  const on = turnPivot(key);
+  return built.pivots.find((p) => (parseCond(p.name)?.base ?? p.name) === on)?.origin.clone().multiplyScalar(scale) ?? null;
+}
+
 /**
  * Modèle d'une sorte d'entité et ses maillages instanciés. Le modèle peut être construit à la demande
  * (première apparition de la sorte à l'écran) : `built` et `scale` sont alors des fonctions, évaluées
@@ -197,8 +203,7 @@ export class KindMesh {
     const tur = this.built.pivots.find((p) => (parseCond(p.name)?.base ?? p.name) === "tourelle");
     this.aim = this.pivots.reduce((a, p) => (p.hinge ? Math.max(a, p.veh!.elev > Math.PI / 4 ? 2 : 1) : a), 0);
     this.turretAt.copy(tur?.origin ?? this.turretAt.set(0, 0, 0)).multiplyScalar(this.scale);
-    const on = turnPivot(this.unitKey);
-    this.turn = this.built.pivots.find((p) => (parseCond(p.name)?.base ?? p.name) === on)?.origin.clone().multiplyScalar(this.scale) ?? null;
+    this.turn = turnAxis(this.built, this.unitKey, this.scale);
     this.cap = cap;
   }
   begin(): void {

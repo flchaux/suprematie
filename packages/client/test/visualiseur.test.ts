@@ -110,4 +110,12 @@ describe("glisser de la caméra et réglages", () => {
     expect(count(view, /<(input|select|button)\b/g)).toBeGreaterThan(0);
     expect(count(opts, /<(input|select|button)\b/g)).toBe(count(view, /<(input|select|button)\b/g));
   });
+
+  it("la page a chaque élément que lit son script", () => {
+    const read = (f: string) => readFileSync(new URL(f, import.meta.url), "utf8");
+    const ids = [...read("../src/visualiseur/main.ts").matchAll(/\$(?:<\w+>)?\("(\w+)"\)/g)].map((m) => m[1]);
+    const html = read("../visualiseur.html");
+    expect(ids.length).toBeGreaterThan(15);
+    expect(ids.filter((id) => !html.includes(`id="${id}"`))).toEqual([]);
+  });
 });

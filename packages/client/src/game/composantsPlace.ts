@@ -133,6 +133,8 @@ export function partSpot(t: PartPlaces, k: number, facing: number, turn: Turn | 
  * du vaisseau amiral passe au large de son modèle, render/hullShell.ts) ; le pont d'un hangar se voit sous ses arceaux. */
 const BEHIND = 1.8;
 const BEHIND_DECK = 2.1;
+/** Plus petit rayon à l'écran (pixels) d'un composant qu'on peut montrer du curseur : vu de plus loin, c'est l'unité entière qu'on montre. */
+export const PART_PX = 7;
 const AT: Point = { x: 0, y: 0, z: 0 };
 
 /** Ce que montre un rayon de la caméra. `o` : son départ (cases, depuis l'origine de l'unité) ; `d` : sa direction (unitaire) ; `hit` :
