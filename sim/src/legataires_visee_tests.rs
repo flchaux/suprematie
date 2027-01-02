@@ -147,12 +147,14 @@ fn blows_on_the_heart_are_shared() {
     w.hit_part = 0;
     let (hull, parts, _) = wounds(&w, c);
     assert_eq!((hull, parts.iter().sum::<i32>()), (400, 200));
-    // une explosion blesse les composants qu'elle couvre, et la coque autant (elle atteint la Cité et son emprise)
+    // une explosion blesse les composants qu'elle couvre, et la coque autant ; elle atteint la Cité et son emprise, et compte
+    // une fois (souffle_tests.rs)
     let (x, y) = place(&w, c, EMETTEUR);
     area_damage(&mut w, x, y, 40, 100, 1, M_SURF, false);
     let (after, hurt, _) = wounds(&w, c);
-    assert!(hurt[EMETTEUR] >= parts[EMETTEUR] + 50 && hurt[MOTEURS] == parts[MOTEURS], "{hurt:?}");
-    assert_eq!(after - hull, hurt.iter().sum::<i32>() - parts.iter().sum::<i32>());
+    let mut want = parts;
+    want[EMETTEUR] += 50;
+    assert_eq!((after - hull, hurt), (50, want));
 }
 
 /// Sans émetteur : plus de bulle, pas de surcharge, et la bulle ne revient qu'après sa réparation, avec le quart de ses points.
@@ -485,17 +487,20 @@ fn a_direct_order_comes_first() {
     }
     // (les obus déjà en vol vers le laboratoire arrivent)
     steps(&mut w, 40);
-    let before = wounds(&w, c).2;
+    let mut slabs = wounds(&w, c).2;
     let mut n = 0;
     while !w.units.cold[c].marks.is_empty() {
         bare(&mut w, c);
         steps(&mut w, 1);
         n += 1;
         assert!(n < 400, "le radar tombe");
+        // plus un obus sur les dalles : à chaque tick, leurs pertes ne font que baisser (le lien de la Cité les répare)
+        let now = wounds(&w, c).2;
+        assert!(now.iter().zip(&slabs).all(|(a, b)| a <= b), "tick {n} : {slabs:?} puis {now:?}");
+        slabs = now;
     }
-    let (_, parts, now) = wounds(&w, c);
+    let (_, parts, _) = wounds(&w, c);
     assert!(parts.iter().enumerate().all(|(k, &l)| (k == RADAR) == (l > 0)), "{parts:?}");
-    assert_eq!(now, before);
 }
 
 /// Un bâtiment désigné que son joueur démolit : la désignation s'efface.
