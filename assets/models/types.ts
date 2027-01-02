@@ -142,9 +142,9 @@ export interface Model {
    */
   skin?: "souche" | "nomade" | "ver" | "legat" | "legat_satin";
   /**
-   * Modèle aux milliers de petites pièces (vaisseau amiral des Anciens) : occlusion ambiante simplifiée, pour le construire
-   * plus vite. Une petite pièce (fenêtre, coffre, écrou) reçoit une seule valeur par orientation de face, une pièce
-   * lumineuse aucune (models/bakedAo.ts).
+   * Modèle aux milliers de petites pièces (vaisseau amiral des Anciens, cuirassé stellaire) : occlusion ambiante simplifiée,
+   * pour le construire plus vite. Une petite pièce (fenêtre, coffre, écrou) reçoit une seule valeur par orientation de face,
+   * une pièce lumineuse aucune (models/bakedAo.ts). En jeu, il se prépare par étapes, en tâche de fond (render/entities/prepare.ts).
    */
   simpleAo?: boolean;
   /**

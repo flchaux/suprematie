@@ -6,8 +6,9 @@
 import * as THREE from "three/webgpu";
 import type { GameData } from "@supreme/shared";
 import { UNIT_MODELS } from "../../../../../assets/models/units.ts";
-import { buildAssembly, pieceStage, type Assembly, type PieceStage } from "../../models/assembly.ts";
+import { buildAssemblySteps, pieceStage, type Assembly, type PieceStage } from "../../models/assembly.ts";
 import { unitSize } from "../../models/generator.ts";
+import type { Steps } from "../../models/steps.ts";
 import { setTeamColor, teamGeometry, teamInstancedMesh, type TeamMesh } from "../materials.ts";
 import type { Effects } from "../effects.ts";
 import { sendRange } from "./common.ts";
@@ -25,6 +26,8 @@ const CRANE_SPEED = 2.5;
 export const PAD_MAX = 12;
 /** Taille d'une unité de `size` cases sur l'aire de montage, en part de la sienne. */
 export const padFit = (size: number): number => Math.min(1, PAD_MAX / size);
+/** Temps donné par image à la préparation d'un montage, à sa première apparition (ms). */
+const PREPARE_MS = 4;
 /** Plan translucide des pièces à venir. */
 const GHOST_COLOR = 0x7fd8ff;
 const GHOST_OPACITY = 0.13;
@@ -68,6 +71,8 @@ const hook = new THREE.Vector3();
 
 export class Assemblies {
   private byKind = new Map<number, Assembly>();
+  /** montages en préparation */
+  private soon = new Map<number, Steps<Assembly>>();
   private states = new Map<number, AssemblyState>();
   private slots: Slot[] = [];
   private used = 0;
@@ -86,17 +91,25 @@ export class Assemblies {
     this.frame++;
   }
 
-  /** Géométrie du montage d'un type d'unité, construite à sa première apparition. */
+  /**
+   * Géométrie du montage d'un type d'unité. Elle se prépare à sa première apparition, quelques millisecondes par image
+   * (un tiers de seconde d'un trait pour le cuirassé stellaire) ; null d'ici là.
+   */
   assembly(kind: number): Assembly | null {
-    let a = this.byKind.get(kind);
-    if (!a) {
-      const u = this.data.units[kind];
-      const model = u && UNIT_MODELS[u.key];
-      if (!model) return null;
-      a = buildAssembly(model, unitSize(u));
-      this.byKind.set(kind, a);
-    }
-    return a;
+    const a = this.byKind.get(kind);
+    if (a) return a;
+    const u = this.data.units[kind];
+    const model = u && UNIT_MODELS[u.key];
+    if (!model) return null;
+    let steps = this.soon.get(kind);
+    if (!steps) this.soon.set(kind, (steps = buildAssemblySteps(model, unitSize(u))));
+    const until = performance.now() + PREPARE_MS;
+    let r = steps.next();
+    while (!r.done && performance.now() < until) r = steps.next();
+    if (!r.done) return null;
+    this.soon.delete(kind);
+    this.byKind.set(kind, r.value);
+    return r.value;
   }
 
   /**

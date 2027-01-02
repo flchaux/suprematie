@@ -4,9 +4,9 @@ import { readFileSync } from "node:fs";
 import * as THREE from "three/webgpu";
 import { Sim } from "../../shared/src/sim.ts";
 import { BClass, RACE_SOUCHE, type GameData } from "../../shared/src/data.ts";
-import { ASSEMBLY_LAYERS, assemblyOrder, buildAssembly, pieceArrival, pieceAt, pieceDone, pieceStage, pieceStart, siteAttributes, SITE_MIN_PIECES, type PieceStage } from "../src/models/assembly.ts";
+import { ASSEMBLY_LAYERS, assemblyOrder, buildAssembly, liftsOf, MAX_LIFTS, pieceArrival, pieceAt, pieceDone, pieceStage, pieceStart, siteAttributes, SITE_MIN_PIECES, type Assembly, type PieceStage } from "../src/models/assembly.ts";
 import { buildingScale, buildingSize, buildModel, unitSize } from "../src/models/generator.ts";
-import { PAD_MAX, padFit } from "../src/render/entities/assembly.ts";
+import { Assemblies, PAD_MAX, padFit } from "../src/render/entities/assembly.ts";
 import { emergePose, type Emerging } from "../src/render/sorties.ts";
 import { UNIT_MODELS } from "../../../assets/models/units.ts";
 import { BUILDING_MODELS, USINE_GEANTE } from "../../../assets/models/buildings.ts";
@@ -55,6 +55,35 @@ describe("montage pièce par pièce", () => {
       // aucune valeur invalide
       expect(Array.from(a.centers).every(Number.isFinite), u.key).toBe(true);
     }
+  });
+
+  it("un modèle aux milliers de pièces monte par lots de voisines ; les autres, une pièce à la fois", () => {
+    const pieces = (key: string) => {
+      const u = experimentals.find((e) => e.key === key)!;
+      return { u, n: buildAssembly(UNIT_MODELS[key], unitSize(u)).n };
+    };
+    const { u, n } = pieces("star_cruiser");
+    expect(n).toBeGreaterThan(MAX_LIFTS / 2);
+    expect(n).toBeLessThanOrEqual(MAX_LIFTS + ASSEMBLY_LAYERS);
+    // une levée toutes les 0,3 s au moins : la grue ne clignote pas
+    expect(u.build / n).toBeGreaterThan(0.3);
+    // six pièces, deux par lot : les voisines ensemble, dans leur tranche, chacune une fois ; l'ordre est celui des premières
+    const whole = new THREE.Box3(new THREE.Vector3(-2, 0, -2), new THREE.Vector3(2, 8, 2));
+    const boxes = [box(0.1, 1, 0), box(0.1, 1, 1.5), box(0.1, 1, 0.2), box(0.1, 1, 1.3), box(7, 8, 0), box(0.1, 1, -1.9)];
+    const order = assemblyOrder(boxes, whole);
+    expect(liftsOf(order, boxes, whole, 3)).toEqual([[0, 2], [3, 1], [5], [4]]);
+    expect(liftsOf(order, boxes, whole, 6)).toEqual(order.map((k) => [k]));
+  });
+
+  it("dans l'usine, un montage se prépare en plusieurs images, et donne le même", () => {
+    const kind = data.units.findIndex((u) => u.key === "star_cruiser");
+    const shop = new Assemblies(new THREE.Group(), data, 1);
+    expect(shop.assembly(kind)).toBeNull();
+    let a: Assembly | null = null;
+    for (let image = 0; image < 20000 && !a; image++) a = shop.assembly(kind);
+    const b = buildAssembly(UNIT_MODELS.star_cruiser, unitSize(data.units[kind]));
+    expect([a?.n, a?.ends[a.n - 1]]).toEqual([b.n, b.ends[b.n - 1]]);
+    expect(shop.assembly(kind)).toBe(a);
   });
 
   it("l'avancement donne la pièce en cours et sa part faite", () => {

@@ -5,12 +5,9 @@
 // vaisseaux géants est dans entities/geants.ts, ses composants dans entities/pieces.ts.
 import * as THREE from "three/webgpu";
 import { berthSlot } from "@supreme/shared";
-import { buildModelSteps, unitSize } from "../../models/generator.ts";
-import { UNIT_MODELS } from "../../../../../assets/models/units.ts";
 import type { Entities } from "../entities.ts";
 import { newBerth, parkPose, type Berth, type Host } from "../hangars.ts";
 import { exitPaths, type ExitPose } from "../sorties.ts";
-import { inBackground } from "../warmUp.ts";
 import { UP } from "./common.ts";
 import { setHost } from "./geants.ts";
 import { hullFlash, type HullState } from "./hullShield.ts";
@@ -24,17 +21,6 @@ const Q = new THREE.Quaternion();
 const V = new THREE.Vector3();
 const S = new THREE.Vector3();
 const POSE: ExitPose = { x: 0, y: 0, z: 0, dir: 0, scale: 1, waiting: false };
-
-/** Prépare en tâche de fond ce très gros modèle, par étapes, et la coque de son bouclier (vrai : c'est lancé). Demandé dès qu'un
- * joueur des Anciens est dans la partie. */
-export function warmFlagship(e: Entities): boolean {
-  const kind = e.flagshipKind;
-  const km = e.unitMeshes[kind];
-  const def = e.data.units[kind];
-  const model = def && UNIT_MODELS[def.key];
-  if (km && model) inBackground([() => km.warm(buildModelSteps(model, unitSize(def))), () => (e.hulls.surface(kind, km), null)]);
-  return true;
-}
 
 /** Bouclier du vaisseau amiral `id`, pour la barre sous sa barre de vie ; faux : percé. */
 export function flagshipShield(e: Entities, id: number, out: { charge: number; level: number }): boolean {
