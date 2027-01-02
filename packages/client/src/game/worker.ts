@@ -63,10 +63,13 @@ function runTick(orders: number[]): void {
   const t = sim.tick();
   // plusieurs ticks avant la prochaine image : les événements du précédent partiront avec elle
   if (unsent > 0 && pendingEvents.length < PENDING_MAX) for (const x of sim.tickEvents()) pendingEvents.push(x);
-  const h = sim.step(orders);
   unsent++;
-  if (t % HASH_EVERY === 0) postMessage({ type: "ack", tick: t, hash: h });
-  else if (t % 5 === 0) postMessage({ type: "ack", tick: t });
+  // hash d'état seulement quand il part au serveur : le calculer coûte un dixième du tick
+  if (t % HASH_EVERY === 0) postMessage({ type: "ack", tick: t, hash: sim.step(orders) });
+  else {
+    sim.advance(orders);
+    if (t % 5 === 0) postMessage({ type: "ack", tick: t });
+  }
 }
 
 function pump(): void {

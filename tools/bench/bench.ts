@@ -14,7 +14,7 @@
 // Résultat écrit dans tools/bench/last.json ; une dégradation de plus de 10 % du temps moyen de
 // simulation par rapport à la mesure précédente (même configuration) fait échouer le banc.
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
-import { Sim, pack, parseBotDump, ORDER_DELAY, hasTech } from "../../packages/shared/src/index.ts";
+import { Sim, pack, parseBotDump, ORDER_DELAY, HASH_EVERY, hasTech } from "../../packages/shared/src/index.ts";
 import type { GameData, Cmd } from "../../packages/shared/src/index.ts";
 import { createBot, type Bot, type MapInfo } from "../../packages/server/src/bots/index.ts";
 
@@ -159,7 +159,10 @@ for (tick = 0; tick < maxTicks; tick++) {
   }
   pending.length = keep;
   const s0 = performance.now();
-  const h = sim.step(orders);
+  // hash d'état un tick sur HASH_EVERY, comme le serveur et les clients (à chaque tick avec --check, pour comparer)
+  const hashed = sim2 !== null || tick % HASH_EVERY === 0;
+  const h = hashed ? sim.step(orders) : 0;
+  if (!hashed) sim.advance(orders);
   simTimes[tick] = performance.now() - s0;
   if (sim2) {
     const h2 = sim2.step(orders);

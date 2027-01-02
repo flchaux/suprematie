@@ -49,6 +49,7 @@ pub mod mine;
 pub mod guerilla;
 pub mod orders;
 pub mod plans;
+pub mod prof;
 pub mod postures;
 pub mod priorite;
 pub mod puits;
@@ -152,6 +153,14 @@ pub extern "C" fn init(n_words: u32) -> u32 {
 pub extern "C" fn step(n_words: u32) -> u32 {
     let o = read_i32s(n_words);
     with_world(|w| w.step(&o), 0)
+}
+
+/// Comme `step`, sans calculer le hash d'état (ticks où personne ne le lit) ; renvoie toujours 0.
+#[no_mangle]
+pub extern "C" fn advance(n_words: u32) -> u32 {
+    let o = read_i32s(n_words);
+    with_world(|w| w.advance(&o), ());
+    0
 }
 
 #[no_mangle]

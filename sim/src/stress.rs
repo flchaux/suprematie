@@ -156,56 +156,34 @@ fn stress_reference() {
     println!("moyenne {:.2} ms, p99 {:.2} ms, max {:.2} ms", mean, times[times.len() * 99 / 100], times.last().unwrap());
 }
 
+/// Découpage du tick de la partie de référence par système (compteurs de prof.rs autour de chaque appel de
+/// `World::step`) : `node tools/cargo.mjs test --release stress_profile -- --ignored --nocapture`. `PROFIL_TICKS`
+/// (1400 par défaut) : nombre de ticks mesurés.
 #[test]
 #[ignore]
 #[allow(clippy::disallowed_types, clippy::float_arithmetic)]
 fn stress_profile() {
     let mut w = reference_world();
-    let names = ["ordres+énergie", "grille+boucliers", "bâtiments", "tapis", "unités", "projectiles", "morts", "flux", "vision", "hash"];
-    let mut acc = [0f64; 10];
-    for _ in 0..800 {
-        let mut ts = [std::time::Instant::now(); 11];
-        w.events.clear();
-        crate::orders::apply_orders(&mut w, &[]);
-        if w.power_dirty && w.tick % 5 == 0 {
-            crate::buildings::rebuild_power(&mut w);
+    let n: u32 = std::env::var("PROFIL_TICKS").ok().and_then(|v| v.parse().ok()).unwrap_or(1400);
+    crate::prof::start();
+    let t0 = std::time::Instant::now();
+    for _ in 0..n {
+        w.step(&[]);
+    }
+    let total = t0.elapsed().as_nanos() as f64 / 1e6 / n as f64;
+    let acc = crate::prof::stop();
+    let mut top = 0.0;
+    println!("tick complet : {total:.2} ms ({n} ticks)");
+    for (name, ns, calls) in &acc {
+        let ms = *ns as f64 / 1e6 / n as f64;
+        if !name.starts_with("units: ") {
+            top += ms;
         }
-        crate::buildings::power_tick(&mut w);
-        ts[1] = std::time::Instant::now();
-        let teams: Vec<u8> = w.players.iter().map(|p| p.team).collect();
-        w.grid.rebuild_units(&w.units, &teams);
-        crate::combat::collect_shields(&mut w);
-        ts[2] = std::time::Instant::now();
-        crate::buildings::update_buildings(&mut w);
-        ts[3] = std::time::Instant::now();
-        crate::belts::update_belts(&mut w);
-        ts[4] = std::time::Instant::now();
-        crate::units::update_units(&mut w);
-        ts[5] = std::time::Instant::now();
-        crate::combat::update_projectiles(&mut w);
-        ts[6] = std::time::Instant::now();
-        crate::combat::cleanup_dead(&mut w);
-        ts[7] = std::time::Instant::now();
-        crate::flow::process_dirty(&mut w);
-        ts[8] = std::time::Instant::now();
-        if w.tick % 10 == 0 {
-            w.update_vis_all();
-        }
-        ts[9] = std::time::Instant::now();
-        w.tick += 1;
-        let _ = w.hash();
-        ts[10] = std::time::Instant::now();
-        for i in 0..10 {
-            acc[i] += ts[i + 1].duration_since(ts[i]).as_secs_f64() * 1000.0 / 800.0;
+        if ms >= 0.005 {
+            println!("PROFIL\t{name}\t{ms:.3}\t{:.1}\t{calls}", 100.0 * ms / total);
         }
     }
-    for i in 0..10 {
-        println!("{:>18} : {:.2} ms", names[i], acc[i]);
-    }
-    crate::units::PROF.with(|p| {
-        let p = p.borrow();
-        println!("  dont séparation {:.2} ms, ordres {:.2} ms, armes {:.2} ms", p[0] / 800.0, p[1] / 800.0, p[2] / 800.0);
-    });
+    println!("hors des postes mesurés : {:.3} ms", total - top);
 }
 
 /// Scène de démonstration des trains blindés (?demo=trains, vue du joueur 0) : une ligne coudée entre deux gares, un

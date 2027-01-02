@@ -253,6 +253,19 @@ export function saving(ai: SkirmishAI, kind: number): boolean {
  * (LOUD : la production répond à ce que fait l'adversaire).
  */
 export function armyWeights(ai: SkirmishAI): Record<string, number> {
+  // une fois par décision : `engBuilders` le demande pour chaque module, à chaque ingénieur sans chantier, et tout ce
+  // qu'il lit est fixé avant (`analyse`, la vue, la défense visée ; `pickTarget` rend la même cible d'un appel à l'autre)
+  const c = weightsMemo.get(ai);
+  if (c && c.view === ai.view && c.n === ai.thinkN) return { ...c.w };
+  const w = computeArmyWeights(ai);
+  weightsMemo.set(ai, { view: ai.view, n: ai.thinkN, w: { ...w } });
+  return w;
+}
+
+/** Poids d'armée de la décision en cours, par IA (`armyWeights`). */
+const weightsMemo = new WeakMap<SkirmishAI, { view: SkirmishAI["view"]; n: number; w: Record<string, number> }>();
+
+function computeArmyWeights(ai: SkirmishAI): Record<string, number> {
   const w: Record<string, number> = { ...ai.persona.army };
   // antiaérien mobile, d'autant plus que l'aviation ennemie domine (à tous les niveaux : le niveau facile n'en faisait
   // aucun, même devant 40 appareils ; `aaPressure` tient compte du niveau)

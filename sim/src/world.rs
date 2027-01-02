@@ -1605,63 +1605,70 @@ impl World {
         }
     }
 
+    /// Avance d'un tick et renvoie le hash d'état (`advance`, puis `hash`).
     pub fn step(&mut self, orders: &[i32]) -> u32 {
+        self.advance(orders);
+        crate::prof!("hash", self.hash())
+    }
+
+    /// Applique les ordres du tick et avance d'un tick, sans calculer le hash d'état : le client et le serveur ne le
+    /// lisent qu'un tick sur `HASH_EVERY` (20), et il coûte un dixième du tick de la partie de référence.
+    pub fn advance(&mut self, orders: &[i32]) {
         if self.tick % 20 == 7 && !self.debris.is_empty() {
             let t = self.tick;
             self.debris.retain(|r| r.until > t);
         }
         if self.tick % 20 == 7 && !self.ghosts.is_empty() {
-            crate::buildings::rebuild_ghosts(self);
+            crate::prof!("buildings::rebuild_ghosts", crate::buildings::rebuild_ghosts(self));
         }
         self.events.clear();
         if self.tick.is_multiple_of(100) {
-            self.expire_wrecks();
+            crate::prof!("expire_wrecks", self.expire_wrecks());
         }
         // nappes et mers avant les ordres : la pose d'un puits au bord de l'eau lit les mers (eau::near_water)
-        crate::eau::ensure(self);
-        crate::orders::apply_orders(self, orders);
+        crate::prof!("eau::ensure", crate::eau::ensure(self));
+        crate::prof!("orders::apply_orders", crate::orders::apply_orders(self, orders));
         if self.power_dirty && self.tick.is_multiple_of(5) {
-            crate::buildings::rebuild_power(self);
+            crate::prof!("buildings::rebuild_power", crate::buildings::rebuild_power(self));
         }
-        crate::buildings::power_tick(self);
+        crate::prof!("buildings::power_tick", crate::buildings::power_tick(self));
         let teams: Vec<u8> = self.players.iter().map(|p| p.team).collect();
-        self.grid.rebuild_units(&self.units, &teams);
-        crate::combat::collect_shields(self);
-        crate::missiles::collect_tactical(self);
-        crate::soil::ensure(self);
-        crate::essaim::refresh_royal(self);
-        crate::transfert::ensure(self);
-        crate::buildings::update_buildings(self);
-        crate::transfert::ensure(self);
-        crate::drones::plan(self);
-        crate::belts::update_belts(self);
-        crate::nature::update(self);
-        crate::ver::update(self);
-        crate::invasion::update(self);
-        crate::troupeau::begin_tick(self);
-        crate::units::update_units(self);
-        crate::essaim::update_units(self);
-        crate::sangsue::update(self);
-        crate::chimere::update(self);
-        crate::souche::regen_organs(self);
-        crate::transhumants::update(self);
-        crate::legataires::update(self);
-        crate::mecano::update(self);
-        crate::guerilla::update(self);
-        crate::ameliorations::update(self);
-        crate::combat::update_projectiles(self);
-        crate::logistics::update_carriers(self);
-        crate::campagne::update(self);
-        crate::combat::cleanup_dead(self);
-        crate::flow::process_dirty(self);
-        crate::transfert::ensure(self);
+        crate::prof!("grid.rebuild_units", self.grid.rebuild_units(&self.units, &teams));
+        crate::prof!("combat::collect_shields", crate::combat::collect_shields(self));
+        crate::prof!("missiles::collect_tactical", crate::missiles::collect_tactical(self));
+        crate::prof!("soil::ensure", crate::soil::ensure(self));
+        crate::prof!("essaim::refresh_royal", crate::essaim::refresh_royal(self));
+        crate::prof!("transfert::ensure", crate::transfert::ensure(self));
+        crate::prof!("buildings::update_buildings", crate::buildings::update_buildings(self));
+        crate::prof!("transfert::ensure", crate::transfert::ensure(self));
+        crate::prof!("drones::plan", crate::drones::plan(self));
+        crate::prof!("belts::update_belts", crate::belts::update_belts(self));
+        crate::prof!("nature::update", crate::nature::update(self));
+        crate::prof!("ver::update", crate::ver::update(self));
+        crate::prof!("invasion::update", crate::invasion::update(self));
+        crate::prof!("troupeau::begin_tick", crate::troupeau::begin_tick(self));
+        crate::prof!("units::update_units", crate::units::update_units(self));
+        crate::prof!("essaim::update_units", crate::essaim::update_units(self));
+        crate::prof!("sangsue::update", crate::sangsue::update(self));
+        crate::prof!("chimere::update", crate::chimere::update(self));
+        crate::prof!("souche::regen_organs", crate::souche::regen_organs(self));
+        crate::prof!("transhumants::update", crate::transhumants::update(self));
+        crate::prof!("legataires::update", crate::legataires::update(self));
+        crate::prof!("mecano::update", crate::mecano::update(self));
+        crate::prof!("guerilla::update", crate::guerilla::update(self));
+        crate::prof!("ameliorations::update", crate::ameliorations::update(self));
+        crate::prof!("combat::update_projectiles", crate::combat::update_projectiles(self));
+        crate::prof!("logistics::update_carriers", crate::logistics::update_carriers(self));
+        crate::prof!("campagne::update", crate::campagne::update(self));
+        crate::prof!("combat::cleanup_dead", crate::combat::cleanup_dead(self));
+        crate::prof!("flow::process_dirty", crate::flow::process_dirty(self));
+        crate::prof!("transfert::ensure", crate::transfert::ensure(self));
         // réseaux de gaz à jour pour l'affichage (fiche, icônes de diagnostic) ; dérivés, sans effet sur la partie
-        crate::gaz::ensure(self);
+        crate::prof!("gaz::ensure", crate::gaz::ensure(self));
         if self.tick.is_multiple_of(10) {
-            self.update_vis_all();
+            crate::prof!("update_vis_all", self.update_vis_all());
         }
         self.tick += 1;
-        self.hash()
     }
 
     pub fn update_vis_all(&mut self) {

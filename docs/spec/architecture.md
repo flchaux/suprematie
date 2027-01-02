@@ -69,12 +69,13 @@ La simulation doit produire exactement le même état, au bit près, sur toutes 
 8. Pas d'instructions WebAssembly « relaxed SIMD », dont le résultat peut changer d'une machine à l'autre.
 9. Calcul sur un seul thread au départ. Un découpage sur plusieurs threads n'est accepté que s'il donne le même hash que le calcul sur un thread.
 
-Le module expose cinq fonctions :
+Le module expose six fonctions :
 
 | Fonction | Rôle |
 | --- | --- |
 | `init(graine, carte)` | Crée une partie |
 | `step(ordres)` | Applique les ordres du tick, avance d'un tick, renvoie le hash d'état |
+| `advance(ordres)` | Comme `step`, sans calculer le hash (2 janvier 2027). Le serveur, le Worker et le banc ne demandent le hash qu'un tick sur `HASH_EVERY` (20), le seul qu'ils envoient ou comparent : `step` les autres ticks coûtait 0,9 ms par tick sur la partie de référence. `Sim.advance` retombe sur `step` avec un module plus ancien. |
 | `render_buffer()` | Donne le tampon de rendu : positions, orientations et états de ce qui est visible (bâtiments de la zone vue, plus ceux de la sélection, épinglés : voir [rendu.md](rendu.md)) |
 | `snapshot()` | Sérialise tout l'état en octets, de façon compacte |
 | `restore(octets)` | Recharge un état sérialisé |
@@ -173,5 +174,25 @@ La partie de référence doit tenir sous 25 ms de simulation par tick sur un PC 
 | Bots sur le serveur | 7, dans la seule partie hébergée, sans la ralentir |
 
 Un banc de performance (`tools/bench`) fait jouer 8 bots entre eux à partir d'une graine fixe, sans affichage. Il mesure séparément le temps de simulation par tick (moyenne et 99e centile) et le temps de calcul des bots. Il tourne à chaque modification, et une dégradation de plus de 10 % par rapport à la mesure précédente bloque la modification.
+
+### Mesurer où part le temps
+
+- Simulation, par système : `node tools/cargo.mjs test --release stress_profile -- --ignored --nocapture` (`sim/src/stress.rs`, partie de référence, `PROFIL_TICKS` ticks, 1 400 par défaut). Chaque système de `World::advance` est enveloppé dans `prof!("nom", …)` (`sim/src/prof.rs`) : des compteurs en nanosecondes tenus hors de l'état de la partie, compilés seulement pour les tests (hors test, la macro n'est que l'expression), éteints tant que `prof::start` n'est pas appelé. `update_units` ajoute trois sous-parties (séparation, ordres, armes). Le natif va un peu plus vite que WebAssembly (11,7 à 13 ms contre 12,5 à 14 ms avant la passe), avec la même répartition à quelques points près.
+- Simulation, par fonction, en WebAssembly : `node --cpu-prof tools/bench/stress.ts 1400 --wasm sim/target/wasm32-unknown-unknown/release/sim.wasm`. Le module brut de cargo garde les noms des fonctions (celui de `packages/client/public` les a perdus). `stress.ts` affiche aussi l'empreinte de la partie : un remaniement qui ne change rien doit la garder.
+- Natif, par ligne, sans sudo : `gprofng collect app` sur le binaire de test compilé avec `CARGO_PROFILE_RELEASE_DEBUG=line-tables-only` (dans un `CARGO_TARGET_DIR` à part, pour ne pas recompiler celui des autres sessions).
+- Bots : `node --cpu-prof tools/bench/bench.ts`. Le banc joue exactement la même partie avant et après un remaniement des bots ou de la simulation (mêmes lignes par joueur chaque minute) : c'est le contrôle que rien n'a changé.
+
+### Passe d'optimisation du 2 janvier 2027
+
+Aucune règle ne change : mêmes empreintes de `test:determinism`, même empreinte de `stress.ts` (defd28e9), même partie du banc à 8 bots. Mesure (skill `comparer-perf`, `stress.ts 1400`, trois passages en alternance, charge de 1,1 à 1,4) : avant 12,72, 13,03 et 12,54 ms par tick, après 10,10, 10,20 et 10,22 (−20 %) ; 99e centile de 29 à 31 ms à 21 ms. Banc à 8 bots : simulation 0,575 à 0,595 → 0,556 ms par tick, bots 5,0 à 5,3 → 4,6 à 4,8 ms par décision.
+
+- Hash un tick sur 20 (`advance`, voir plus haut) : −0,9 ms par tick.
+- Ciblage (`combat::find_target_within`, `unit_target_ok`) : les refus les moins chers passent d'abord (distance, puis équipe, avant toute lecture des données froides `cold`), et une candidate n'est validée que si elle est plus proche que la meilleure déjà trouvée (comparaison stricte, donc même gagnante en cas d'égalité). `unit_target_ok` 3,05 → 1,4 ms, `find_target_within` 3,8 → 2,3 ms par tick.
+- Séparation (`Crowded::pushed_by`) : le test de distance passe avant les règles d'exception (Arche, remorques, couches, terriers), qui sont des refus purs. −0,1 ms.
+- Brouillard (`update_visibility`) : une table à accès direct (4 096 places, remise à zéro à chaque passage) retient, par équipe, bit de vision et case de centre, le plus grand rayon déjà tamponné ; un tampon déjà couvert est sauté. 4,7 → 2,1 ms par passage (un tick sur dix).
+- Bots : `armyWeights` (`factories.ts`) garde son résultat pour une même vue et une même décision (`thinkN`) au lieu de le recalculer pour chaque usine. −0,4 ms par décision.
+- Essais sans gain, retirés : racine entière de la bibliothèque standard (`u64::isqrt`), bits d'équipe de la grille lus une seule fois, boucle des boucliers réordonnée (plus lente en WebAssembly, 0,45 → 0,7 ms).
+
+Répartition après la passe (partie de référence, 10,1 ms par tick en WebAssembly) : `update_units` 7,9 ms (armes et ciblage 2,8, ordres et chemins 2,6 dont `steer_paced` 2,4, requête de la séparation 1,2, champs de flux 0,7) ; reconstruction de la grille des unités 0,5 ; boucliers 0,5 à 0,7 (parcourt les 40 000 bâtiments) ; `update_buildings` 0,4 ; brouillard 0,2 ; hash 0,05. Client (Node, vue bataille de 160 × 100 cases) : `render_buffer` 2 ms dans le Worker, `Entities.update` 25 à 33 ms par image, dont les trois quarts dans `drawUnits`.
 
 Si l'objectif n'est pas tenu, on mesure d'abord où part le temps et on corrige l'algorithme concerné. La répartition de la simulation sur plusieurs threads vient en dernier : WebAssembly le permet si le serveur envoie les en-têtes COOP et COEP, ce qui se règle sur le VPS.

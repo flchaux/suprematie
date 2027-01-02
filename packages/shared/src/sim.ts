@@ -6,6 +6,8 @@ export interface SimExports {
   out_len(): number;
   init(nWords: number): number;
   step(nWords: number): number;
+  /** Absent d'un module d'avant le 2 janvier 2027 (`Sim.advance` retombe alors sur `step`). */
+  advance?(nWords: number): number;
   render_buffer(x0: number, y0: number, x1: number, y1: number, detail: number, player: number, withVis: number, nPins: number): number;
   map_buildings(player: number): number;
   snapshot(): number;
@@ -127,6 +129,12 @@ export class Sim {
   /** Applique les ordres du tick (format plat i32) et renvoie le hash d'état. */
   step(orders: ArrayLike<number>): number {
     return this.ex.step(this.writeI32(orders)) >>> 0;
+  }
+  /** Comme `step`, sans calculer le hash d'état : pour les ticks où personne ne le lit (un sur `HASH_EVERY`). */
+  advance(orders: ArrayLike<number>): void {
+    const n = this.writeI32(orders);
+    if (this.ex.advance) this.ex.advance(n);
+    else this.ex.step(n);
   }
   /** Tampon de rendu de la zone ; `pins` : références de bâtiments ajoutées où qu'ils soient (la sélection). */
   render(x0: number, y0: number, x1: number, y1: number, detail: number, player: number, withVis: boolean, pins: readonly number[] = []): Int32Array {

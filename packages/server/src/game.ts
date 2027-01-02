@@ -362,9 +362,12 @@ export class Game {
     this.hooks.broadcast({ t: "tick", tick: t, orders });
     if (orders.length) this.replay.push([t, orders]);
     const s0 = performance.now();
-    const h = this.sim.step(orders);
+    // hash d'état seulement les ticks où les clients envoient le leur (le calculer coûte un dixième du tick)
+    const hashed = t % HASH_EVERY === 0;
+    const h = hashed ? this.sim.step(orders) : 0;
+    if (!hashed) this.sim.advance(orders);
     this.simMs += performance.now() - s0;
-    if (t % HASH_EVERY === 0) {
+    if (hashed) {
       this.hashes.set(t, h);
       this.hashes.delete(t - HASH_EVERY * 50);
     }

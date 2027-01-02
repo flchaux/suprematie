@@ -249,10 +249,23 @@ pub fn too_close(wd: &WeaponDef, d2: i64) -> bool {
 /// Une unité ennemie est-elle une cible valide pour cette arme, à `range` cases (sa portée, ou plus loin pour une
 /// unité au corps-à-corps qui va au contact : voir morsure.rs) ?
 fn unit_target_ok(w: &World, team: u8, wi: usize, t: usize, x: i32, y: i32, range: i32) -> bool {
-    if !w.units.alive[t] || w.units.cold[t].carried_by != NONE || w.units.hp[t] <= 0 {
+    if !w.units.alive[t] || w.units.hp[t] <= 0 {
         return false;
     }
+    // portée et équipe d'abord : la grille grossière (`find_target_within`) propose surtout des unités trop loin ou
+    // alliées, et ces tests ne lisent que les colonnes chaudes (position, sorte, propriétaire) ; les suivants lisent
+    // `cold`, hors du cache (tous les tests de cette fonction sont des refus : leur ordre ne change pas le résultat)
+    let (tx, ty) = (w.units.x[t], w.units.y[t]);
+    let r = range * TILE + crate::ameliorations::radius(&w.units, t);
+    let d2 = dist2(x, y, tx, ty);
+    if d2 > (r as i64) * (r as i64) {
+        return false;
+    }
+    // (alliés ensuite : dans une mêlée, la plupart des unités à portée en sont)
     if w.team_of(w.units.owner[t]) == team {
+        return false;
+    }
+    if w.units.cold[t].carried_by != NONE {
         return false;
     }
     // bête calmée par une Reine de notre équipe (nid qu'elle apprivoise) : on l'épargne
@@ -275,12 +288,6 @@ fn unit_target_ok(w: &World, team: u8, wi: usize, t: usize, x: i32, y: i32, rang
     let wd = &WEAPONS[wi];
     let lm = layer_mask(w, t);
     if wd.mask & lm == 0 {
-        return false;
-    }
-    let (tx, ty) = (w.units.x[t], w.units.y[t]);
-    let r = range * TILE + crate::ameliorations::radius(&w.units, t);
-    let d2 = dist2(x, y, tx, ty);
-    if d2 > (r as i64) * (r as i64) {
         return false;
     }
     if lm != M_AIR && too_close(wd, d2) {
@@ -364,13 +371,13 @@ pub(crate) fn find_target_within(w: &World, team: u8, wi: usize, x: i32, y: i32,
     let mut best_d = i64::MAX;
     let enemies = !crate::grid::team_bit(team);
     if !wd.prefer_buildings {
+        // (la plus proche seulement : une unité qui ne ferait pas mieux que la meilleure trouvée n'est pas examinée ;
+        // l'examen, sans effet, ne change rien au choix, et dans une mêlée presque toutes les voisines sont des cibles)
         w.grid.coarse.query_teams(x, y, r + 1024, enemies, |o| {
-            if unit_target_ok(w, team, wi, o, x, y, range) {
-                let d = dist2(x, y, w.units.x[o], w.units.y[o]);
-                if d < best_d {
-                    best_d = d;
-                    best = o as u32;
-                }
+            let d = dist2(x, y, w.units.x[o], w.units.y[o]);
+            if d < best_d && unit_target_ok(w, team, wi, o, x, y, range) {
+                best_d = d;
+                best = o as u32;
             }
         });
         if best != NONE {
@@ -381,16 +388,15 @@ pub(crate) fn find_target_within(w: &World, team: u8, wi: usize, x: i32, y: i32,
         let mut bb = NONE;
         let mut bd = i64::MAX;
         w.grid.query_buildings_teams(x, y, r + 4 * TILE, enemies, |b| {
-            if building_target_ok(w, team, wi, b, x, y, range) {
-                let (cx, cy) = w.buildings[b].center();
-                let mut d = dist2(x, y, cx, cy);
-                if matches!(w.buildings[b].def().class, BClass::Wall | BClass::Pylon) {
-                    d += 1 << 40;
-                }
-                if d < bd || (d == bd && (b as u32) < bb) {
-                    bd = d;
-                    bb = b as u32;
-                }
+            // (le plus proche seulement, comme pour les unités)
+            let (cx, cy) = w.buildings[b].center();
+            let mut d = dist2(x, y, cx, cy);
+            if matches!(w.buildings[b].def().class, BClass::Wall | BClass::Pylon) {
+                d += 1 << 40;
+            }
+            if (d < bd || (d == bd && (b as u32) < bb)) && building_target_ok(w, team, wi, b, x, y, range) {
+                bd = d;
+                bb = b as u32;
             }
         });
         if bb != NONE {
@@ -398,13 +404,12 @@ pub(crate) fn find_target_within(w: &World, team: u8, wi: usize, x: i32, y: i32,
         }
     }
     if wd.prefer_buildings {
+        // (la plus proche seulement, comme plus haut)
         w.grid.coarse.query_teams(x, y, r + 1024, enemies, |o| {
-            if unit_target_ok(w, team, wi, o, x, y, range) {
-                let d = dist2(x, y, w.units.x[o], w.units.y[o]);
-                if d < best_d {
-                    best_d = d;
-                    best = o as u32;
-                }
+            let d = dist2(x, y, w.units.x[o], w.units.y[o]);
+            if d < best_d && unit_target_ok(w, team, wi, o, x, y, range) {
+                best_d = d;
+                best = o as u32;
             }
         });
         if best != NONE {
@@ -1978,7 +1983,12 @@ pub fn update_visibility(w: &mut World) {
     }
     // relevés à ce passage, par équipe : une case de vision découverte sur quatre (Transhumants)
     let mut found = vec![0u32; w.vis.len()];
-    let stamp = |vis: &mut Vec<u8>, x: i32, y: i32, r_tiles: i32, bit: u8| -> u32 {
+    // Tampons déjà posés à ce passage (cache à accès direct : équipe, bit, case du centre -> rayon en cases de vision).
+    // Un tampon de même équipe, même bit et même centre, d'un rayon au plus égal, ne changerait rien (les bits ne
+    // font que s'ajouter pendant le passage) et ne découvrirait rien : il est sauté. Dans une bataille, des dizaines
+    // d'unités partagent une case de 4 × 4 et le même rayon. Une collision du cache ne fait que rater un saut.
+    let mut done = [(u64::MAX, 0i32); 4096];
+    let mut stamp = |vis: &mut Vec<u8>, team: usize, x: i32, y: i32, r_tiles: i32, bit: u8| -> u32 {
         if r_tiles <= 0 {
             return 0;
         }
@@ -1986,6 +1996,12 @@ pub fn update_visibility(w: &mut World) {
         let cx = x / (4 * TILE);
         let cy = y / (4 * TILE);
         let rc = (r_tiles + 3) / 4;
+        let key = (team as u64) << 48 | (bit as u64) << 40 | (cy as u32 as u64) << 20 | cx as u32 as u64 & 0xf_ffff;
+        let slot = (cx.wrapping_mul(31) ^ cy.wrapping_mul(1021) ^ (bit as i32).wrapping_mul(127) ^ (team as i32).wrapping_mul(7)) as usize & 4095;
+        if done[slot].0 == key && done[slot].1 >= rc {
+            return 0;
+        }
+        done[slot] = (key, rc);
         let r2 = (rc * rc + rc) as i64;
         for dy in -rc..=rc {
             let yy = cy + dy;
@@ -2022,22 +2038,22 @@ pub fn update_visibility(w: &mut World) {
         let (vision, radar, jam) = (crate::ameliorations::unit_vision(w, s), crate::ameliorations::unit_radar(w, s), crate::ameliorations::unit_jam(w, s));
         let near = crate::troupeau::near_vision(w, s);
         let vis = &mut w.vis[team];
-        found[team] += stamp(vis, x, y, vision, 1 | 8);
+        found[team] += stamp(vis, team, x, y, vision, 1 | 8);
         // détection rapprochée : un commando camouflé est repéré à quelques cases
         if d.vision > 0 {
-            stamp(vis, x, y, near, VIS_NEAR);
+            stamp(vis, team, x, y, near, VIS_NEAR);
         }
         if jam > 0 {
-            stamp(vis, x, y, jam, VIS_JAM);
+            stamp(vis, team, x, y, jam, VIS_JAM);
         }
         let deployed_sonde = k == U_SONDE && w.units.cold[s].deployed;
         if radar > 0 && (k != U_SONDE || deployed_sonde) {
-            stamp(vis, x, y, radar, 2);
+            stamp(vis, team, x, y, radar, 2);
         }
         if deployed_sonde {
-            stamp(vis, x, y, 25, 4);
+            stamp(vis, team, x, y, 25, 4);
         } else if d.layer == Layer::Naval || d.layer == Layer::Sub {
-            stamp(vis, x, y, if d.radius > 400 || k == U_HUNTER_SUB { 30 } else { 18 }, 4);
+            stamp(vis, team, x, y, if d.radius > 400 || k == U_HUNTER_SUB { 30 } else { 18 }, 4);
         }
     }
     for b in 0..w.buildings.len() {
@@ -2051,7 +2067,7 @@ pub fn update_visibility(w: &mut World) {
             let team = w.players[bb.owner as usize].team as usize;
             if bb.complete() && team < w.vis.len() {
                 let (x, y) = bb.center();
-                stamp(&mut w.vis[team], x, y, crate::guerilla::BEACON_DETECT, 4);
+                stamp(&mut w.vis[team], team, x, y, crate::guerilla::BEACON_DETECT, 4);
             }
             continue;
         }
@@ -2065,15 +2081,15 @@ pub fn update_visibility(w: &mut World) {
         }
         let (x, y) = bb.center();
         let vis = &mut w.vis[team];
-        found[team] += stamp(vis, x, y, def.vision, 1 | 8);
+        found[team] += stamp(vis, team, x, y, def.vision, 1 | 8);
         if def.vision > 0 {
-            stamp(vis, x, y, 3, VIS_NEAR);
+            stamp(vis, team, x, y, 3, VIS_NEAR);
         }
         if def.radar > 0 && bb.complete() && bb.working {
-            stamp(vis, x, y, def.radar, 2);
+            stamp(vis, team, x, y, def.radar, 2);
         }
         if mod_radar > 0 {
-            stamp(vis, x, y, mod_radar, 2);
+            stamp(vis, team, x, y, mod_radar, 2);
         }
     }
     // Anciens : zone que montre un satellite de veille (vue, radar, détection)
@@ -2081,7 +2097,7 @@ pub fn update_visibility(w: &mut World) {
         let Some((x, y, r, p)) = crate::legataires::orbite::watch(w, k) else { continue };
         let team = w.players[p as usize].team as usize;
         if let Some(vis) = w.vis.get_mut(team) {
-            stamp(vis, x, y, r, 1 | 2 | 4 | 8 | VIS_NEAR);
+            stamp(vis, team, x, y, r, 1 | 2 | 4 | 8 | VIS_NEAR);
         }
     }
     if w.tick > 0 {

@@ -766,19 +766,34 @@ fn deconstruct(w: &mut World, s: usize, b: usize) -> bool {
     true
 }
 
+// Temps des parties de `update_units` (mesure de `stress_profile`, voir prof.rs) : séparation, ordres, armes.
 #[cfg(test)]
 thread_local! {
-    pub static PROF: std::cell::RefCell<[f64; 4]> = const { std::cell::RefCell::new([0.0; 4]) };
-}
-#[cfg(test)]
-#[allow(clippy::disallowed_types, clippy::float_arithmetic)]
-fn prof_add(i: usize, t0: std::time::Instant) {
-    PROF.with(|p| p.borrow_mut()[i] += t0.elapsed().as_secs_f64() * 1000.0);
+    static PART_NS: std::cell::Cell<[u64; 3]> = const { std::cell::Cell::new([0; 3]) };
 }
 #[cfg(test)]
 #[allow(clippy::disallowed_types)]
-fn prof_now() -> std::time::Instant {
-    std::time::Instant::now()
+fn prof_now() -> Option<std::time::Instant> {
+    crate::prof::now()
+}
+#[cfg(test)]
+#[allow(clippy::disallowed_types)]
+fn prof_add(i: usize, t0: Option<std::time::Instant>) {
+    if t0.is_some() {
+        let ns = crate::prof::since(t0);
+        PART_NS.with(|p| {
+            let mut a = p.get();
+            a[i] += ns;
+            p.set(a);
+        });
+    }
+}
+#[cfg(test)]
+fn prof_flush() {
+    let a = PART_NS.with(|p| p.replace([0; 3]));
+    crate::prof::add_ns("units: séparation", a[0], 1);
+    crate::prof::add_ns("units: ordres (déplacement, chemin)", a[1], 1);
+    crate::prof::add_ns("units: armes (ciblage, tir)", a[2], 1);
 }
 #[cfg(not(test))]
 #[inline(always)]
@@ -788,6 +803,9 @@ fn prof_now() -> u8 {
 #[cfg(not(test))]
 #[inline(always)]
 fn prof_add(_i: usize, _t: u8) {}
+#[cfg(not(test))]
+#[inline(always)]
+fn prof_flush() {}
 
 /// Distance de séparation entre deux alliés, en pour cent de la somme de leurs rayons : tous deux en
 /// marche, ou l'un des deux au moins à l'arrêt. Entre ennemis, et pour les très grosses unités : 100.
@@ -845,27 +863,32 @@ impl Crowded<'_> {
     fn pushed_by(&self, o: usize) -> (i64, i64) {
         let Crowded { w, s, kind, id, x, y, r, team, air, strides, big, wide, moving, march } = *self;
         let units = &w.units;
-        // (bâtiment de dalle des Anciens : une cible posée sur la Cité, personne ne s'en écarte)
-        if o == s || units.kind[o] == U_L_DALLE || ((crate::essaim::burrows(units.kind[o]) || units.kind[o] == U_CHIMERA) && units.cold[o].deployed) || (crate::mine::is_mine(units.kind[o]) && units.cold[o].reveal == 0) {
+        if o == s {
             return (0, 0);
         }
-        // l'Arche et ses remorques, et les chenillards qui s'y attellent : c'est elle qui les place (voir convoi.rs)
-        if kind == U_ARK && ((units.kind[o] == U_ARK_CAR && units.cold[o].parent == id) || matches!(units.cold[o].orders.first(), Some(&Order::Tow { ark }) if ark == id)) {
-            return (0, 0);
-        }
+        // trop loin pour se toucher, d'abord : c'est le cas de la plupart des voisines de la grille (tous les tests qui
+        // suivent sont des refus : leur ordre ne change pas le résultat)
         let od = udef(units.kind[o]);
-        if (layer_of(units, o) == Layer::Air) != air {
-            return (0, 0);
-        }
-        if wide && od.radius <= 500 {
-            return (0, 0);
-        }
         let ro = if units.kind[o] == U_ARK { crate::ameliorations::ark_radius(units.cold[o].mods) } else { od.radius };
         let rr = r + ro;
         let dx = (x - units.x[o]) as i64;
         let dy = (y - units.y[o]) as i64;
         let d2 = dx * dx + dy * dy;
         if d2 >= (rr as i64) * (rr as i64) {
+            return (0, 0);
+        }
+        // (bâtiment de dalle des Anciens : une cible posée sur la Cité, personne ne s'en écarte)
+        if units.kind[o] == U_L_DALLE || ((crate::essaim::burrows(units.kind[o]) || units.kind[o] == U_CHIMERA) && units.cold[o].deployed) || (crate::mine::is_mine(units.kind[o]) && units.cold[o].reveal == 0) {
+            return (0, 0);
+        }
+        // l'Arche et ses remorques, et les chenillards qui s'y attellent : c'est elle qui les place (voir convoi.rs)
+        if kind == U_ARK && ((units.kind[o] == U_ARK_CAR && units.cold[o].parent == id) || matches!(units.cold[o].orders.first(), Some(&Order::Tow { ark }) if ark == id)) {
+            return (0, 0);
+        }
+        if (layer_of(units, o) == Layer::Air) != air {
+            return (0, 0);
+        }
+        if wide && od.radius <= 500 {
             return (0, 0);
         }
         // grosse unité à pattes et petite unité : l'une enjambe l'autre, aucune ne pousse
@@ -1170,6 +1193,7 @@ pub fn update_units(w: &mut World) {
             }
         }
     }
+    prof_flush();
 }
 
 /// Exécute l'ordre courant. Renvoie la cible imposée aux armes (ou NONE).
