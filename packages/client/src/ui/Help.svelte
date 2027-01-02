@@ -88,6 +88,7 @@
             <tr><td>Double-clic</td><td>Toutes les unités du même type à l'écran</td></tr>
             <tr><td>Clic / clic droit sur une icône de la fiche de sélection</td><td>Ne garder que ce type / le retirer de la sélection (plusieurs types sélectionnés)</td></tr>
             <tr><td>Clic droit</td><td>Déplacer, attaquer, assister, recycler, charger, ralliement (selon la cible)</td></tr>
+            <tr><td>Clic droit sur une pièce d'une grande unité ennemie</td><td>L'attaquer en visant ce composant (arme, pattes, propulseur, générateur…). Sa fiche les montre tous avec leurs points de vie : un clic sur l'un d'eux, sur une sorte ou sur « Armes » y envoie vos tirs, et un composant détruit ne sert plus tant qu'il n'est pas réparé</td></tr>
             <tr><td>² ou Alt + clic</td><td>Ping : signaler un point à son équipe (carte ou minicarte)</td></tr>
             <tr><td>Maj + ordre</td><td>Mettre l'ordre en file</td></tr>
             <tr><td>Maj + glisser un fantôme</td><td>Déplacer une construction prévue (pas encore commencée), ou toute la sélection de fantômes (Maj + clic, cadre) : vert si la nouvelle place convient, rouge sinon</td></tr>

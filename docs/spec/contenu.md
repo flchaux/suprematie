@@ -291,7 +291,9 @@ Régénération du robot de commandement et de l'Arche (16 décembre 2026, remar
 | Croiseur hyperespace | Vaisseau de ligne volant qui saute vers une balise du joueur après un temps de charge | Star Wars (sauts en hyperespace) |
 | Char Blatte | Char géant en forme de blatte, sur chenilles avec six pattes articulées ; canons-mandibules à balles et mitrailleuses antiaériennes | Création originale |
 | Gros Chinois | Dragon robot volant au corps qui ondule ; souffle de feu prolongé qui brûle une zone, perle d'énergie contre le sol et les avions | Dragons chinois |
-| Cuirassé stellaire | Vaisseau géant volant à coque en triangle, huit batteries laser (traits d'énergie) et huit tourelles antiaériennes de défense rapprochée | Star Wars (vaisseaux de ligne en triangle) |
+| Cuirassé stellaire | Vaisseau géant volant à coque en triangle, le plus long du jeu (17,5 cases, 11,7 avant le 1er janvier 2027), huit batteries laser (traits d'énergie) et huit tourelles antiaériennes de défense rapprochée | Star Wars (vaisseaux de ligne en triangle) |
+
+Toutes ont des composants qui se visent et se détruisent un à un : voir « Composants des grandes unités ».
 
 Les armes se rangent en trois familles, qui se distinguent à l'écran :
 
@@ -343,7 +345,7 @@ Règle du 15 décembre 2026 (`combat::unit_weapons`, tests `sim/src/canons_tests
 
 - Recharge : chaque canon a la sienne (`UnitCold::cooldown` pour les deux premiers, `reload` pour les suivants) et tire dès qu'elle est finie et que sa sorte d'arme a une cible. Les canons d'une même arme tirent en cascade : un canon ne part pas moins de `cooldown / n` ticks après un autre des `n` canons de son arme. La cadence de chaque canon est celle de son arme ; seuls les départs sont étalés (les huit batteries tirent l'une après l'autre, une toutes les 0,3 s, au lieu de partir toutes ensemble toutes les 2,4 s).
 - Ciblage : chaque sorte d'arme choisit sa cible d'elle-même, à sa portée et parmi ce qu'elle peut toucher (`combat::kind_target`, une cible par sorte : `wtarget` pour les deux premières, `aims` pour les suivantes) ; tous les canons d'une sorte visent cette cible. L'antiaérien vise un avion pendant que les canons visent un char, et une arme sans cible à sa portée n'empêche pas les autres de tirer. Une recherche de cible par sorte d'arme et non par canon : huit canons ne coûtent pas huit recherches.
-- Canons détruits (vaisseau amiral des Anciens, 1er janvier 2027 ; voir « Composants du vaisseau amiral » dans [races.md](races.md)) : un canon détruit ne tire plus et les autres gardent leur cadence ; une sorte dont tous les canons sont détruits ne cherche plus de cible ; l'approche et l'entraide ne comptent que les armes qui restent (`ameliorations::live_weapons`).
+- Canons détruits (1er janvier 2027 ; voir « Composants des grandes unités ») : un canon détruit ne tire plus et les autres gardent leur cadence ; une sorte dont tous les canons sont détruits ne cherche plus de cible ; l'approche et l'entraide ne comptent que les armes qui restent (`ameliorations::live_weapons`).
 - Orientation : aucune arme n'oblige l'unité à se tourner vers sa cible ; toutes visent sur 360°. L'angle de tourelle (affichage) suit la cible de la première arme qui en a une.
 - Postures (voir « Postures de combat ») : elles s'appliquent arme par arme, chacune à sa portée (`postures::auto_target` reçoit l'arme). En Tenir la position, une unité ne quitte jamais sa place : ses armes courtes ne tirent que sur ce qui entre à leur portée. En attaque-déplacement, elle s'arrête dès qu'une de ses armes a une cible (`units::has_target_in_range`).
 - Approche d'une cible désignée (`ameliorations::attack_range`, toutes les races ; ordre d'attaque, tir au sol, entraide) : l'unité s'arrête entre 80 et 90 % de la portée de la plus longue de ses armes qui peuvent toucher la cible, selon que celle-ci vole, est à terre, sur l'eau ou sous l'eau. Un croiseur lance-missiles s'arrête à portée de ses missiles (90 cases) devant un navire, à portée de son antiaérien (34) devant un volant ; un croiseur antiaérien va jusqu'à la portée de son canon (26) devant un navire, un Béhémoth jusqu'à celle de ses griffes (5) devant un char. Si aucune arme ne peut toucher la cible, la plus longue de toutes compte (`units::max_range`).
@@ -353,6 +355,87 @@ Règle du 15 décembre 2026 (`combat::unit_weapons`, tests `sim/src/canons_tests
 - Puissance de feu : répartir une arme sur plusieurs canons ne change pas les dégâts par seconde de l'unité (dégâts d'un tir inchangés, cadence de chaque canon divisée d'autant, ou salve partagée). Avant et après, en dégâts par seconde : cuirassé stellaire, batteries 467 (une arme, salve de 4 toutes les 1,2 s ; puis 8 canons, un tir toutes les 2,4 s chacun) et antiaérien 267 (salve de 2 toutes les 0,3 s ; puis 8 canons, un tir toutes les 1,2 s) ; croiseur hyperespace, lasers 373 (salve de 2 ; puis 2 tourelles) et antiaérien 100 (puis 2 tourelles) ; araignée de siège, antiaérien 70 (puis 2 affûts jumelés) ; Char Blatte, canons-mandibules 347 (salve de 2 ; puis 2 canons) ; Mastodonte, obusiers 250 (salve de 2 ; puis 2 obusiers) et mitrailleuses 130 (puis 2 rotules) ; Porte-faix, roquettes 50 (salve de 8 toutes les 8 s ; puis 2 nacelles de 4) ; Forteresse marchante 360 (double canon toutes les 2 s ; puis double canon toutes les 3 s, 240, et 2 tourelles secondaires à double canon de 60 dégâts toutes les 2 s, arme 164, 120 en tout, portée 26 au lieu de 30) ; destroyer 128 (puis 2 tourelles doubles) ; cuirassé à canons de rail 117 (puis 2 tourelles). Les bots évaluaient déjà la force d'une unité en additionnant les dégâts de chaque entrée de `weapons` : chaque canon y compte.
 - Affichage : le tir part de l'affût du canon qui tire (voir [rendu.md](rendu.md), « Bouches des armes ») ; la fiche et le wiki donnent une ligne par arme, avec le nombre de canons (× 8), la cadence d'un canon et les dégâts par seconde de tous.
 - Sauvegarde : version 33 (`UnitCold::reload`, à la fin ; `Projectile::gun`, `face`, rendu seulement) ; une sauvegarde plus ancienne se relit avec ces canons prêts à tirer. Version 67 : `UnitCold::aims`.
+
+### Composants des grandes unités
+
+Règle du 1er janvier 2027. D'abord pour le vaisseau amiral des Anciens, demandé par l'utilisateur : « Fais en sorte que les composants du vaisseau mère soient listés dans l'interface et qu'ils puissent être détruits / prendre des dégâts localisés » ; puis pour toutes les grandes unités : « le croiseur interstellaire doit grossir de 50% et incorporer le même système de composant. réfléchis et ajoute le système de composant pour les autres unités de grande taille » (le « croiseur interstellaire » est le cuirassé stellaire, confirmé par l'utilisateur). Simulation : `sim/src/composants.rs` (règles), `sim/src/composants/plans.rs` (une table par unité). Tests : `composants_tests.rs`, `legataires_composants_tests.rs` (vaisseau amiral), `legataires_visee_tests.rs` (Cité).
+
+- **Unités concernées** : toutes celles qui font 4,4 cases ou plus à l'écran, et la Cité des Anciens. Le vaisseau amiral et la Cité ont en plus leurs règles propres, dans [races.md](races.md) (« Composants du vaisseau amiral », « Composants de la Cité »). Pas de composants pour la faune (ver des dunes), les chrysalides et cocons, l'Arche des Transhumants et les trains blindés (déjà faits de pièces qui se détruisent une à une), ni pour ce qui est plus petit (Léviathan, Sylve errante, Chimère, croiseur lance-missiles, destroyer, Croiseur des Anciens, Gardian…).
+
+  | Unité | Taille (cases) | PV de la coque | Composants, et PV de chacun |
+  | --- | --- | --- | --- |
+  | Cuirassé stellaire | 17,5 | 120 000 | 8 batteries laser (7 500), 8 tourelles antiaériennes (3 750), 3 propulseurs (6 000), tour de commandement (12 000) |
+  | Vaisseau-mère | 9,0 | 67 500 | soute à bombes (8 250), 8 baies à planeurs (1 500), 6 réacteurs (2 250) |
+  | Forteresse marchante | 8,1 | 90 000 | tourelle principale (10 500), 2 tourelles secondaires (5 250), 4 pattes (3 750), générateur de bulle (6 000), soute à robots (3 000) |
+  | Gros Chinois | 7,4 | 63 000 | gueule (7 500), perle d'énergie (6 750), 5 anneaux du corps (3 450) |
+  | Croiseur hyperespace | 7,2 | 52 500 | 2 tourelles laser (6 375), 2 tourelles antiaériennes (2 250), moteur hyperespace (3 750), 2 propulseurs (1 875), passerelle (1 500) |
+  | Mastodonte | 6,8 | 69 000 | 2 obusiers (6 750), 2 mitrailleuses (3 750), 4 jambes (3 375) |
+  | Char Blatte | 6,5 | 82 500 | 2 canons-mandibules (6 375), canon antiaérien (6 000), 6 pattes (3 750) |
+  | Araignée de siège | 6,3 | 60 000 | laser de siège (6 750), 2 affûts antiaériens (3 750), 6 pattes (2 625) |
+  | Porte-faix | 6,3 | 45 000 | tourelle de mitrailleuses (4 500), 2 nacelles à roquettes (3 000), 4 jambes (2 250), rampe (3 000) |
+  | Colosse | 5,4 | 75 000 | lance laser (8 250), sulfateuse (8 250), 2 jambes (7 500), tête (6 000) |
+  | Porte-avions | 4,7 | 12 600 | tourelle antiaérienne (1 400), 2 ascenseurs (1 050), radar (840), 2 hélices (980) |
+  | Cuirassé à canons de rail | 4,5 | 13 300 | 2 tourelles à canons de rail (1 610), lance-missiles antiaérien (1 050), radar (700), 2 hélices (840) |
+  | Ver-gouffre | 11,1 | 22 000 | gueule (4 600), 4 anneaux du corps (1 600) |
+  | Béhémoth | 6,5 | 36 400 | faux (4 000), dards antiaériens (3 000), 4 pattes (2 800) |
+  | Ruche errante | 5,4 | 16 000 | glande à acide (1 800), couveuse (1 400), 6 pattes (800) |
+  | Méduse céleste | 5,4 | 18 000 | filaments (3 000), poches à acide (2 500), ombrelle (3 500) |
+  | Berger | 5,4 | 92 000 | bras émetteur (10 000), arme d'épaule (8 000), 2 jambes (10 000), émetteur de commandement (6 000), baie d'assemblage (6 000) |
+
+  Valeurs du jeu, puissance du palier comprise. L'arme d'épaule et la baie d'assemblage du Berger n'existent qu'une fois montées (`PartKind::needs`). Tests : `every_table_fits_its_unit`, `an_optional_part_exists_once_fitted`.
+- **Points de vie** : la coque garde les siens, et les composants en ont d'autres, en plus : la moitié de ceux de la coque en tout, autant qu'elle pour le cuirassé stellaire et le vaisseau amiral, le tiers pour le cœur de la Cité. Ils montent avec ceux de la coque (palier, vétérance, évolutions ; `max`). L'unité est détruite quand sa coque est à zéro, quel que soit l'état de ses composants. Test : `the_parts_weigh_what_the_rules_say`.
+- **Ce qu'on perd** avec un composant détruit, selon son rôle (`Role`) :
+
+  | Composant | Effet |
+  | --- | --- |
+  | Arme : un composant par canon, dans l'ordre de `UnitDef::weapons` | il ne tire plus. Une sorte d'arme dont tous les canons sont détruits ne cherche plus de cible, et l'approche comme l'entraide ne comptent que les armes qui restent (`ameliorations::live_weapons`) |
+  | Propulseurs, réacteurs, hélices, pattes, jambes, anneaux du corps, ombrelle | la vitesse baisse à proportion, par pas de 5 %, jusqu'à 25 % sans aucun (`speed_pct`) ; 50 % pour le ver-gouffre et la Cité en vol |
+  | Radar, passerelle, tour de commandement | plus de radar ; la vision reste. Berger : il n'accélère plus les unités autour de lui |
+  | Tête du Colosse | il voit deux fois moins loin |
+  | Générateur de bulle ou de bouclier | plus de bulle, plus de bouclier |
+  | Soute, baies, ascenseurs, couveuse, baie d'assemblage | la fabrication à bord va à la mesure de ceux qui restent, et s'arrête sans aucun (`bays_run`) |
+  | Moteur hyperespace | plus de saut vers une balise ; une charge en cours s'arrête, et le joueur est prévenu (`R_BROKEN` = 13) |
+  | Rampe du Porte-faix | ses passagers descendent, plus personne ne monte à bord |
+  | Poches à acide de la Méduse | plus de traînée |
+
+  Tests : `a_giant_loses_its_guns_and_its_legs_one_by_one`, `the_star_cruiser_fires_with_the_guns_it_has_left`, `radar_and_sight_go_with_their_parts`, `a_shepherd_without_its_emitter_leads_nobody`, `the_fortress_bubble_falls_with_its_generator`, `what_is_built_aboard_needs_a_bay`, `a_hyper_cruiser_needs_its_drive_to_jump`, `a_hauler_without_its_ramp_carries_nobody`, `a_hive_stops_laying_and_a_medusa_stops_dripping`, `a_shepherd_needs_its_bay_to_build_mastiffs`.
+- **Partage d'un coup** (`absorb`, appelé par `combat::damage_unit`) : le bouclier encaisse d'abord. Ce qui passe se partage : la moitié pour le composant touché, l'autre pour la coque. La coque prend aussi ce que le composant ne peut plus encaisser, et tout ce qui tombe à la place d'un composant déjà détruit : aucun dégât ne se perd. Test : `a_hit_is_shared_between_the_part_and_the_hull`.
+  - Une explosion partage sa moitié entre les composants en service qu'elle couvre. Elle touche l'unité dès qu'elle atteint sa coque vue du dessus (`Hull`, `gap2` : un disque de son rayon, ou un trapèze pour une unité longue), et non plus son centre. Test : `a_blast_wounds_the_parts_it_covers`.
+- **Où va un tir** (`aim`) : à la place d'un composant, et non plus au centre de l'unité. Sans consigne, c'est un composant du côté du tireur, en service ou non, tiré au sort et gardé 2 s par ce tireur pour cette arme (`spot` ; tirage par `hash3`, hors du générateur de la partie). Un missile et un rayon continu suivent leur composant quand l'unité bouge. Ni les portées ni le choix des cibles ne changent. Tests : `a_shot_lands_on_the_side_it_comes_from`, `a_missile_follows_the_part_it_aims_at`, `a_steady_beam_holds_on_the_part_it_aims_at`.
+- **Désignation** (ordre `O_PART` = 108 : [unité, code] ; `designate`, `UnitCold::marks`, une par joueur) : tous les tirs du joueur sur cette unité vont à ce qu'il a désigné, au composant le plus proche du tireur s'il y en a plusieurs. Code : 0 à 37, un composant ; 64 + sa sorte, tous ceux d'une sorte ; 100, toutes les armes ; 101, la coque seule, et les composants ne prennent rien ; -1, plus rien en particulier ; sur une Cité, aussi les bâtiments des dalles. L'ordre vaut pour une unité ennemie que son équipe voit. Il ne donne pas l'ordre d'attaquer : ses unités et ses défenses tirent sur elle comme avant, mais au bon endroit. La désignation s'efface quand tout ce qu'elle couvre est détruit. Tests : `shots_go_where_the_player_sends_them`, `only_a_visible_enemy_ship_can_be_targeted_by_part`.
+- **Réparation** (`heal`) : tout ce qui rend des points de vie à l'unité (atelier, ingénieur, mécano, soins de la Souche, lien des Anciens, niveau gagné…) en rend autant, en proportion, à chaque composant. Une unité dont seuls des composants sont abîmés se répare aussi. Détruit, un composant reprend du service à la moitié de ses PV (`BACK_PM`). Test : `whatever_repairs_a_giant_repairs_its_parts`.
+- **Événement** `EV_PART` = 138 : unité, composant | joueur << 8 | 1 << 16 s'il reprend du service | type d'unité << 17, x, y. Une destruction fait aussi une explosion, à sa place et à sa hauteur (`a_wrecked_part_is_announced`).
+- **Données du client** : table `unitParts` de `data_json` (`GameData.unitParts` : sortes, places, codes des désignations) ; champ `parts` de la requête `unit` (PV de chaque composant et maximum, 0 pour un équipement que l'unité ne porte pas ; rangs des détruits ; désignations) ; dans l'image, une entrée par grande unité qui a des composants détruits ou que le joueur vise (`composants::view_words`, `VIEW_PARTS` ; `ModView.down`, `aim`). Test : `the_view_tells_what_is_wrecked_and_what_the_viewer_aims_at`. Les composants sont sauvegardés depuis le format 70.
+- **Interface** (`ui/UnitParts.svelte`, calculs dans `game/composants.ts`, test `composants.test.ts`) :
+  - Une grande unité sélectionnée seule, la sienne ou celle d'un autre, ouvre le cadre « Composants » à droite de sa fiche : la vie de la coque, celle des composants, puis les armes et les systèmes, une ligne par sorte et une case par composant, côté par côté, de l'avant à l'arrière. La case se vide avec les PV du composant ; détruit, elle est barrée et un trait vert montre sa réparation. L'infobulle donne ses PV et ce qu'on perd avec lui. Le cadre se replie d'un clic sur son titre, et le reste d'une sélection à l'autre.
+  - Unité ennemie : un clic sur une case, sur le nom d'une sorte, sur « Armes » ou sur « Coque seule » (« Corps seul » pour un organisme) y envoie tous les tirs du joueur. Ce qui est visé est doré. Le même clic une deuxième fois, ou « Répartir », efface la désignation.
+  - Dans la vue (`game/clientComposants.ts`, places dans `game/composantsPlace.ts`, test `composantsPlace.test.ts`), un clic droit sur un composant d'une unité ennemie donne l'ordre d'attaquer et désigne ce composant ; une bulle le nomme sous le curseur. Là où la coque est nue, ou vue de trop loin pour distinguer le composant (7 pixels de rayon), la désignation en place ne change pas.
+  - Annonces, cliquables pour aller à l'unité (`partNews`) : un système perdu, toutes les pièces d'une sorte, toutes les armes, ou le canon que le joueur visait ; pour sa propre unité, aussi un système de nouveau en service.
+- **Rendu** : voir « Composants des grandes unités » dans [rendu.md](rendu.md).
+- **Bots** : ils ne désignent rien, leurs tirs se répartissent.
+- **Équilibrage** (mesuré le 2 janvier 2027) : nombre d'unités ordinaires d'une même sorte qu'il faut pour détruire la grande unité, seule contre toutes et sans consigne de visée, avant → après (un seul nombre : inchangé). Vaisseau amiral et Cité : voir [races.md](races.md).
+
+  | Grande unité | Il faut |
+  | --- | --- |
+  | Forteresse marchante | chars lourds 13, marcheurs de siège 14, canonnières 8 |
+  | Mastodonte | chars lourds 8, marcheurs de siège 10, canonnières 11 → 10 |
+  | Char Blatte | chars lourds 13 → 14, marcheurs de siège 12, canonnières 9 → 10 |
+  | Araignée de siège | chars lourds 11 → 12, marcheurs de siège 12 → 11, canonnières 8 |
+  | Porte-faix | chars lourds 1, marcheurs de siège 3 → 4, canonnières 2 |
+  | Colosse | chars lourds 14, marcheurs de siège 16, canonnières 3 → 4 |
+  | Berger | chars lourds 21 → 29, marcheurs de siège 28, canonnières 3 → 4 |
+  | Ruche errante | chars lourds 2, marcheurs de siège 2, canonnières 4 |
+  | Ver-gouffre | chars lourds 7, marcheurs de siège 5, canonnières 1 |
+  | Béhémoth | chars lourds 14, marcheurs de siège 10 → 9, canonnières 9 → 8 |
+  | Vaisseau-mère | flaks mobiles 19 → 22, chasseurs de supériorité 2 → 3 |
+  | Gros Chinois | flaks mobiles 15 → 16, chasseurs de supériorité 11 → 12 |
+  | Croiseur hyperespace | flaks mobiles 52 → 46, chasseurs de supériorité 6 |
+  | Cuirassé stellaire | flaks mobiles 54 → 58, chasseurs de supériorité 18 → 20 |
+  | Méduse céleste | flaks mobiles 4 → 3, chasseurs de supériorité 1 |
+  | Porte-avions | destroyers 1, frégates 1 → 2 |
+  | Cuirassé à canons de rail | destroyers 2, frégates 8 → 7 |
+
+  Sur ces 44 mesures, 23 ne changent pas, 14 montent et 7 baissent, presque toujours d'une seule unité. À nombre égal, la bataille dure environ un tiers de plus : la moitié des dégâts va aux composants, mais l'unité perd ses armes et sa vitesse en route. Les PV et les prix n'ont donc pas changé.
 
 ### Arme à lancée
 
